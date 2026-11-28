@@ -454,12 +454,13 @@
     else {
       const ideas = Content.suggestionsFor(ob.goals, ob.level).slice(0, Math.min(3, ob.goals.length + 1));
       body = `<div class="eyebrow">Your plan</div><h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
-        <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit anim" style="--d:${0.1 + i * 0.12}s"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
+        <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
         <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet chips on yourself and prove it before the deadline.' : 'Your league splits 10 chips a day across habits like these.'}</p>
         <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my league'}</button>
         <p class="no-money">Chips only. No real money. Ever.</p>`;
     }
-    return `<section class="ob" aria-live="polite">${top}<div class="ob-body anim" style="--d:0s" key="${ob.step}">${body}</div>
+    const fresh = ob.shown !== ob.step; ob.shown = ob.step; // fade only when arriving at a new question
+    return `<section class="ob" aria-live="polite">${top}<div class="ob-body${fresh ? ' ob-in' : ''}">${body}</div>
       <button class="ob-skip" data-action="ob-skip">Skip setup</button></section>`;
   }
   function needsSetup() { return !state.settings.profile && !state.settings.setupSkipped; }
@@ -1530,17 +1531,26 @@
       }
 
       case 'deadline-pick': ui.deadlinePick = btn.dataset.k; if (btn.dataset.k === 'custom') ui.customDeadline = now() + 24 * HOUR; render(); setTimeout(() => { const el = app.querySelector('[name="title"]'); if (el) el.focus(); }, 0); break;
+      // Setup questions: silent, and nothing moves except when you go to the next question.
+      // Picking an option just marks it in place (no redraw, no re-animation).
       case 'ob-goal': {
         const g = btn.dataset.v, i = ob.goals.indexOf(g);
         if (i >= 0) ob.goals.splice(i, 1); else if (ob.goals.length < 3) ob.goals.push(g); else { toast('Pick up to 3.'); break; }
-        Sfx.chip(); render(); break;
+        btn.classList.toggle('on', ob.goals.includes(g));
+        const next = app.querySelector('[data-action="ob-next"]'); if (next) next.disabled = !ob.goals.length;
+        break;
       }
-      case 'ob-mode': ob.mode = btn.dataset.v; Sfx.chip(); render(); setTimeout(() => { ob.step = 3; render(); }, 260); break;
-      case 'ob-level': ob.level = btn.dataset.v; Sfx.chip(); render(); setTimeout(() => { ob.step = 4; render(); }, 260); break;
+      case 'ob-mode': case 'ob-level': {
+        if (ob.busy) break; ob.busy = true;
+        if (a === 'ob-mode') ob.mode = btn.dataset.v; else ob.level = btn.dataset.v;
+        app.querySelectorAll(`[data-action="${a}"]`).forEach(b => b.classList.toggle('on', b === btn));
+        setTimeout(() => { ob.busy = false; ob.step = a === 'ob-mode' ? 3 : 4; render(); }, 180);
+        break;
+      }
       case 'ob-next': ob.step++; render(); break;
       case 'ob-back': ob.step = Math.max(0, ob.step - 1); render(); break;
       case 'ob-skip': finishSetup(true); break;
-      case 'ob-finish': Sfx.stake(); finishSetup(false); break;
+      case 'ob-finish': finishSetup(false); break;
       case 'redo-setup': state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
       case 'refill': tryRun(() => Core.grant(state, 100 - state.wallet.credits, now(), 'Refill'), 'Refilled to 100 chips.'); break;
       case 'goal-idea': {

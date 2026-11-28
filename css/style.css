@@ -882,12 +882,19 @@ body.onboarding { padding-bottom: 0; }
 .ob-form input { font-size: 1.25rem; padding: .9rem 1rem; border-radius: 14px; }
 .ob-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .55rem; }
 .ob-list { display: grid; gap: .6rem; }
-.ob-opt { text-align: left; display: grid; gap: .2rem; padding: 1rem 1.1rem; border-radius: 16px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); transition: border-color .2s, background .2s, transform .15s; }
+.ob-opt { text-align: left; display: grid; gap: .2rem; padding: 1rem 1.1rem; border-radius: 16px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); transition: border-color .15s, background .15s, box-shadow .15s; }
 .ob-opt strong { font-size: 1.02rem; letter-spacing: -.01em; }
 .ob-opt span { color: #8b9098; font-size: .86rem; font-weight: 400; }
 .ob-opt:hover { background: rgba(255,255,255,.05); }
 .ob-opt.on { border-color: rgba(255,255,255,.6); background: rgba(255,255,255,.08); box-shadow: 0 0 0 3px rgba(255,255,255,.05), 0 10px 30px rgba(0,0,0,.4); }
-.ob-opt.on strong::after { content: "  ✓"; color: #fff; }
+/* calm setup: buttons don't jump when pressed, selecting doesn't change sizes, one soft fade per question */
+.ob button, .ob button:active, .ob button.primary:active { transform: none; }
+.ob-opt { position: relative; padding-right: 2.4rem; }
+.ob-opt::after { content: ""; position: absolute; right: 1rem; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.18); transition: background .15s, border-color .15s; }
+.ob-opt.on::after { background: #f5f6f8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.3 2.3 4.7-4.9' fill='none' stroke='%23111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; border-color: #f5f6f8; }
+.ob-body.ob-in { animation: ob-in .32s ease both; }
+@keyframes ob-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ob-body.ob-in { animation: none; } }
 .ob-plan { display: grid; gap: .55rem; margin: .4rem 0; }
 .ob-habit { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.1rem; border-radius: 16px; font-weight: 700; font-size: 1.05rem;
   background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.1); }
