@@ -357,6 +357,17 @@
     }, { once: true });
     mountIntro();
   }
+  // The hero film sits just below the fixed menu bar; keep its height in a CSS variable
+  function setHeaderHeight() {
+    const h = document.querySelector('.site-header'); if (!h) return;
+    const hdr = h.getBoundingClientRect().height;
+    const hero = app.querySelector('.hstill');
+    const heroTop = hero ? hero.getBoundingClientRect().top + window.scrollY : 0; // where the hero box starts on the page
+    document.documentElement.style.setProperty('--hdr', Math.max(0, Math.round(hdr - heroTop)) + 'px');
+    document.documentElement.style.setProperty('--hero-extra', Math.max(0, Math.round(-heroTop)) + 'px');
+  }
+  window.addEventListener('resize', () => setHeaderHeight(), { passive: true });
+
   // Called after every render: keep the one film element inside whatever hero is on screen
   function mountIntro() {
     const v = intro.video; if (!v) return;
@@ -1353,6 +1364,7 @@
   async function afterRender() {
     mountIntro();
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
+    setHeaderHeight();
     animateCounts();
     mountHero3d();
     if (ui.tab === 'league') animateReel();

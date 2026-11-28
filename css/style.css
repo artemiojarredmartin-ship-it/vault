@@ -942,17 +942,19 @@ body.intro-reveal .hstill .anim { filter: blur(8px); animation-duration: 1.4s; a
 body.hero-home .site-header { position: fixed; left: 0; right: 0; top: 0; background: transparent; border-color: transparent; }
 body.hero-home.scrolled .site-header { background: color-mix(in srgb, var(--bg) 92%, transparent); }
 
-.hstill { position: relative; width: 100vw; margin-left: calc(50% - 50vw); margin-top: -1.5rem; margin-bottom: 1.5rem; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; background: #121417; }
-.hstill-media { position: absolute; inset: 0; background: #121417; }
+.hstill { position: relative; width: 100vw; margin-left: calc(50% - 50vw); margin-top: -1.5rem; margin-bottom: 1.5rem; height: calc(100vh + var(--hero-extra, 0px)); height: calc(100svh + var(--hero-extra, 0px)); min-height: 560px; overflow: hidden; background: #000; }
+/* the film starts just under the menu bar so the bar never covers the top of the vault;
+   the strip behind the bar is the same pure black as the film's edge, so it reads as one image */
+.hstill-media { position: absolute; inset: 0; top: var(--hdr, 56px); background: #000; }
 /* anchored right: any crop on narrower screens comes off the empty left side, never the chips */
 .hstill-bg, .hstill-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 50%; display: block; }
-.hstill-film { background: #121417; }
+.hstill-film { background: #000; }
 .hstill-copy { position: absolute; left: clamp(1.25rem, 5vw, 6rem); top: 50%; transform: translateY(-55%); max-width: min(470px, 36vw); }
 .hstill-copy .eyebrow { color: #9aa0a8; margin-bottom: .8rem; }
 .hstill-cards { position: absolute; left: 50%; bottom: 5vh; width: min(880px, calc(100vw - 2.5rem)); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
 @media (max-width: 760px) {
-  .hstill { height: auto; min-height: 0; overflow: visible; }
-  .hstill-media { position: relative; height: 58vh; background: transparent;
+  .hstill { height: auto; min-height: 0; overflow: visible; padding-top: var(--hdr, 56px); }
+  .hstill-media { position: relative; top: auto; height: 58vh; background: transparent;
     -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
   .hstill-bg, .hstill-film { object-position: 88% 50%; }
   .hstill-copy { position: relative; left: auto; top: auto; transform: none; max-width: none; padding: 0 1.25rem; margin-top: -3rem; }
