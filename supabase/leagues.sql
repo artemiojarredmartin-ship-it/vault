@@ -163,11 +163,17 @@ end $$;
 
 -- League preview by invite code (name, tier, punishment level) so people see what they're joining.
 create or replace function public.preview_league(p_code text)
-returns table (name text, tier text, weeks int, members int, started boolean)
+returns table (name text, tier text, weeks int, members int, started boolean, host text)
 language sql stable security definer set search_path = public as $$
-  select g.name, g.tier, g.weeks, (select count(*)::int from members m where m.league_id = g.id), g.starts_on is not null
-  from leagues g where g.code = upper(btrim(p_code))
+  select g.name, g.tier, g.weeks,
+         (select count(*)::int from members m where m.league_id = g.id),
+         g.starts_on is not null,
+         (select p.name from profiles p where p.id = g.created_by)
+  from leagues g where g.code = upper(btrim(p_code)) limit 1;
 $$;
+-- Invite links show this preview (name, host's first name, size) before the friend signs in.
+revoke all on function public.preview_league(text) from public;
+grant execute on function public.preview_league(text) to anon, authenticated;
 
 -- ---------- row level security ----------
 alter table public.profiles enable row level security;

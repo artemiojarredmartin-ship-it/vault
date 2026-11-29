@@ -192,6 +192,7 @@
     const jm = /^join=([A-Za-z0-9]{4,8})$/.exec(tab || '');
     if (jm) { cloud.joinCode = jm[1].toUpperCase(); ui.lgMode = null; tab = 'league'; if (cloud.ready) loadPreview(); }
     ui.tab = TABS.includes(tab) ? tab : 'today';
+    document.body.dataset.tab = ui.tab;
     if (location.hash !== '#' + ui.tab) history.replaceState(null, '', '#' + ui.tab);
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.nav === ui.tab));
     if (ui.tab === 'prove' && !ui.sheet) {
@@ -233,10 +234,11 @@
     const b = Core.balances(state);
     const slot = (cls, key, v, label, color) => `<div class="slot ${cls}">${chipstack(v, color)}
       <div class="num" data-count="${v}" data-count-key="${key}">${fmtCredits(v)}</div><div class="label">${label}</div></div>`;
-    return `<div class="felt"><div class="balances">
-      ${slot('wallet', 'wallet', b.wallet, 'Wallet', '#c9ced5')}
-      ${slot('stake', 'stake', b.atStake, 'On the table', '#5a6068')}
-      ${slot('vault', 'vault', b.inVault, 'In the Vault', '#b89b6a')}
+    const simple = state.settings.simple;
+    return `<div class="felt"><div class="balances${simple ? ' two' : ''}">
+      ${slot('wallet', 'wallet', b.wallet, simple ? 'Chips' : 'Wallet', '#c9ced5')}
+      ${slot('stake', 'stake', b.atStake, simple ? 'On the line' : 'On the table', '#5a6068')}
+      ${simple ? '' : slot('vault', 'vault', b.inVault, 'In the Vault', '#b89b6a')}
     </div>${extra}</div>`;
   }
 
@@ -320,11 +322,13 @@
   // The Blender film plays INSIDE the home hero, start to finish, untouched. When its last
   // frame lands it simply stays there (that frame is the hero), and only the headline,
   // button and cards fade in around it. No overlay, no swap, so nothing can jump.
+  // Testing tools (sample data, time machine) only show with ?dev in the URL
+  const DEV = /[?&]dev\b/.test(location.search);
   const HERO_V = 8;
   const intro = { video: null, phase: 'off' }; // off | playing | done
   function playIntro() {
     let seen = false; try { seen = sessionStorage.getItem('vault.intro') === '1'; } catch (e) { /* private mode */ }
-    if (seen || reducedMotion() || ui.tab !== 'league' || needsSetup()) return;
+    if (seen || reducedMotion() || ui.tab !== 'league' || needsSetup() || cloud.joinCode) return; // invites go straight to the league
     try { sessionStorage.setItem('vault.intro', '1'); } catch (e) { /* ignore */ }
     window.scrollTo({ top: 0 });
     const big = (screen.width * (devicePixelRatio || 1)) >= 2200 && !(navigator.connection && navigator.connection.saveData);
@@ -385,22 +389,14 @@
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
     const label = solo ? 'Place my first bet' : 'Start a league';
-    const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-    const card = (d, icon, title, text) => `<div class="glass anim" style="--d:${d}s">${ico(icon)}<strong>${title}</strong><span>${text}</span></div>`;
     return `<section class="hstill" aria-label="Vault">
       <div class="hstill-media" aria-hidden="true"><img class="hstill-bg" srcset="assets/hero/final-1920.jpg?v=${HERO_V} 1920w, assets/hero/final-4k.jpg?v=${HERO_V} 3840w" sizes="100vw" src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div>
-      <div class="hstill-copy">
-        <div class="eyebrow anim" style="--d:.15s">Fantasy football for your habits</div>
-        <h1 class="hero-title anim" style="--d:.25s">Bet on your habits.<br>Don’t finish last.</h1>
-        <p class="hero-sub anim" style="--d:.37s">Start a league with friends, put chips on the habits you want to stick to, and prove it every day. Fewest chips at the end does the consequence you all agreed on.</p>
-        <div class="anim" style="--d:.49s"><button class="hero-cta" ${cta}>${label}</button></div>
-        <p class="no-money anim" style="--d:.6s">Chips only. No real money. Ever.</p>
-      </div>
-      <div class="hstill-cards">
-        ${card(0.7, '<path d="M8 11V6a4 4 0 0 1 8 0v5"/><rect x="5" y="11" width="14" height="10" rx="2"/>', 'Agree on the stakes', 'Your group votes on the loser’s consequence before day one.')}
-        ${card(0.82, '<ellipse cx="12" cy="7" rx="8" ry="3"/><path d="M4 7v4c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/><path d="M4 11v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"/>', 'Bet your chips', '10 chips a day across your habits. Miss one, lose its chips.')}
-        ${card(0.94, '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', 'Prove it daily', 'A live photo challenge each day. Friends can call sus.')}
-      </div>
+      <div class="hstill-copy"><div class="anim" style="--d:.1s">
+        <h1 class="hero-title">Bet on your habits.<br>Don’t finish last.</h1>
+        <p class="hero-sub">Fantasy football for your habits. Start a league with friends, put chips on the habits you want to stick to, and prove each one with a live photo. Fewest chips at the end does the consequence your group voted on.</p>
+        <button class="hero-cta" ${cta}>${label}</button>
+        <p class="no-money">Played with chips. No real money, ever.</p>
+      </div></div>
     </section>`;
   }
 
@@ -439,31 +435,32 @@
     const top = `<div class="ob-top"><div class="ob-dots" aria-hidden="true">${dots}</div>${ob.step ? '<button class="ghost sm" data-action="ob-back">Back</button>' : '<span></span>'}</div>`;
     const opt = (action, value, label, sub, on) => `<button class="ob-opt ${on ? 'on' : ''}" data-action="${action}" data-v="${value}"><strong>${label}</strong>${sub ? `<span>${sub}</span>` : ''}</button>`;
     let body = '';
-    if (ob.step === 0) body = `<div class="eyebrow">Welcome to Vault</div><h1 class="ob-q">What should we call you?</h1>
+    if (ob.step === 0) body = `<h1 class="ob-q">What should we call you?</h1>
       <form data-form="ob-name" class="ob-form"><input name="name" maxlength="30" autocomplete="given-name" placeholder="Your first name" value="${esc(ob.name || state.settings.name || '')}" required>
       <button class="primary big-cta" type="submit">Continue</button></form>`;
-    else if (ob.step === 1) body = `<div class="eyebrow">Hey ${esc(ob.name)}</div><h1 class="ob-q">What do you want to get better at?</h1><p class="muted">Pick up to 3.</p>
+    else if (ob.step === 1) body = `<h1 class="ob-q">What do you want to get better at?</h1><p class="muted">Pick up to 3, ${esc(ob.name)}.</p>
       <div class="ob-grid">${Content.GOALS.map(g => opt('ob-goal', g.id, g.label, '', ob.goals.includes(g.id))).join('')}</div>
       <button class="primary big-cta" data-action="ob-next" ${ob.goals.length ? '' : 'disabled'}>Continue</button>`;
-    else if (ob.step === 2) body = `<div class="eyebrow">Your style</div><h1 class="ob-q">How do you want to play?</h1>
+    else if (ob.step === 2) body = `<h1 class="ob-q">How do you want to play?</h1>
       <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A league. Weekly matchups. Fewest chips does the consequence.', ob.mode === 'friends')}
         ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet chips on myself and keep my streak.', ob.mode === 'solo')}
         ${opt('ob-mode', 'both', 'Both', 'A league with friends, plus my own solo bets.', ob.mode === 'both')}</div>`;
-    else if (ob.step === 3) body = `<div class="eyebrow">Intensity</div><h1 class="ob-q">How hard should it hit?</h1>
+    else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
       <div class="ob-list">${Content.LEVELS.map(l => opt('ob-level', l.id, l.label, l.sub, ob.level === l.id)).join('')}</div>`;
     else {
       const ideas = Content.suggestionsFor(ob.goals, ob.level).slice(0, Math.min(3, ob.goals.length + 1));
-      body = `<div class="eyebrow">Your plan</div><h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
+      body = `<h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
         <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
         <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet chips on yourself and prove it before the deadline.' : 'Your league splits 10 chips a day across habits like these.'}</p>
         <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my league'}</button>
-        <p class="no-money">Chips only. No real money. Ever.</p>`;
+        <p class="no-money">Played with chips. No real money, ever.</p>`;
     }
     const fresh = ob.shown !== ob.step; ob.shown = ob.step; // fade only when arriving at a new question
     return `<section class="ob" aria-live="polite">${top}<div class="ob-body${fresh ? ' ob-in' : ''}">${body}</div>
       <button class="ob-skip" data-action="ob-skip">Skip setup</button></section>`;
   }
-  function needsSetup() { return !state.settings.profile && !state.settings.setupSkipped; }
+  // Invited friends skip the questions: the invite page asks only what joining needs.
+  function needsSetup() { return !state.settings.profile && !state.settings.setupSkipped && !cloud.joinCode; }
   function finishSetup(skip) {
     state.settings.onboarded = true;
     if (skip) state.settings.setupSkipped = true;
@@ -488,12 +485,13 @@
     const h = new Date(t).getHours();
     const greet = (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + esc(name) : '');
 
-    const promptCard = `<div class="card soft mt prompt-card"><span class="suit" aria-hidden="true">♦</span><div><div class="eyebrow">Today's prompt</div><p class="mb0">${esc(todaysPrompt())}</p></div></div>`;
+    const promptCard = `<div class="card soft mt prompt-card"><div><h3 class="prompt-h">Today's prompt</h3><p class="mb0">${esc(todaysPrompt())}</p></div></div>`;
 
     if (!state.bets.length) {
       return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${fmtCredits(state.wallet.credits)} chips. Bet on yourself.</p></div></div>
         <div class="card solo-intro"><h2>Solo mode</h2>
           <p class="muted">Bet chips on yourself. Prove it before the deadline and keep them. Miss it and they're gone.</p>
+          ${myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? `<p class="small muted mb0">From your setup, tap one to start:</p><div class="idea-row">${myIdeas().slice(0, 3).map(g => `<button type="button" class="idea" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
           <div class="row"><button class="primary" data-action="nav" data-tab="bets">Place a bet</button><button class="ghost" data-action="nav" data-tab="league">Play with friends instead</button></div></div>
         ${promptCard}`;
     }
@@ -519,7 +517,7 @@
           : `<p class="mb0 mt">"<strong>${esc(a.title)}</strong>" decayed. ${fmtCredits(a.amount)} chips went to ${esc(a.destination)}.</p>`).join('')}
         ${ui.away.some(a => a.type === 'locked') ? `<div class="row mt"><button class="primary" data-action="nav" data-tab="vault">Earn it back</button></div>` : ''}
       </div>` : ''}
-      <div class="section-title"><h2>On the table</h2><span class="count-badge">${active.length}</span></div>
+      <div class="section-title"><h2>Your bets</h2><span class="count-badge">${active.length}</span></div>
       ${active.length ? `<div class="stack">${active.map(b => betCard(b)).join('')}</div>` : `<div class="card soft"><p class="mb0">No active bets. ${locked.length ? 'Your Vault has something to earn back.' : 'Place one while you mean it.'}</p></div>`}
 
       ${locked.length ? `<div class="section-title"><h2>In the Vault</h2>${amt(locked.reduce((n, e) => n + e.amount, 0), true)}</div>
@@ -560,13 +558,11 @@
           <label>What will you do? <input name="title" required maxlength="120" placeholder="e.g. Run 5 km" autocomplete="off" value="${esc(ui.prefillBet || '')}"></label>
           <label>Proof
             <select name="proofTier" data-action="tier-change">
-              <option value="0">Honor · max ${RULES.MAX_STAKE_BY_TIER[0]}</option>
-              <option value="1" selected>Live photo · max ${RULES.MAX_STAKE_BY_TIER[1]}</option>
-              <option value="2" disabled>Partner · max ${RULES.MAX_STAKE_BY_TIER[2]} (Phase 1)</option>
-              <option value="3" disabled>Integration · max ${RULES.MAX_STAKE_BY_TIER[3]} (Phase 1)</option>
+              <option value="1" selected>Live photo (up to ${RULES.MAX_STAKE_BY_TIER[1]} chips)</option>
+              <option value="0">Honor system (up to ${RULES.MAX_STAKE_BY_TIER[0]} chips)</option>
             </select></label>
           <div class="stake-picker">
-            <label for="bet-stake">Stake <span class="hint" id="stake-hint">max ${RULES.MAX_STAKE_BY_TIER[defaultTier]} for this proof · tap chips to add</span></label>
+            <label for="bet-stake">Stake <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} chips · tap chips to add</span></label>
             <div class="stake-input-wrap">${chipIco()}<input id="bet-stake" name="stake" type="number" min="1" step="1" required value="10" inputmode="numeric"></div>
             <div class="chip-row">
               ${[1, 5, 10, 25].map(v => `<button type="button" class="chip-btn c${v}" data-action="add-chip" data-v="${v}" aria-label="Add ${v} chips">${v}</button>`).join('')}
@@ -605,7 +601,7 @@
 
       <div class="section-title"><h2>Your bets</h2>
         <div class="quick">${filters.map(f => `<button class="sm ${ui.betFilter === f ? 'active' : ''}" data-action="bet-filter" data-f="${f}">${f}</button>`).join('')}</div></div>
-      ${list.length ? `<div class="stack">${list.map(b => betCard(b)).join('')}</div>` : `<div class="empty"><div class="big">🎯</div>No ${ui.betFilter === 'all' ? '' : ui.betFilter + ' '}bets.</div>`}`;
+      ${list.length ? `<div class="stack">${list.map(b => betCard(b)).join('')}</div>` : `<div class="empty">No ${ui.betFilter === 'all' ? '' : ui.betFilter + ' '}bets.</div>`}`;
   }
 
   function vault() {
@@ -692,7 +688,7 @@
 
   function settings() {
     const off = state.settings.clockOffset || 0;
-    return `<div class="page-head"><div><h1>Settings</h1><p class="muted">Your data lives in this browser only.</p></div></div>
+    return `<div class="page-head"><div><h1>Settings</h1><p class="muted">Your profile, sound and data.</p></div></div>
       <div class="stack">
         ${phoneCard()}
         <div class="card"><h2>Profile</h2>
@@ -702,14 +698,11 @@
         <div class="card"><h2>Sound</h2>
           <label class="toggle-row"><span>Chip sounds and win chimes <span class="hint">quiet, and only after you tap something</span></span>
             <input type="checkbox" data-action="sound-toggle" ${state.settings.sound !== false ? 'checked' : ''}></label></div>
-        <div class="card"><h2>Real money</h2>
-          <p class="small muted">Off, and not available yet (Phase 2). When it ships it will be opt-in, with a Stripe hold that is only captured if a stake decays, so we never hold your funds and never keep them.</p>
-          <label class="row" style="font-weight:400"><input type="checkbox" disabled style="width:auto"> Enable real money (coming later)</label></div>
-        <div class="card"><h2>Backup &amp; move</h2>
-          <p class="small muted">${state.bets.length} bets · ${state.vault.length} vault entries · ${state.ledger.length} ledger lines. Export to move to another computer. Proof photos are included.</p>
-          <div class="row"><button data-action="export">Export JSON</button><button data-action="import">Import JSON…</button>
+        <div class="card"><h2>Back up your solo bets</h2>
+          <p class="small muted">${state.bets.length} solo bet${state.bets.length === 1 ? '' : 's'} on this device, with proof photos. Leagues are saved online and don't need a backup.</p>
+          <div class="row"><button data-action="export">Download a backup</button><button data-action="import">Restore a backup…</button>
             <input type="file" id="import-file" accept="application/json,.json" class="hidden"></div></div>
-        <div class="card"><h2>Try it</h2>
+        ${DEV ? `<div class="card"><h2>Try it <span class="pill">dev</span></h2>
           <p class="small muted">Adds an active bet, a won bet, a locked entry with 2 chances left, and a redeemed entry.</p>
           <button data-action="sample">Load sample data</button></div>
         <div class="card"><h2>Time machine <span class="pill">testing</span></h2>
@@ -721,11 +714,11 @@
             <button class="sm" data-action="time" data-ms="${7 * DAY}">+1 week</button>
             <button class="sm" data-action="time" data-ms="${31 * DAY}">+31 days</button>
             <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button>
-          </div></div>
+          </div></div>` : ''}
         <div class="card"><h2>Danger zone</h2>
-          <p class="small muted">Delete everything Vault stored in this browser, including proof photos. Cannot be undone.</p>
+          <p class="small muted">Delete your solo bets, settings and proof photos from this device. Your leagues stay. Cannot be undone.</p>
           <button class="danger" data-action="reset">Delete all data</button></div>
-        <div class="card soft"><h3>About</h3><p class="small mb0">Vault is open source (MIT). No accounts, no tracking, no server in Phase 0. Rules live in <code>js/core.js</code> and are covered by tests.</p></div>
+        <div class="card soft"><h3>About</h3><p class="small mb0">Vault is open source (MIT). Chips only, no real money, ever. Leagues sync through a small server with a guest account (no email); solo bets never leave this device. No ads, no tracking.</p></div>
       </div>`;
   }
 
@@ -764,13 +757,13 @@
         <div class="lg-habits">${you.habits.map(h => {
           const done = lg.log.find(e => e.day === lg.day && e.member === 'you' && e.habit === h.id && (e.kind === 'proof' || e.kind === 'fake'));
           const streak = League.streakBefore(lg, 'you', h.id, lg.day);
-          return `<div class="lg-habit"><span class="t">${esc(h.title)}${streak ? ` <span class="streak-chip">🔥${streak}</span>` : ''}</span>
+          return `<div class="lg-habit"><span class="t">${esc(h.title)}${streak ? ` <span class="streak-chip" title="${streak}-day streak">${streak}-day streak</span>` : ''}</span>
             ${done ? `<span class="pill done">✓ +${done.points}</span>` : `<button class="primary sm" data-action="lg-prove" data-id="${h.id}">Prove it</button>`}</div>`;
         }).join('')}</div>
         <div class="sim-row">
           <button data-action="lg-end-day">End day ▸</button>
-          <button class="ghost" data-action="lg-sim" data-n="week">Sim week ⏩</button>
-          <button class="ghost" data-action="lg-sim" data-n="season">Sim season ⏭</button>
+          <button class="ghost" data-action="lg-sim" data-n="week">Sim a week</button>
+          <button class="ghost" data-action="lg-sim" data-n="season">Sim the season</button>
         </div>
         <p class="hint mb0">Demo: your friends are bots. In the real app, Prove it opens the live challenge camera and days end on their own. Sim buttons auto-play you about 75% of the time.</p>
       </div>`}
@@ -779,7 +772,7 @@
       <div class="card ledger-card"><table class="ledger standings">
         <thead><tr><th>#</th><th>Player</th><th>W–L${table.some(r => r.t) ? '–T' : ''}</th><th class="n">Pts</th></tr></thead>
         <tbody>${table.map((r, i) => `<tr class="${r.id === 'you' ? 'me' : ''} ${i === table.length - 1 ? 'zone' : ''}">
-          <td>${i === 0 ? '🏆' : i === table.length - 1 ? '🔻' : i + 1}</td>
+          <td class="rk${i === 0 ? ' first' : i === table.length - 1 ? ' last' : ''}">${i === 0 ? '1st' : i === table.length - 1 ? 'Last' : i + 1}</td>
           <td><span class="who-cell">${ava(League.member(lg, r.id))}${r.id === 'you' ? 'You' : esc(r.name)}</span></td>
           <td>${r.w}–${r.l}${table.some(x => x.t) ? '–' + r.t : ''}</td><td class="n">${r.pts}</td></tr>`).join('')}</tbody>
       </table></div>
@@ -811,7 +804,7 @@
       if (e.kind === 'proof' || e.kind === 'fake') {
         const m = League.member(lg, e.member);
         const canSus = !lg.finished && e.member !== 'you' && !e.sus && e.kind === 'proof' && e.day >= lg.day - 1;
-        body = `${ava(m)}<div class="fb"><div><strong>${nm(e.member)}</strong> ${e.kind === 'fake' ? '<s>proved</s>' : 'proved'} <em>${esc(habitTitle(e.member, e.habit))}</em>${e.streak > 1 ? ` <span class="streak-chip">🔥${e.streak}</span>` : ''}</div>
+        body = `${ava(m)}<div class="fb"><div><strong>${nm(e.member)}</strong> ${e.kind === 'fake' ? '<s>proved</s>' : 'proved'} <em>${esc(habitTitle(e.member, e.habit))}</em>${e.streak > 1 ? ` <span class="streak-chip">${e.streak}-day streak</span>` : ''}</div>
           ${e.sus ? `<div class="small ${e.sus.verdict === 'fake' ? 'neg' : 'pos'}">${nm(e.sus.by)} called sus · vote ${e.sus.yes}–${e.sus.no} · ${e.sus.verdict === 'fake' ? 'FAKE' : 'legit ✓'}</div>` : ''}
           <div class="reacts">${reacts}${canSus ? `<button class="sus" data-action="lg-sus" data-id="${e.id}">Sus?</button>` : ''}</div></div>
           <span class="pts ${e.points >= 0 ? 'pos' : 'neg'}">${e.points > 0 ? '+' : ''}${e.points}</span>`;
@@ -831,7 +824,7 @@
     const r = lg.result;
     if (!r) {
       return `<div class="felt finale"><div class="eyebrow" style="color:var(--gold-hi)">Season over</div>
-        <h2>Who finished last?</h2><p class="muted">🏆 ${nm(table[0].id)} ${table[0].id === 'you' ? 'win' : 'wins'} the season.</p>
+        <h2>Who finished last?</h2><p class="muted">${nm(table[0].id)} ${table[0].id === 'you' ? 'win' : 'wins'} the season.</p>
         <button class="primary big-cta" data-action="lg-reveal">Reveal the loser</button></div>`;
     }
     const loser = League.member(lg, r.loser), isYou = r.loser === 'you';
@@ -904,7 +897,7 @@
       if (ev.type === 'week') {
         const mu = League.matchup(lg, ev.week, 'you');
         const won = mu.mine > mu.theirs, tie = mu.mine === mu.theirs;
-        toast(`Week ${ev.week + 1}: You ${mu.mine} – ${mu.theirs} ${League.member(lg, mu.opp).name}. ${tie ? 'Tie.' : won ? 'W 🏆' : 'L'}`, won ? 'win' : 'lock');
+        toast(`Week ${ev.week + 1}: You ${mu.mine} – ${mu.theirs} ${League.member(lg, mu.opp).name}. ${tie ? 'Tie.' : won ? 'Win.' : 'Loss.'}`, won ? 'win' : 'lock');
         if (won) { Sfx.win(); celebrate(); } else if (!tie) Sfx.lock();
       }
       if (ev.type === 'season') toast('Season over. Who finished last?', 'win');
@@ -918,13 +911,13 @@
   // Goal helper: up to 3 habits, 10 chips a day split across them.
   const habitInputs = () => {
     const mine = myIdeas(), p = state.settings.profile;
-    const first = p ? mine.slice(0, Math.min(2, (p.goals || []).length || 1)) : ['Up by 7am'];
+    const first = p && (p.goals || []).length ? mine.slice(0, Math.min(3, p.goals.length + 1)) : ['Up by 7am'];
     const split = League.splitChips(first.length);
     const row = (i, title, chips) => `<div class="goal-row"><input name="t${i}" value="${esc(title)}" maxlength="60" placeholder="${i === 1 ? 'e.g. Up by 7am' : 'Add another (optional)'}" ${i === 1 ? 'required' : ''}>
       <label class="chip-step"><input name="c${i}" type="number" min="${i === 1 ? 1 : 0}" max="10" value="${chips}" inputmode="numeric" aria-label="Chips on habit ${i}"><span>chips</span></label></div>`;
     return `<div class="goal-helper">
       <div class="label-like">Your habits <span class="hint">specific and provable with a photo · 10 chips a day split across them</span></div>
-      ${row(1, first[0], split[0])}${row(2, first[1] || '', split[1] || 0)}${row(3, '', 0)}
+      ${row(1, first[0], split[0])}${row(2, first[1] || '', split[1] || 0)}${row(3, first[2] || '', split[2] || 0)}
       <div class="idea-row">${(p ? mine.slice(0, 9) : GOAL_IDEAS).map(g => `<button type="button" class="idea" data-action="goal-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
       <div class="chip-total small muted" data-chip-total>10 of 10 chips placed</div>
     </div>`;
@@ -966,10 +959,20 @@
   }
   async function loadPreview() {
     cloud.preview = null; cloud.previewErr = null;
-    if (!Cloud.profile()) return;
     try { cloud.preview = await Cloud.preview(cloud.joinCode); if (!cloud.preview) cloud.previewErr = 'No league with that code.'; }
     catch (err) { cloud.previewErr = err.message; }
     if (ui.tab === 'league') render();
+  }
+  // Guest sign-in from a form's name field; remembers them so they never get sent through setup.
+  async function ensureSignedIn(name) {
+    const n = String(name || '').trim();
+    if (!n) throw new Error('Add your name first.');
+    const p = await Cloud.signUp(n);
+    if (!state.settings.name) state.settings.name = p.name;
+    if (!state.settings.profile) state.settings.profile = { goals: [], mode: 'friends', level: 'steady' };
+    Storage.save(state);
+    cloud.leagues = await Cloud.myLeagues().catch(() => []);
+    return p;
   }
   async function cloudDo(fn, ok) {
     if (cloud.busy) return null;
@@ -1002,34 +1005,54 @@
     const head = (sub) => `<div class="page-head"><div><h1>League</h1><p class="muted">${sub}</p></div></div>`;
     if (!cloud.ready) return heroStill() + '<div class="card"><p class="mb0 muted">Loading your leagues…</p></div>';
     if (!Cloud.available()) return head('Play with real friends') + `<div class="card"><p>Can't reach the league server right now. Check your connection and reload.</p><button data-action="lg-mode" data-m="demo">Try the demo instead</button></div>`;
+    if (cloud.joinCode) return realInvite();
     if (!Cloud.profile()) return realSignup();
-    if (cloud.joinCode) return realJoin();
     if (cloud.current) return realLeague();
     return realHome();
   }
 
+  const defaultLeagueName = () => state.settings.name ? `${state.settings.name}'s league` : 'The Grind House';
+  // One form starts a league: your name (if new here), league name, habits from setup, season, vibe.
+  function createCard(signedIn) {
+    const lvl = (Content.LEVELS.find(l => l.id === (state.settings.profile || {}).level) || {}).tier || 'medium';
+    return `<div class="card mt" id="league-create"><h2>Start your league</h2>
+        <form data-form="cloud-create">
+          ${signedIn ? '' : `<label>Your name <span class="hint">what your friends will see</span><input name="you" maxlength="30" required autocomplete="nickname" placeholder="e.g. Jarred" value="${esc(state.settings.name || '')}"></label>`}
+          <label>League name <input name="name" value="${esc(defaultLeagueName())}" maxlength="40" required></label>
+          ${habitInputs()}
+          <label>Season length <select name="weeks"><option value="1">1 week (quick test)</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option></select></label>
+          ${tierPicker(lvl)}
+          <p class="small muted mb0">Your group votes on the exact consequence before day one. Nothing dangerous, illegal, public or over $${League.MONEY_CAP}. No real money, ever.</p>
+          <button class="primary big-cta" type="submit">Create league &amp; get invite link</button>
+          ${signedIn ? '' : '<p class="small muted mb0">No email or password. Vault remembers you in this browser.</p>'}
+        </form></div>`;
+  }
+  const codeCard = () => `<div class="card mt"><h2>Got an invite code?</h2>
+        <form data-form="cloud-code"><label class="sr-only" for="join-code">Invite code</label><div class="row" style="flex-wrap:nowrap"><input id="join-code" name="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" required style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.2em"><button type="submit">Open invite</button></div></form></div>`;
+
   function realSignup() {
-    return `${heroStill()}
-      <div class="card mt"><form data-form="cloud-signup">
-        <label>Your name <span class="hint">what your friends will see</span><input name="name" maxlength="30" required autocomplete="nickname" placeholder="e.g. Jarred" value="${esc(state.settings.name || '')}"></label>
-        <p class="small muted mb0">No email or password. Your spot is saved on this phone, so use the same phone and browser each time.</p>
-        <button class="primary big-cta" type="submit">${cloud.joinCode ? 'Continue to the invite' : 'Let\'s go'}</button>
-      </form></div>
+    return `${heroStill()}${createCard(false)}${codeCard()}
       <div class="row mt" style="justify-content:center"><button class="ghost" data-action="nav" data-tab="today">Or just track habits solo</button></div>`;
   }
 
-  function realJoin() {
-    const p = cloud.preview;
-    return `<div class="page-head"><div><h1>Join a league</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode)}</span></p></div>
-        <button class="ghost sm" data-action="cl-cancel-join">Cancel</button></div>
-      ${cloud.previewErr ? `<div class="card"><p class="mb0">${esc(cloud.previewErr)}</p></div>` : !p ? '<div class="card"><p class="mb0 muted">Looking up the league…</p></div>' : p.started ? `<div class="card"><p class="mb0">"${esc(p.name)}" already started. Ask them to invite you next season.</p></div>` : `
-        <div class="felt intro"><div class="eyebrow" style="color:var(--gold-hi)">You're invited to</div><h2>${esc(p.name)}</h2>
-          <p class="muted mb0">${p.members} player${p.members === 1 ? '' : 's'} so far · ${p.weeks}-week season · ${League.PUNISHMENTS[p.tier].label} consequences</p></div>
-        <div class="card mt"><h3>How it works</h3><p class="small muted">You get 10 chips a day to split across your habits. Prove a habit and its chips are safe; miss it and they're gone. Fewest chips at the end does the consequence your group votes on in the lobby. Options include:</p>
-          <ul class="small">${League.PUNISHMENTS[p.tier].items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
-        <div class="card mt"><form data-form="cloud-join">${habitInputs()}
-
-          <button class="primary big-cta" type="submit">I'm in</button></form></div>`}`;
+  // A friend opened an invite link: show the league first, ask only what joining needs.
+  function realInvite() {
+    const p = cloud.preview, signed = !!Cloud.profile();
+    const notNow = `<button class="ghost sm" data-action="cl-cancel-join">Not now</button>`;
+    const shell = (inner) => `<section class="invite"><div class="invite-art" aria-hidden="true"><img src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div><div class="invite-body">${inner}</div></section>`;
+    if (cloud.previewErr) return shell(`<h1 class="inv-title">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Ask your friend to send the link again.</p><div class="row mt">${notNow}</div>`);
+    if (!p) return shell(`<h1 class="inv-title">Opening your invite…</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode)}</span></p>`);
+    if (p.started) return shell(`<h1 class="inv-title">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><div class="row mt">${notNow}</div>`);
+    return shell(`<h1 class="inv-title"><span class="inv-from">${p.host ? `${esc(p.host)} invited you to` : 'You’re invited to'}</span>${esc(p.name)}</h1>
+        <p class="inv-meta">${p.members} player${p.members === 1 ? '' : 's'} so far · ${p.weeks}-week season · ${League.PUNISHMENTS[p.tier].label} consequences</p>
+        <p class="inv-rules">Everyone gets 10 chips a day to split across their habits. Prove a habit with a live photo and its chips are safe. Miss it and they're gone. Fewest chips at the end does the consequence your group votes on.</p>
+        <form data-form="cloud-invite" class="card mt">
+          ${signed ? '' : `<label>Your name <span class="hint">what ${p.host ? esc(p.host) : 'your friends'} will see</span><input name="you" maxlength="30" required autocomplete="nickname" placeholder="e.g. Sam" value="${esc(state.settings.name || '')}"></label>`}
+          ${habitInputs()}
+          <button class="primary big-cta" type="submit">Join ${esc(p.name)}</button>
+          ${signed ? '' : '<p class="small muted mb0">No email or password. Vault remembers you in this browser.</p>'}
+        </form>
+        <div class="row mt" style="justify-content:center">${notNow}</div>`);
   }
 
   function realHome() {
@@ -1039,18 +1062,7 @@
       ${ls.length ? `<div class="stack">${ls.map(g => `<button class="quick-prove" data-action="cl-open" data-id="${g.id}">
           <span class="qp-main"><span class="qp-title">${esc(g.name)}</span><span class="small muted">${status(g)} · ${League.PUNISHMENTS[g.tier].label}</span></span>
           <span class="qp-go" aria-hidden="true">›</span></button>`).join('')}</div>` : ''}
-      <div class="card mt"><h2>Join with a code</h2>
-        <form data-form="cloud-code"><div class="row" style="flex-wrap:nowrap"><input name="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" required style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.2em"><button type="submit">Join</button></div></form></div>
-      <div class="card mt"><h2>Start a league</h2>
-        <form data-form="cloud-create">
-          <label>League name <input name="name" value="The Grind House" maxlength="40" required></label>
-          ${habitInputs()}
-          <label>Season length <select name="weeks"><option value="1">1 week (quick test)</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option></select></label>
-          ${tierPicker((Content.LEVELS.find(l => l.id === (state.settings.profile || {}).level) || {}).tier || 'medium')}
-          <p class="small muted mb0">Your group votes on the exact consequence before day one. Nothing dangerous, illegal, public or over $${League.MONEY_CAP}. No real money, ever.</p>
-          <button class="primary big-cta" type="submit">Create league &amp; get invite link</button>
-        </form></div>
-`;
+      ${createCard(true)}${codeCard()}`;
   }
 
   function realLeague() {
@@ -1109,7 +1121,7 @@
           const done = v.log.find(e => e.day === v.day && e.member === myId && e.habit === h.id && (e.kind === 'proof' || e.kind === 'fake'));
           const prev = v.log.filter(e => e.member === myId && e.habit === h.id && e.day < v.day);
           let streak = 0; for (let i = prev.length - 1; i >= 0 && prev[i].kind === 'proof'; i--) streak++;
-          return `<div class="lg-habit"><span class="t">${esc(h.title)}${streak ? ` <span class="streak-chip">🔥${streak}</span>` : ''}</span>
+          return `<div class="lg-habit"><span class="t">${esc(h.title)}${streak ? ` <span class="streak-chip" title="${streak}-day streak">${streak}-day streak</span>` : ''}</span>
             <span class="chips-tag">${h.chips || ''} chips</span>
             ${done ? `<span class="pill done">✓ safe</span>` : `<button class="primary sm" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${v.day}">Prove it</button>`}</div>`;
         }).join('')}</div>
@@ -1121,7 +1133,7 @@
       <div class="card ledger-card"><table class="ledger standings">
         <thead><tr><th>#</th><th>Player</th><th>W–L${table.some(r => r.t) ? '–T' : ''}</th><th class="n">Chips</th></tr></thead>
         <tbody>${table.map((r, i) => `<tr class="${r.id === myId ? 'me' : ''} ${i === table.length - 1 && table.length > 1 ? 'zone' : ''}">
-          <td>${i === 0 ? '🏆' : i === table.length - 1 ? '🔻' : i + 1}</td>
+          <td class="rk${i === 0 ? ' first' : i === table.length - 1 ? ' last' : ''}">${i === 0 ? '1st' : i === table.length - 1 ? 'Last' : i + 1}</td>
           <td><span class="who-cell">${ava(League.member(v, r.id))}${nameOf(r.id)}</span></td>
           <td>${r.w}–${r.l}${table.some(x => x.t) ? '–' + r.t : ''}</td><td class="n">${League.chipsLeft(v, r.id)}</td></tr>`).join('')}</tbody></table></div>
       <div class="section-title"><h2>Group feed</h2><span class="small muted">live</span></div>
@@ -1157,7 +1169,7 @@
       if (e.kind === 'proof' || e.kind === 'fake') {
         const url = e.photo && cloud.photos[e.photo];
         const canVote = !v.finished && e.member !== myId && !e.myVote && (!e.sus || !e.sus.verdict) && e.day >= v.day - 1;
-        body = `${ava(m)}<div class="fb"><div><strong>${nameOf(e.member)}</strong> ${e.kind === 'fake' ? '<s>proved</s>' : 'proved'} <em>${esc((m.habits.find(h => h.id === e.habit) || {}).title || '')}</em>${e.streak > 1 ? ` <span class="streak-chip">🔥${e.streak}</span>` : ''}</div>
+        body = `${ava(m)}<div class="fb"><div><strong>${nameOf(e.member)}</strong> ${e.kind === 'fake' ? '<s>proved</s>' : 'proved'} <em>${esc((m.habits.find(h => h.id === e.habit) || {}).title || '')}</em>${e.streak > 1 ? ` <span class="streak-chip">${e.streak}-day streak</span>` : ''}</div>
           ${e.challenge ? `<div class="small muted">Challenge: ${esc(e.challenge)}</div>` : ''}
           ${url ? `<button class="proof-pic" data-action="cl-photo" data-src="${esc(url)}" aria-label="View proof photo"><img src="${esc(url)}" alt="Proof photo" loading="lazy"></button>` : e.photo ? '' : '<div class="small" style="color:var(--partial)">No photo (camera unavailable)</div>'}
           ${e.sus ? `<div class="small ${e.sus.verdict === 'fake' ? 'neg' : e.sus.verdict === 'legit' ? 'pos' : ''}">Sus vote ${e.sus.yes} fake – ${e.sus.no} legit · ${e.sus.verdict === 'fake' ? 'FAKE' : e.sus.verdict === 'legit' ? 'legit ✓' : e.sus.yes + e.sus.no >= v.members.length - 1 ? 'flagged (voiding needs 2 votes)' : 'voting…'}</div>` : ''}
@@ -1561,11 +1573,12 @@
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
       case 'hero-start': {
-        const n = app.querySelector('form[data-form="cloud-signup"] input[name="name"]') || app.querySelector('form[data-form="cloud-create"] input[name="name"]');
+        const cf = app.querySelector('form[data-form="cloud-create"]'); const n = cf && ([...cf.querySelectorAll('input[required]')].find(i => !i.value.trim()) || cf.querySelector('button[type="submit"]'));
         if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => n.focus({ preventScroll: true }), 450); }
         break;
       }
       case 'hero-solo': ui.prefillBet = myIdeas()[0]; setTab('bets'); break;
+      case 'solo-idea': ui.prefillBet = btn.dataset.g; setTab('bets'); break;
       case 'hero-focus-name': { const n = app.querySelector('form[data-form="cloud-signup"] input[name="name"]'); if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => n.focus(), 350); } break; }
       case 'lg-mode': ui.lgMode = btn.dataset.m || null; if (ui.lgMode !== 'demo') cloudBoot(); render(); window.scrollTo({ top: 0 }); break;
       case 'cl-cancel-join': cloud.joinCode = null; cloud.preview = null; history.replaceState(null, '', '#league'); render(); break;
@@ -1704,7 +1717,7 @@
     }
     if (el.dataset.action === 'tier-change') {
       const hint = document.getElementById('stake-hint'); const max = RULES.MAX_STAKE_BY_TIER[Number(el.value)];
-      if (hint) hint.textContent = `max ${max} for this proof · tap chips to add`;
+      if (hint) hint.textContent = `up to ${max} chips · tap chips to add`;
       const stake = el.form.elements.stake; if (Number(stake.value) > max) stake.value = max;
       return;
     }
@@ -1785,16 +1798,23 @@
         });
         break;
       case 'cloud-create':
-        cloudDo(() => Cloud.createLeague({ name: f.name, tier: f.tier, weeks: Number(f.weeks), habits: readHabits(f) }), 'League created. Now invite your friends.')
-          .then(g => { if (g) { Sfx.stake(); openLeague(g.id); } });
+        cloudDo(async () => {
+          const habits = readHabits(f);
+          if (!Cloud.profile()) await ensureSignedIn(f.you);
+          return Cloud.createLeague({ name: f.name, tier: f.tier, weeks: Number(f.weeks), habits });
+        }, 'League created. Now invite your friends.').then(g => { if (g) { Sfx.stake(); openLeague(g.id); } });
         break;
-      case 'cloud-code': cloud.joinCode = String(f.code || '').trim().toUpperCase(); cloud.preview = null; loadPreview(); render(); break;
-      case 'cloud-join':
-        cloudDo(() => Cloud.joinLeague(cloud.joinCode, readHabits(f)), 'You\'re in.').then(id => {
+      case 'cloud-invite':
+        cloudDo(async () => {
+          const habits = readHabits(f);
+          if (!Cloud.profile()) await ensureSignedIn(f.you);
+          return Cloud.joinLeague(cloud.joinCode, habits);
+        }, "You're in.").then(id => {
           if (!id) return;
           cloud.joinCode = null; cloud.preview = null; history.replaceState(null, '', '#league'); Sfx.stake(); openLeague(id);
         });
         break;
+      case 'cloud-code': cloud.joinCode = String(f.code || '').trim().toUpperCase(); cloud.preview = null; loadPreview(); render(); break;
       case 'cloud-chat': {
         const input = form.elements.body;
         cloudDo(() => Cloud.postChat(cloud.current, f.body)).then(() => { input.value = ''; refreshLeague(); });
