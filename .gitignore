@@ -4,3 +4,10 @@ node_modules/
 .env
 blender/renders/
 .impeccable/
+
+# design tooling (local only)
+.claude/
+.mcp.json
+seed.spec.ts
+specs/
+skills-lock.json

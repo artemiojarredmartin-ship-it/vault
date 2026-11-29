@@ -1030,8 +1030,46 @@
   const codeCard = () => `<div class="card mt"><h2>Got an invite code?</h2>
         <form data-form="cloud-code"><label class="sr-only" for="join-code">Invite code</label><div class="row" style="flex-wrap:nowrap"><input id="join-code" name="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" required style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.2em"><button type="submit">Open invite</button></div></form></div>`;
 
+  // The real league screen, filled with one sample league, so visitors see the game itself
+  function liveDemo() {
+    const P = { sam: { name: 'Sam', color: '#7fa3c9' }, riley: { name: 'Riley', color: '#c9a37f' }, jordan: { name: 'Jordan', color: '#8fbf9f' }, maya: { name: 'Maya', color: '#c98f9a' } };
+    const rows = [['sam', '3–1', 82], ['riley', '3–1', 77], ['jordan', '1–3', 71], ['maya', '1–3', 64]];
+    const shot = (src, alt, challenge, stamp) => `<figure class="demo-shot"><img src="assets/demo/${src}?v=${HERO_V}" alt="${alt}" loading="lazy" width="900" height="675">
+        <figcaption class="shot-challenge">${challenge}</figcaption><span class="shot-stamp">${stamp}</span></figure>`;
+    const reacts = (id, list) => `<div class="reacts">${list.map(([r, n]) => `<button class="react" data-action="demo-react" data-id="${id}" data-r="${r}" data-n="${n}" aria-label="React ${r}">${r} ${n}</button>`).join('')}</div>`;
+    return `<section class="show" aria-labelledby="show-h">
+      <div class="show-copy">
+        <h2 id="show-h">Day 9 in The Grind House.</h2>
+        <p>Four friends, three weeks, ten chips a day each. Maya is in last place, and last place cooks Sunday dinner for everyone.</p>
+        <ul class="show-notes">
+          <li><strong>Riley proved the gym</strong> with a live photo, holding up the three fingers Vault asked for. Chips safe.</li>
+          <li><strong>Jordan called Sam's photo sus.</strong> The rest of the league voted it legit, so it stands.</li>
+          <li><strong>Maya missed her 11pm phone curfew.</strong> Four chips, gone. Twelve days left to catch up.</li>
+        </ul>
+      </div>
+      <div class="app-frame" role="group" aria-label="Sample league screen">
+        <div class="af-top"><strong>The Grind House</strong><span>Day 9 of 21 · 4 players</span></div>
+        <div class="on-line"><span class="small muted">On the line</span><strong>Last place cooks Sunday dinner for the group</strong></div>
+        <table class="ledger standings demo-table"><thead><tr><th>#</th><th>Player</th><th>W–L</th><th class="n">Chips</th></tr></thead>
+          <tbody>${rows.map(([id, wl, c], i) => `<tr class="${i === rows.length - 1 ? 'zone' : ''}"><td class="rk${i === 0 ? ' first' : i === rows.length - 1 ? ' last' : ''}">${i === 0 ? '1st' : i === rows.length - 1 ? 'Last' : i + 1}</td>
+            <td><span class="who-cell">${ava(P[id])}${P[id].name}</span></td><td>${wl}</td><td class="n">${c}</td></tr>`).join('')}</tbody></table>
+        <div class="feed demo-feed">
+          <div class="feed-day">Day 9</div>
+          <div class="feed-item proof">${ava(P.riley)}<div class="fb"><div><strong>Riley</strong> proved <em>Gym 4× a week</em> <span class="streak-chip">6-day streak</span></div>
+            ${shot('proof-lift.jpg', 'Riley’s proof photo: a barbell deadlift in the gym', 'Hold up three fingers', 'VX-4821 · 7:12 AM')}
+            ${reacts('r1', [['🔥', 3], ['💪', 2]])}</div><span class="pts pos">safe</span></div>
+          <div class="feed-item proof">${ava(P.sam)}<div class="fb"><div><strong>Sam</strong> proved <em>Read 20 pages</em></div>
+            ${shot('proof-read.jpg', 'Sam’s proof photo: an open book next to a latte', 'Get a spoon in the shot', 'KQ-1907 · 8:40 AM')}
+            <div class="small pos">Sus vote 1 fake – 2 legit · legit ✓</div>
+            ${reacts('s1', [['👀', 1], ['😂', 2]])}</div><span class="pts pos">safe</span></div>
+          <div class="feed-item miss">${ava(P.maya)}<div class="fb muted"><div><strong>Maya</strong> missed <em>Phone down by 11pm</em></div></div><span class="pts neg">−4</span></div>
+        </div>
+      </div>
+    </section>`;
+  }
+
   function realSignup() {
-    return `${heroStill()}${createCard(false)}${codeCard()}
+    return `${heroStill()}${liveDemo()}${createCard(false)}${codeCard()}
       <div class="row mt" style="justify-content:center"><button class="ghost" data-action="nav" data-tab="today">Or just track habits solo</button></div>`;
   }
 
@@ -1176,7 +1214,7 @@
           <div class="reacts">${reacts}${canVote ? `<button class="sus" data-action="cl-vote" data-id="${e.id}" data-fake="1">Sus</button><button class="react" data-action="cl-vote" data-id="${e.id}" data-fake="0">Legit</button>` : e.myVote ? `<span class="small muted">You voted ${e.myVote.fake ? 'sus' : 'legit'}</span>` : ''}</div></div>
           <span class="pts ${e.points >= 0 ? 'pos' : 'neg'}">${e.points < 0 ? e.points : 'safe'}</span>`;
       } else if (e.kind === 'miss') {
-        body = `${ava(m)}<div class="fb muted"><strong>${nameOf(e.member)}</strong> missed <em>${esc((m.habits.find(h => h.id === e.habit) || {}).title || '')}</em></div><span class="pts neg">${e.points}</span>`;
+        body = `${ava(m)}<div class="fb muted"><div><strong>${nameOf(e.member)}</strong> missed <em>${esc((m.habits.find(h => h.id === e.habit) || {}).title || '')}</em></div></div><span class="pts neg">${e.points}</span>`;
       } else if (e.kind === 'result') {
         const w = e.pa === e.pb ? null : e.pa > e.pb ? e.a : e.b;
         body = `<span class="ava trophy" aria-hidden="true">⚑</span><div class="fb"><strong>Week ${e.week + 1} final:</strong> ${nameOf(e.a)} ${e.pa} · ${e.pb} ${nameOf(e.b)}${w ? ` · <span class="gold-text">${nameOf(w)} win${w === myId ? '' : 's'}</span>` : ' · tie'}</div>`;
@@ -1612,6 +1650,7 @@
         Camera.stop(); Sfx.chip(); render(); break;
       }
       case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Called sus. The group decides.' : 'Voted legit.').then(refreshLeague); break;
+      case 'demo-react': { const on = btn.classList.toggle('on'); const n = +btn.dataset.n + (on ? 1 : 0); btn.textContent = `${btn.dataset.r} ${n}`; break; }
       case 'cl-react': cloudDo(() => Cloud.react(btn.dataset.id, btn.dataset.r, btn.dataset.on === '1')).then(refreshLeague); break;
       case 'cl-pvote': cloudDo(() => Cloud.votePunishment(btn.dataset.id, btn.dataset.yes === '1'), 'Vote counted.').then(refreshLeague); break;
       case 'cl-photo': { const w = window.open(btn.dataset.src, '_blank', 'noopener'); if (!w) toast('Allow pop-ups to view the photo.'); break; }
