@@ -19,7 +19,7 @@
 
   const app = document.getElementById('app');
   const sheetRoot = document.getElementById('sheet-root');
-  const TABS = ['league', 'today', 'prove', 'bets', 'vault', 'ledger', 'learn', 'settings'];
+  const TABS = ['league', 'today', 'prove', 'bets', 'settings'];
 
   // ---------- time (supports the testing "time machine") ----------
   function now() { return Date.now() + (state.settings.clockOffset || 0); }
@@ -194,7 +194,8 @@
     ui.tab = TABS.includes(tab) ? tab : 'today';
     document.body.dataset.tab = ui.tab;
     if (location.hash !== '#' + ui.tab) history.replaceState(null, '', '#' + ui.tab);
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.nav === ui.tab));
+    const lit = ui.tab === 'bets' || ui.tab === 'prove' ? 'today' : ui.tab;
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.nav === lit));
     if (ui.tab === 'prove' && !ui.sheet) {
       Core.tick(state, now());
       const due = dueItems();
@@ -214,7 +215,7 @@
   // ---------- render ----------
   function render() {
     Core.tick(state, now());
-    const views = { today, prove, bets, league, vault, ledger, learn, settings };
+    const views = { today, prove, bets, league, settings };
     const onboarding = needsSetup();
     document.body.classList.toggle('onboarding', onboarding);
     if (onboarding) { app.innerHTML = welcome(); sheetRoot.innerHTML = ''; afterRender(); return; }
@@ -255,14 +256,13 @@
     const t = now();
     const canCancel = b.status === 'active' && t - b.createdAt <= RULES.COOLING_OFF_MS;
     const proof = b.proofIds.length ? state.proofs.find(p => p.id === b.proofIds[b.proofIds.length - 1]) : null;
-    const entry = Core.entryForBet(state, b.id);
-    const stampText = { won: 'Kept', locked: 'Locked', cancelled: 'Void' }[b.status];
+    const stampText = { won: 'Kept', lost: 'Lost', locked: 'Lost', cancelled: 'Void' }[b.status];
     const foot = b.status === 'active' ? `
         <button class="primary" data-action="open-prove-bet" data-id="${b.id}">Prove it</button>
         ${canCancel ? `<button class="ghost" data-action="cancel-bet" data-id="${b.id}">Cancel (${fmtDur(RULES.COOLING_OFF_MS - (t - b.createdAt))} left)</button>` : ''}
         ${!canCancel && !b.extended && state.grace.tokens > 0 ? `<button class="ghost" data-action="extend-bet" data-id="${b.id}" title="Spend a grace token">+24h grace</button>` : ''}
         ${b.extended ? '<span class="pill">extended</span>' : ''}`
-      : entry && entry.status === 'locked' && opts.redeemButton !== false ? `<button data-action="nav" data-tab="vault">Open in Vault</button>` : '';
+      : '';
     return `<div class="card bet-card ${b.status}" data-bet="${b.id}">
       <div class="slip-body">
         <div class="top">
@@ -278,43 +278,8 @@
         </div>
         ${b.status === 'active' && b.proofTier >= 1 ? `<div class="small muted">Proof: a live photo of a random ${esc(Content.challengeCategory(b.title).label.toLowerCase())} challenge, revealed when you tap Prove it.</div>` : ''}
         ${proof && proof.mediaKey ? `<img class="thumb" data-media="${proof.mediaKey}" alt="proof photo">` : ''}
-        ${entry && b.status === 'locked' ? `<div class="small muted">Vault: ${fmtCredits(entry.amount)} locked · ${chances(entry.chancesLeft)} · ${entry.status === 'locked' ? 'decays ' + countdown(entry.decaysAt, 'from now') : entry.status}</div>` : ''}
       </div>
       ${foot ? `<div class="slip-foot">${foot}</div>` : ''}
-    </div>`;
-  }
-
-  function entryCard(e, full = true) {
-    const bet = Core.betById(state, e.betId);
-    const red = Core.activeRedemptionFor(state, e.id);
-    const past = state.redemptions.filter(r => r.vaultEntryId === e.id && r.status !== 'active');
-    const canRedeem = e.status === 'locked' && e.chancesLeft > 0 && !red;
-    return `<div class="card entry-card ${e.status}" data-entry="${e.id}">
-      <div class="top row spread">
-        <div><div class="title"><strong>${esc(bet.title)}</strong></div>
-          <div class="small muted">Locked ${esc(fmtWhen(e.lockedAt))} · originally ${fmtCredits(e.originalAmount)} cr</div></div>
-        ${amt(e.amount)}
-      </div>
-      <div class="meta mt">
-        <span class="pill ${e.status === 'locked' ? 'partial' : e.status === 'redeemed' ? 'done' : 'missed'}">${e.status}</span>
-        ${e.status === 'locked' ? `<span>${chances(e.chancesLeft)} ${e.chancesLeft} chance${e.chancesLeft === 1 ? '' : 's'}</span><span>· decays in ${countdown(e.decaysAt, '')}</span>` : ''}
-        <span>· to ${esc(e.destination)}</span>
-      </div>
-      ${red ? `<div class="card soft mt">
-        <div class="row spread"><strong>Redemption: ${esc(red.title)}</strong>${amt(e.amount, true)}</div>
-        <div class="meta"><span>${esc(measureText(red.measure))}</span>${tierPill(red.proofTier)}<span>· harder by ${red.harderBy.join(', ')}</span><span>· ${countdown(red.deadline)}</span></div>
-
-        <div class="row mt"><button class="primary" data-action="open-prove-redemption" data-id="${red.id}">Prove it</button></div>
-      </div>` : ''}
-      ${canRedeem ? `<div class="row mt"><button class="primary" data-action="open-redeem" data-id="${e.id}">Earn it back</button></div>` : ''}
-      ${e.status === 'locked' && e.chancesLeft === 0 && !red ? `<p class="small muted mt">No chances left. ${fmtCredits(e.amount)} chips go to ${esc(e.destination)} when the timer ends.</p>` : ''}
-      ${full ? `
-        ${past.length ? `<details class="mt"><summary>${past.length} past attempt${past.length === 1 ? '' : 's'}</summary>
-          ${past.map(r => `<div class="small mt"><span class="pill ${r.status === 'succeeded' ? 'done' : r.status === 'partial' ? 'partial' : 'missed'}">${r.status}</span> ${esc(r.title)} · ${esc(measureText(r.measure))}${r.unlocked ? ` · unlocked ${fmtCredits(r.unlocked)}` : ''}</div>`).join('')}
-        </details>` : ''}
-        <label class="mt">What got in the way? <span class="hint">Describe, don't judge. This is for you.</span>
-          <textarea data-action="wgitw" data-id="${e.id}" rows="2" placeholder="e.g. Practice ran late and I didn't have a shorter version planned.">${esc(e.whatGotInTheWay)}</textarea>
-        </label>` : ''}
     </div>`;
   }
 
@@ -393,37 +358,10 @@
       <div class="hstill-media" aria-hidden="true"><img class="hstill-bg" srcset="assets/hero/final-1920.jpg?v=${HERO_V} 1920w, assets/hero/final-4k.jpg?v=${HERO_V} 3840w" sizes="100vw" src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div>
       <div class="hstill-copy"><div class="anim" style="--d:.1s">
         <h1 class="hero-title">Bet on your habits.<br>Don’t finish last.</h1>
-        <p class="hero-sub">Fantasy football for your habits. Start a league with friends, put chips on the habits you want to stick to, and prove each one with a live photo. Fewest chips at the end does the consequence your group voted on.</p>
+        <p class="hero-sub">Fantasy football for your habits. Put chips on them with friends and prove each one with a live photo. Last place does the consequence.</p>
         <button class="hero-cta" ${cta}>${label}</button>
         <p class="no-money">Played with chips. No real money, ever.</p>
       </div></div>
-    </section>`;
-  }
-
-  // ---------- hero (pure CSS 3D chips) ----------
-  function heroHtml(cta, alt) {
-    const chip3 = (top) => `<div class="c3" style="top:${top}px"><div class="bot"></div><div class="side"></div><div class="top"></div></div>`;
-    const layers = Array.from({ length: 9 }, (_, i) => `<div class="hc-layer" style="transform:translateZ(${-(i + 1) * 1.6}px)"></div>`).join('');
-    const ico = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-    const card = (d, icon, title, text) => `<div class="glass anim" style="--d:${d}s">${ico(icon)}<strong>${title}</strong><span>${text}</span></div>`;
-    return `<section class="hero-card" aria-label="Vault">
-      <div class="hero-copy">
-        <div class="eyebrow anim" style="--d:.4s">Fantasy football for your habits</div>
-        <h1 class="hero-title anim" style="--d:.5s">Bet on your habits.<br>Don’t finish last.</h1>
-        <p class="hero-sub anim" style="--d:.62s">Start a league with friends, put chips on the habits you want to stick to, and prove it every day. Fewest chips at the end does the consequence you all agreed on.</p>
-        <div class="anim" style="--d:.74s"><button class="hero-cta" ${cta}>Start a league</button>${alt || ''}</div>
-        <p class="no-money anim" style="--d:.86s">Chips only. No real money. Ever.</p>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="spot"></div>
-        <div class="chipstack3d">${chip3(54)}${chip3(36)}${chip3(18)}${chip3(0)}</div>
-        <div class="hc-drop"><div class="hc-bob"><div class="hc-tilt"><div class="hc-spin">${layers}<div class="hc-face"></div><div class="hc-shine"></div></div></div></div></div>
-      </div>
-      <div class="hero-cards">
-        ${card(1.0, '<path d="M8 11V6a4 4 0 0 1 8 0v5"/><rect x="5" y="11" width="14" height="10" rx="2"/>', 'Agree on the stakes', 'Your group votes on the loser’s consequence before day one.')}
-        ${card(1.15, '<ellipse cx="12" cy="7" rx="8" ry="3"/><path d="M4 7v4c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/><path d="M4 11v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"/>', 'Bet your chips', '10 chips a day across your habits. Miss one, lose its chips.')}
-        ${card(1.3, '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', 'Prove it daily', 'A live photo challenge each day. Friends can call sus.')}
-      </div>
     </section>`;
   }
 
@@ -442,7 +380,7 @@
       <div class="ob-grid">${Content.GOALS.map(g => opt('ob-goal', g.id, g.label, '', ob.goals.includes(g.id))).join('')}</div>
       <button class="primary big-cta" data-action="ob-next" ${ob.goals.length ? '' : 'disabled'}>Continue</button>`;
     else if (ob.step === 2) body = `<h1 class="ob-q">How do you want to play?</h1>
-      <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A league. Weekly matchups. Fewest chips does the consequence.', ob.mode === 'friends')}
+      <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A league with my friends.', ob.mode === 'friends')}
         ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet chips on myself and keep my streak.', ob.mode === 'solo')}
         ${opt('ob-mode', 'both', 'Both', 'A league with friends, plus my own solo bets.', ob.mode === 'both')}</div>`;
     else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
@@ -452,8 +390,7 @@
       body = `<h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
         <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
         <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet chips on yourself and prove it before the deadline.' : 'Your league splits 10 chips a day across habits like these.'}</p>
-        <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my league'}</button>
-        <p class="no-money">Played with chips. No real money, ever.</p>`;
+        <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my league'}</button>`;
     }
     const fresh = ob.shown !== ob.step; ob.shown = ob.step; // fade only when arriving at a new question
     return `<section class="ob" aria-live="polite">${top}<div class="ob-body${fresh ? ' ob-in' : ''}">${body}</div>
@@ -479,7 +416,6 @@
   function today() {
     const t = now();
     const active = state.bets.filter(b => b.status === 'active').sort((a, b) => a.deadline - b.deadline);
-    const locked = state.vault.filter(e => e.status === 'locked');
     const st = Core.stats(state);
     const name = state.settings.name;
     const h = new Date(t).getHours();
@@ -492,8 +428,7 @@
         <div class="card solo-intro"><h2>Solo mode</h2>
           <p class="muted">Bet chips on yourself. Prove it before the deadline and keep them. Miss it and they're gone.</p>
           ${myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? `<p class="small muted mb0">From your setup, tap one to start:</p><div class="idea-row">${myIdeas().slice(0, 3).map(g => `<button type="button" class="idea" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
-          <div class="row"><button class="primary" data-action="nav" data-tab="bets">Place a bet</button><button class="ghost" data-action="nav" data-tab="league">Play with friends instead</button></div></div>
-        ${promptCard}`;
+          <div class="row"><button class="primary" data-action="nav" data-tab="bets">Place a bet</button></div></div>`;
     }
 
     const score = (k, v, hot) => `<div class="score${hot ? ' hot' : ''}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
@@ -508,20 +443,9 @@
         ${score(st.streak >= 3 ? 'Hot streak' : 'Streak', st.streak >= 3 ? '×' + st.streak : st.streak, st.streak >= 3)}
         ${score('Grace', tokens)}
         ${score('Kept', amt(st.saved, true))}
-        ${st.everLocked ? score('Won back', st.recoveryRate + '%') : ''}
       </div>
-      ${ui.away.length ? `<div class="card mt" style="border-color:var(--partial)">
-        <div class="row spread"><h2 class="mb0">While you were away</h2><button class="sm ghost" data-action="dismiss-away">Dismiss</button></div>
-        ${ui.away.map(a => a.type === 'locked'
-          ? `<p class="mb0 mt">"<strong>${esc(a.title)}</strong>" missed. <strong>${fmtCredits(a.amount)}</strong> chips are in the Vault, not gone. ${a.chances} chances to earn them back.</p>`
-          : `<p class="mb0 mt">"<strong>${esc(a.title)}</strong>" decayed. ${fmtCredits(a.amount)} chips went to ${esc(a.destination)}.</p>`).join('')}
-        ${ui.away.some(a => a.type === 'locked') ? `<div class="row mt"><button class="primary" data-action="nav" data-tab="vault">Earn it back</button></div>` : ''}
-      </div>` : ''}
       <div class="section-title"><h2>Your bets</h2><span class="count-badge">${active.length}</span></div>
-      ${active.length ? `<div class="stack">${active.map(b => betCard(b)).join('')}</div>` : `<div class="card soft"><p class="mb0">No active bets. ${locked.length ? 'Your Vault has something to earn back.' : 'Place one while you mean it.'}</p></div>`}
-
-      ${locked.length ? `<div class="section-title"><h2>In the Vault</h2>${amt(locked.reduce((n, e) => n + e.amount, 0), true)}</div>
-        <div class="stack">${locked.map(e => entryCard(e, false)).join('')}</div>` : ''}
+      ${active.length ? `<div class="stack">${active.map(b => betCard(b)).join('')}</div>` : `<div class="card soft"><p class="mb0">No active bets. Place one while you mean it.</p></div>`}
 
       ${promptCard}`;
   }
@@ -545,8 +469,8 @@
 
   function bets() {
     const t = now();
-    const filters = ['active', 'won', 'locked', 'cancelled', 'all'];
-    const list = state.bets.filter(b => ui.betFilter === 'all' || b.status === ui.betFilter).sort((a, b) => (b.createdAt - a.createdAt));
+    const filters = ['active', 'won', 'lost', 'all'];
+    const list = state.bets.filter(b => ui.betFilter === 'all' || b.status === ui.betFilter || (ui.betFilter === 'lost' && b.status === 'locked')).sort((a, b) => (b.createdAt - a.createdAt));
     const dl = ui.deadlinePick === 'custom' ? (ui.customDeadline || t + 24 * HOUR) : quickDeadline(ui.deadlinePick);
     const defaultTier = 1;
     return `<div class="page-head"><div><h1>Bets</h1><p class="muted">Small enough to do on a bad day. Clear enough to prove.</p></div></div>
@@ -577,7 +501,7 @@
             <input type="datetime-local" name="deadline" value="${toLocalInput(dl)}" ${ui.deadlinePick === 'custom' ? '' : 'readonly'}>
           </label>
           <details>
-            <summary>More: how it's measured, why, where it goes if it decays</summary>
+            <summary>More: how it's measured, and why</summary>
             <div class="stack mt">
               <div class="form-row">
                 <label>Measured as
@@ -590,11 +514,9 @@
                   <div class="row" style="flex-wrap:nowrap"><input name="measureAmount" type="number" min="0.1" step="any" placeholder="5" style="max-width:40%"><input name="measureUnit" placeholder="km / pages / minutes"></div></label>
               </div>
               <label>Why it matters <input name="why" maxlength="200" placeholder="Shown on hard days."></label>
-              <label>If it decays, chips go to
-                <select name="destination">${Content.DESTINATIONS.map(d => `<option>${esc(d)}</option>`).join('')}</select></label>
             </div>
           </details>
-          <p class="small muted mb0">You can cancel within 10 minutes. After that it's live. Missed stakes are locked for 30 days, not lost.</p>
+          <p class="small muted mb0">You can cancel within 10 minutes. After that it's live. Miss the deadline and the chips are gone.</p>
           <div><button class="primary big-cta" type="submit">Place bet</button></div>
         </form>
       </div>
@@ -602,46 +524,6 @@
       <div class="section-title"><h2>Your bets</h2>
         <div class="quick">${filters.map(f => `<button class="sm ${ui.betFilter === f ? 'active' : ''}" data-action="bet-filter" data-f="${f}">${f}</button>`).join('')}</div></div>
       ${list.length ? `<div class="stack">${list.map(b => betCard(b)).join('')}</div>` : `<div class="empty">No ${ui.betFilter === 'all' ? '' : ui.betFilter + ' '}bets.</div>`}`;
-  }
-
-  function vault() {
-    const locked = state.vault.filter(e => e.status === 'locked').sort((a, b) => a.decaysAt - b.decaysAt);
-    const history = state.vault.filter(e => e.status !== 'locked').sort((a, b) => b.lockedAt - a.lockedAt);
-    const st = Core.stats(state);
-    return `<div class="page-head"><div><h1>Vault</h1><p class="muted">Locked, not lost. Earn it back with something harder.</p></div></div>
-      ${balancesBlock()}
-      ${st.everLocked ? `<p class="small muted mt">Over time: ${fmtCredits(st.everLocked)} locked, ${fmtCredits(st.recovered)} recovered (${st.recoveryRate}%).</p>` : ''}
-      <div class="section-title"><h2>Locked</h2><span class="count-badge">${locked.length}</span></div>
-      ${locked.length ? `<div class="stack">${locked.map(e => entryCard(e, true)).join('')}</div>` : `<div class="card soft"><p class="mb0">Nothing in the Vault. That's the goal.</p></div>`}
-      ${history.length ? `<div class="section-title"><h2>History</h2><button class="sm ghost" data-action="toggle-vault-history">${ui.vaultHistory ? 'Hide' : 'Show'} ${history.length}</button></div>
-        ${ui.vaultHistory ? `<div class="stack">${history.map(e => entryCard(e, true)).join('')}</div>` : ''}` : ''}
-      <div class="card soft mt"><h3>The harder rule</h3><p class="small mb0">A redemption must beat the original on at least one of: amount ×1.5, half the time window, or a stricter proof. The app checks, so you can't talk yourself into an easy one. Partial success unlocks a share and uses a chance; full success unlocks everything and costs nothing.</p></div>`;
-  }
-
-  function ledger() {
-    const problems = Core.checkInvariants(state);
-    const b = Core.balances(state);
-    const rows = state.ledger.slice().reverse();
-    return `<div class="page-head"><div><h1>Ledger</h1><p class="muted">Every credit, accounted for.</p></div>
-        <span class="pill ${problems.length ? 'bad-badge' : 'ok-badge'}">${problems.length ? 'Imbalance' : 'Balanced'}</span></div>
-      ${balancesBlock()}
-      <p class="small muted mt">wallet ${fmtCredits(b.wallet)} + at stake ${fmtCredits(b.atStake)} + in vault ${fmtCredits(b.inVault)} + decayed ${fmtCredits(b.decayed)} = ${fmtCredits(b.total)} · granted ${fmtCredits(b.granted)}</p>
-      ${problems.length ? `<div class="card" style="border-color:var(--missed)"><strong>Problems</strong><ul>${problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
-      <div class="card mt ledger-card">
-        <table class="ledger"><thead><tr><th>When</th><th>What</th><th class="n">Δ</th><th class="n">Wallet</th></tr></thead><tbody>
-          ${rows.map(l => `<tr><td class="muted">${l.at ? esc(fmtWhen(l.at)) : '—'}</td><td><span class="pill">${l.reason}</span> ${esc(l.note)}</td>
-            <td class="n ${l.delta > 0 ? 'pos' : l.delta < 0 ? 'neg' : 'muted'}">${l.delta > 0 ? '+' : ''}${l.delta ? fmtCredits(l.delta) : '·'}</td><td class="n">${fmtCredits(l.balanceAfter)}</td></tr>`).join('')}
-        </tbody></table>
-      </div>`;
-  }
-
-  function learn() {
-    return `<div class="page-head"><div><h1>Learn</h1><p class="muted">Why Vault works the way it does.</p></div></div>
-      <div class="stack">${Content.LEARN.map(s => `<section class="card learn-section" id="learn-${s.id}">
-        <h2>${esc(s.title)}</h2>${s.body.map(p => `<p>${esc(p)}</p>`).join('')}
-        ${s.quote ? `<blockquote>${esc(s.quote)}</blockquote>` : ''}
-        ${s.table ? `<table class="gibb"><thead><tr><th>Defensive</th><th>Supportive</th><th>Rewrite</th></tr></thead><tbody>${s.table.map(r => `<tr><td>${esc(r[0])}</td><td><strong>${esc(r[1])}</strong></td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table>` : ''}
-      </section>`).join('')}</div>`;
   }
 
   // ---------- install / phone setup ----------
@@ -656,9 +538,8 @@
     const proveUrl = appUrl() + '#prove';
     const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
     const ios = isIOS();
-    return `<div class="card phone-card" id="phone">
-      <h2>Put Vault on your phone</h2>
-      <p class="small muted">One tap from your lock screen to a live challenge.</p>
+    return `<details class="card phone-card" id="phone">
+      <summary><h2 class="mb0">Put Vault on your phone</h2><span class="small muted">One tap from your lock screen to a live challenge.</span></summary>
       ${local ? `<p class="small" style="color:var(--partial)">You're on a local preview. Open the live site on your phone to set this up.</p>` : ''}
       <label>Quick prove link <span class="hint">opens straight to the camera for whatever is due</span>
         <div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(proveUrl)}" id="prove-url"><button type="button" data-action="copy-prove-url">Copy</button></div></label>
@@ -683,21 +564,20 @@
         </details>
       </div>
       ${isStandalone() ? '<p class="small mb0 mt" style="color:var(--done)">✓ Running as an installed app.</p>' : ''}
-    </div>`;
+    </details>`;
   }
 
   function settings() {
     const off = state.settings.clockOffset || 0;
     return `<div class="page-head"><div><h1>Settings</h1><p class="muted">Your profile, sound and data.</p></div></div>
       <div class="stack">
-        ${phoneCard()}
         <div class="card"><h2>Profile</h2>
           <form data-form="settings"><label>Your name <input name="name" maxlength="60" value="${esc(state.settings.name)}" placeholder="e.g. Sam"></label>
-          <div><button class="primary" type="submit">Save</button></div></form></div>
-        <div class="card row spread"><div><h2 class="mb0">Your setup</h2><p class="small muted mb0">Goals, play style and intensity shape your suggestions.</p></div><button class="sm" data-action="redo-setup">Redo setup</button></div>
+          <div class="row"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-action="redo-setup">Redo setup questions</button></div></form></div>
         <div class="card"><h2>Sound</h2>
           <label class="toggle-row"><span>Chip sounds and win chimes <span class="hint">quiet, and only after you tap something</span></span>
             <input type="checkbox" data-action="sound-toggle" ${state.settings.sound !== false ? 'checked' : ''}></label></div>
+        ${phoneCard()}
         <div class="card"><h2>Back up your solo bets</h2>
           <p class="small muted">${state.bets.length} solo bet${state.bets.length === 1 ? '' : 's'} on this device, with proof photos. Leagues are saved online and don't need a backup.</p>
           <div class="row"><button data-action="export">Download a backup</button><button data-action="import">Restore a backup…</button>
@@ -718,7 +598,6 @@
         <div class="card"><h2>Danger zone</h2>
           <p class="small muted">Delete your solo bets, settings and proof photos from this device. Your leagues stay. Cannot be undone.</p>
           <button class="danger" data-action="reset">Delete all data</button></div>
-        <div class="card soft"><h3>About</h3><p class="small mb0">Vault is open source (MIT). Chips only, no real money, ever. Leagues sync through a small server with a guest account (no email); solo bets never leave this device. No ads, no tracking.</p></div>
       </div>`;
   }
 
@@ -916,9 +795,9 @@
     const row = (i, title, chips) => `<div class="goal-row"><input name="t${i}" value="${esc(title)}" maxlength="60" placeholder="${i === 1 ? 'e.g. Up by 7am' : 'Add another (optional)'}" ${i === 1 ? 'required' : ''}>
       <label class="chip-step"><input name="c${i}" type="number" min="${i === 1 ? 1 : 0}" max="10" value="${chips}" inputmode="numeric" aria-label="Chips on habit ${i}"><span>chips</span></label></div>`;
     return `<div class="goal-helper">
-      <div class="label-like">Your habits <span class="hint">specific and provable with a photo · 10 chips a day split across them</span></div>
+      <div class="label-like">Your habits <span class="hint">specific enough to prove with a photo</span></div>
       ${row(1, first[0], split[0])}${row(2, first[1] || '', split[1] || 0)}${row(3, first[2] || '', split[2] || 0)}
-      <div class="idea-row">${(p ? mine.slice(0, 9) : GOAL_IDEAS).map(g => `<button type="button" class="idea" data-action="goal-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+      <div class="idea-row">${(p ? mine.filter(g => !first.includes(g)).slice(0, 6) : GOAL_IDEAS.slice(0, 6)).map(g => `<button type="button" class="idea" data-action="goal-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
       <div class="chip-total small muted" data-chip-total>10 of 10 chips placed</div>
     </div>`;
   };
@@ -1014,21 +893,28 @@
   const defaultLeagueName = () => state.settings.name ? `${state.settings.name}'s league` : 'The Grind House';
   // One form starts a league: your name (if new here), league name, habits from setup, season, vibe.
   function createCard(signedIn) {
+    const known = !!(state.settings.profile && state.settings.profile.level);
     const lvl = (Content.LEVELS.find(l => l.id === (state.settings.profile || {}).level) || {}).tier || 'medium';
     return `<div class="card mt" id="league-create"><h2>Start your league</h2>
         <form data-form="cloud-create">
-          ${signedIn ? '' : `<label>Your name <span class="hint">what your friends will see</span><input name="you" maxlength="30" required autocomplete="nickname" placeholder="e.g. Jarred" value="${esc(state.settings.name || '')}"></label>`}
+          ${signedIn ? '' : youField('your friends')}
           <label>League name <input name="name" value="${esc(defaultLeagueName())}" maxlength="40" required></label>
           ${habitInputs()}
-          <label>Season length <select name="weeks"><option value="1">1 week (quick test)</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option></select></label>
-          ${tierPicker(lvl)}
-          <p class="small muted mb0">Your group votes on the exact consequence before day one. Nothing dangerous, illegal, public or over $${League.MONEY_CAP}. No real money, ever.</p>
+          <label>Season length <select name="weeks"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option></select></label>
+          ${known ? `<details class="known"><summary>Consequences: <strong>${esc(League.PUNISHMENTS[lvl].label)}</strong> <span class="from">(from your setup)</span> <span class="change">Change</span></summary>${tierPicker(lvl)}</details>` : tierPicker(lvl)}
+          <p class="small muted mb0">Your group picks the exact consequence before day one. Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}.</p>
           <button class="primary big-cta" type="submit">Create league &amp; get invite link</button>
           ${signedIn ? '' : '<p class="small muted mb0">No email or password. Vault remembers you in this browser.</p>'}
         </form></div>`;
   }
-  const codeCard = () => `<div class="card mt"><h2>Got an invite code?</h2>
-        <form data-form="cloud-code"><label class="sr-only" for="join-code">Invite code</label><div class="row" style="flex-wrap:nowrap"><input id="join-code" name="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" required style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.2em"><button type="submit">Open invite</button></div></form></div>`;
+  const codeForm = () => `<form data-form="cloud-code" class="mt"><label class="sr-only" for="join-code">Invite code</label><div class="row" style="flex-wrap:nowrap"><input id="join-code" name="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" required style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.2em"><button type="submit">Open invite</button></div></form>`;
+  const codeCard = () => `<div class="card mt"><h2>Got an invite code?</h2>${codeForm()}</div>`;
+  // Name field: if setup already asked, show it as one line you can open to change
+  const youField = (who) => {
+    const n = state.settings.name || '';
+    const input = `<label>Your name <span class="hint">what ${who} will see</span><input name="you" maxlength="30" required autocomplete="nickname" placeholder="e.g. Sam" value="${esc(n)}"></label>`;
+    return n ? `<details class="known"><summary>Playing as <strong>${esc(n)}</strong> <span class="change">Change</span></summary>${input}</details>` : input;
+  };
 
   // The real league screen, filled with one sample league, so visitors see the game itself
   function liveDemo() {
@@ -1036,7 +922,7 @@
     const rows = [['sam', '3–1', 82], ['riley', '3–1', 77], ['jordan', '1–3', 71], ['maya', '1–3', 64]];
     const shot = (src, alt, challenge, stamp) => `<figure class="demo-shot"><img src="assets/demo/${src}?v=${HERO_V}" alt="${alt}" loading="lazy" width="900" height="675">
         <figcaption class="shot-challenge">${challenge}</figcaption><span class="shot-stamp">${stamp}</span></figure>`;
-    const reacts = (id, list) => `<div class="reacts">${list.map(([r, n]) => `<button class="react" data-action="demo-react" data-id="${id}" data-r="${r}" data-n="${n}" aria-label="React ${r}">${r} ${n}</button>`).join('')}</div>`;
+    const reacts = (id, list) => `<div class="reacts">${list.map(([r, n]) => `<span class="react">${r} ${n}</span>`).join('')}</div>`;
     return `<section class="show" aria-labelledby="show-h">
       <div class="show-copy">
         <h2 id="show-h">Day 9 in The Grind House.</h2>
@@ -1069,8 +955,7 @@
   }
 
   function realSignup() {
-    return `${heroStill()}${liveDemo()}${createCard(false)}${codeCard()}
-      <div class="row mt" style="justify-content:center"><button class="ghost" data-action="nav" data-tab="today">Or just track habits solo</button></div>`;
+    return `${heroStill()}${state.settings.profile ? '' : liveDemo()}${createCard(false)}${codeCard()}`;
   }
 
   // A friend opened an invite link: show the league first, ask only what joining needs.
@@ -1078,14 +963,14 @@
     const p = cloud.preview, signed = !!Cloud.profile();
     const notNow = `<button class="ghost sm" data-action="cl-cancel-join">Not now</button>`;
     const shell = (inner) => `<section class="invite"><div class="invite-art" aria-hidden="true"><img src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div><div class="invite-body">${inner}</div></section>`;
-    if (cloud.previewErr) return shell(`<h1 class="inv-title">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Ask your friend to send the link again.</p><div class="row mt">${notNow}</div>`);
+    if (cloud.previewErr) return shell(`<h1 class="inv-title">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Check the code with your friend and try again.</p>${codeForm()}<div class="row mt"><button class="ghost sm" data-action="cl-cancel-join">Start my own league</button></div>`);
     if (!p) return shell(`<h1 class="inv-title">Opening your invite…</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode)}</span></p>`);
     if (p.started) return shell(`<h1 class="inv-title">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><div class="row mt">${notNow}</div>`);
     return shell(`<h1 class="inv-title"><span class="inv-from">${p.host ? `${esc(p.host)} invited you to` : 'You’re invited to'}</span>${esc(p.name)}</h1>
         <p class="inv-meta">${p.members} player${p.members === 1 ? '' : 's'} so far · ${p.weeks}-week season · ${League.PUNISHMENTS[p.tier].label} consequences</p>
         <p class="inv-rules">Everyone gets 10 chips a day to split across their habits. Prove a habit with a live photo and its chips are safe. Miss it and they're gone. Fewest chips at the end does the consequence your group votes on.</p>
         <form data-form="cloud-invite" class="card mt">
-          ${signed ? '' : `<label>Your name <span class="hint">what ${p.host ? esc(p.host) : 'your friends'} will see</span><input name="you" maxlength="30" required autocomplete="nickname" placeholder="e.g. Sam" value="${esc(state.settings.name || '')}"></label>`}
+          ${signed ? '' : youField(p.host ? esc(p.host) : 'your friends')}
           ${habitInputs()}
           <button class="primary big-cta" type="submit">Join ${esc(p.name)}</button>
           ${signed ? '' : '<p class="small muted mb0">No email or password. Vault remembers you in this browser.</p>'}
@@ -1409,8 +1294,6 @@
   }
 
   // ---------- after render ----------
-  function mountHero3d() { const el = app.querySelector('.hero-art'); if (el && window.Hero3D) window.Hero3D.mount(el); }
-  window.addEventListener('hero3d-ready', mountHero3d);
 
   async function afterRender() {
     mountIntro();
@@ -1617,7 +1500,6 @@
       }
       case 'hero-solo': ui.prefillBet = myIdeas()[0]; setTab('bets'); break;
       case 'solo-idea': ui.prefillBet = btn.dataset.g; setTab('bets'); break;
-      case 'hero-focus-name': { const n = app.querySelector('form[data-form="cloud-signup"] input[name="name"]'); if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => n.focus(), 350); } break; }
       case 'lg-mode': ui.lgMode = btn.dataset.m || null; if (ui.lgMode !== 'demo') cloudBoot(); render(); window.scrollTo({ top: 0 }); break;
       case 'cl-cancel-join': cloud.joinCode = null; cloud.preview = null; history.replaceState(null, '', '#league'); render(); break;
       case 'cl-open': openLeague(btn.dataset.id); break;
@@ -1650,7 +1532,6 @@
         Camera.stop(); Sfx.chip(); render(); break;
       }
       case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Called sus. The group decides.' : 'Voted legit.').then(refreshLeague); break;
-      case 'demo-react': { const on = btn.classList.toggle('on'); const n = +btn.dataset.n + (on ? 1 : 0); btn.textContent = `${btn.dataset.r} ${n}`; break; }
       case 'cl-react': cloudDo(() => Cloud.react(btn.dataset.id, btn.dataset.r, btn.dataset.on === '1')).then(refreshLeague); break;
       case 'cl-pvote': cloudDo(() => Cloud.votePunishment(btn.dataset.id, btn.dataset.yes === '1'), 'Vote counted.').then(refreshLeague); break;
       case 'cl-photo': { const w = window.open(btn.dataset.src, '_blank', 'noopener'); if (!w) toast('Allow pop-ups to view the photo.'); break; }
@@ -1704,7 +1585,6 @@
       }
       case 'clear-chips': { const f = btn.closest('form'); if (f) { f.elements.stake.value = ''; f.elements.stake.focus(); } break; }
       case 'bet-filter': ui.betFilter = btn.dataset.f; render(); break;
-      case 'toggle-vault-history': ui.vaultHistory = !ui.vaultHistory; render(); break;
 
       case 'time': {
         const ms = Number(btn.dataset.ms);
@@ -1903,13 +1783,6 @@
     const t = now();
     const lastSeen = state.settings.lastSeenAt || 0;
     Core.tick(state, t);
-    if (lastSeen) {
-      for (const e of state.vault) {
-        const bet = Core.betById(state, e.betId);
-        if (e.lockedAt > lastSeen && e.status === 'locked') ui.away.push({ type: 'locked', title: bet.title, amount: e.amount, chances: e.chancesLeft });
-        if (e.status === 'decayed' && e.decayedAt > lastSeen) ui.away.push({ type: 'decayed', title: bet.title, amount: e.amount, destination: e.destination });
-      }
-    }
     state.settings.lastSeenAt = t;
     state.settings.simple = true; // misses just cost chips (no vault / comebacks)
     Storage.save(state);

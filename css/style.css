@@ -1070,3 +1070,20 @@ body { background-image: none; }
 }
 .streak-chip { white-space: nowrap; }
 @media (max-width: 480px) { .af-top { flex-direction: column; gap: .15rem; } }
+
+/* ---------- v1.8 declutter: answers you already gave fold into one line ---------- */
+details.known { border: 1px solid var(--border); border-radius: 12px; padding: .7rem .9rem; }
+details.known > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; color: #c9ced5; }
+details.known > summary::-webkit-details-marker { display: none; }
+details.known > summary .change { margin-left: auto; font-size: .85rem; color: #a3a9b1; text-decoration: underline; text-underline-offset: 3px; }
+details.known[open] > summary .change { display: none; }
+details.known[open] > summary { margin-bottom: .7rem; }
+details.known .tier-pick { margin: 0; }
+/* phone steps fold away until wanted */
+details.phone-card > summary { list-style: none; cursor: pointer; display: grid; gap: .2rem; position: relative; padding-right: 1.6rem; font-size: 1rem; }
+details.phone-card > summary h2 { color: var(--text); }
+details.phone-card > summary::-webkit-details-marker { display: none; }
+details.phone-card > summary::after { content: ""; position: absolute; right: .2rem; top: .45rem; width: .5rem; height: .5rem; border-right: 1.5px solid #a3a9b1; border-bottom: 1.5px solid #a3a9b1; transform: rotate(45deg); transition: transform 200ms var(--ease); }
+details.phone-card[open] > summary::after { transform: rotate(225deg); }
+details.phone-card[open] > summary { margin-bottom: .9rem; }
+.react { cursor: default; display: inline-block; }
