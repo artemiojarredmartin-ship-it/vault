@@ -1300,7 +1300,6 @@
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
-    mountHero3d();
     if (ui.tab === 'league') animateReel();
     const xp = app.querySelector('[data-xp]');
     if (xp) {
