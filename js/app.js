@@ -397,9 +397,9 @@
       <button class="ob-skip" data-action="ob-skip">Skip setup</button></section>`;
   }
   // Invited friends skip the questions: the invite page asks only what joining needs.
-  function needsSetup() { return !state.settings.profile && !state.settings.setupSkipped && !cloud.joinCode; }
+  function needsSetup() { return !!ui.setupOpen && !cloud.joinCode; }
   function finishSetup(skip) {
-    state.settings.onboarded = true;
+    state.settings.onboarded = true; ui.setupOpen = false;
     if (skip) state.settings.setupSkipped = true;
     if (!skip) {
       state.settings.profile = { goals: ob.goals.slice(), mode: ob.mode || 'friends', level: ob.level || 'steady' };
@@ -431,19 +431,26 @@
           <div class="row"><button class="primary" data-action="nav" data-tab="bets">Place a bet</button></div></div>`;
     }
 
-    const score = (k, v, hot) => `<div class="score${hot ? ' hot' : ''}"><span class="k">${k}</span><span class="v">${v}</span></div>`;
     const tokens = `<span class="tokens" title="Earn one every 3 wins in a row. Spend one to extend a bet 24h.">${Array.from({ length: RULES.GRACE_MAX }, (_, i) => `<i class="${i < state.grace.tokens ? 'on' : ''}"></i>`).join('')}</span>`;
+    const b = Core.balances(state);
+    const r = Core.rank(state);
+    const pct = Math.round(r.progress * 100);
 
     return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${esc(new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
         <button class="primary" data-action="nav" data-tab="bets">New bet</button></div>
-      ${balancesBlock(rankBar())}
+      <section class="scoreline" aria-label="Your chips">
+        <div class="big"><span class="n num" data-count="${b.wallet}" data-count-key="wallet">${fmtCredits(b.wallet)}</span><span class="l">chips</span></div>
+        <div class="big${b.atStake ? '' : ' dim'}"><span class="n num" data-count="${b.atStake}" data-count-key="stake">${fmtCredits(b.atStake)}</span><span class="l">on the line</span></div>
+        <dl>
+          <div><dt>Win rate</dt><dd>${st.winRate == null ? '—' : st.winRate + '%'}</dd></div>
+          <div><dt>Streak</dt><dd>${st.streak >= 3 ? '×' + st.streak : st.streak}</dd></div>
+          <div><dt>Kept</dt><dd>${fmtCredits(st.saved)}</dd></div>
+          <div><dt>Grace</dt><dd>${tokens}</dd></div>
+        </dl>
+        <div class="rank"><div class="top"><span><strong>${esc(r.name)}</strong> · level ${r.level}</span><span>${r.next ? `${r.toNext} win${r.toNext === 1 ? '' : 's'} to ${esc(r.next)}` : 'Top rank'}</span></div>
+          <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
+      </section>
       ${state.wallet.credits < 5 && !active.length ? `<div class="card mt row spread"><span>Out of chips. They're free, so start fresh.</span><button class="primary sm" data-action="refill">Refill to 100</button></div>` : ''}
-      <div class="scoreboard">
-        ${score('Win rate', st.winRate == null ? '—' : st.winRate + '%')}
-        ${score(st.streak >= 3 ? 'Hot streak' : 'Streak', st.streak >= 3 ? '×' + st.streak : st.streak, st.streak >= 3)}
-        ${score('Grace', tokens)}
-        ${score('Kept', amt(st.saved, true))}
-      </div>
       <div class="section-title"><h2>Your bets</h2><span class="count-badge">${active.length}</span></div>
       ${active.length ? `<div class="stack">${active.map(b => betCard(b)).join('')}</div>` : `<div class="card soft"><p class="mb0">No active bets. Place one while you mean it.</p></div>`}
 
@@ -895,17 +902,38 @@
   function createCard(signedIn) {
     const known = !!(state.settings.profile && state.settings.profile.level);
     const lvl = (Content.LEVELS.find(l => l.id === (state.settings.profile || {}).level) || {}).tier || 'medium';
-    return `<div class="card mt" id="league-create"><h2>Start your league</h2>
+    const card = `<div class="card" id="league-create"><h2>Start your league</h2>
         <form data-form="cloud-create">
           ${signedIn ? '' : youField('your friends')}
           <label>League name <input name="name" value="${esc(defaultLeagueName())}" maxlength="40" required></label>
           ${habitInputs()}
+          ${state.settings.profile ? '' : '<p class="small muted mb0">Not sure what to pick? <a href="#league" data-action="open-setup">Answer 5 quick questions</a> and Vault suggests habits.</p>'}
           <label>Season length <select name="weeks"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option></select></label>
           ${known ? `<details class="known"><summary>Consequences: <strong>${esc(League.PUNISHMENTS[lvl].label)}</strong> <span class="from">(from your setup)</span> <span class="change">Change</span></summary>${tierPicker(lvl)}</details>` : tierPicker(lvl)}
           <p class="small muted mb0">Your group picks the exact consequence before day one. Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}.</p>
           <button class="primary big-cta" type="submit">Create league &amp; get invite link</button>
           ${signedIn ? '' : '<p class="small muted mb0">No email or password. Vault remembers you in this browser.</p>'}
         </form></div>`;
+    return `<div class="create mt"><div>${card}${signedIn ? '' : codeCard()}</div><div class="ticket-col">${ticketHtml()}<p class="ticket-note">This is the card your friends see when you send the link.</p></div></div>`;
+  }
+  // The league ticket: a live preview of the invite, redrawn from the form as you type
+  const ticketMark = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 3.5v4M16 24.5v4M3.5 16h4M24.5 16h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  function ticketHtml(d) {
+    d = d || { name: defaultLeagueName(), habits: [], weeks: 3, tier: 'medium', host: state.settings.name || '' };
+    const hs = d.habits.length ? d.habits.map(h => `<li><span>${esc(h.title)}</span><span>${h.chips} chips</span></li>`).join('') : '<li class="empty-h"><span>Your habits show up here</span><span></span></li>';
+    const tier = (League.PUNISHMENTS[d.tier] || League.PUNISHMENTS.medium).label;
+    return `<div class="ticket" data-ticket><div class="ticket-top"><span>${d.host ? esc(d.host) + ' invites you to' : 'You’re invited to'}</span>${ticketMark}</div>
+      <div class="ticket-name">${esc(d.name || 'Your league')}</div>
+      <ul class="ticket-habits">${hs}</ul>
+      <dl class="ticket-foot"><div><dt>Season</dt><dd>${d.weeks} week${d.weeks == 1 ? '' : 's'}</dd></div><div><dt>Last place</dt><dd>${tier} consequence</dd></div></dl></div>`;
+  }
+  function updateTicket(form) {
+    const t = document.querySelector('[data-ticket]'); if (!t || !form) return;
+    const f = form.elements;
+    const habits = [1, 2, 3].map(i => ({ title: (f['t' + i].value || '').trim(), chips: Number(f['c' + i].value) || 0 })).filter(h => h.title);
+    const tier = (form.querySelector('input[name="tier"]:checked') || {}).value || 'medium';
+    const host = (f.you && f.you.value.trim()) || state.settings.name || '';
+    t.outerHTML = ticketHtml({ name: f.name.value.trim(), habits, weeks: Number(f.weeks.value) || 3, tier, host });
   }
   const codeForm = () => `<form data-form="cloud-code" class="mt"><label class="sr-only" for="join-code">Invite code</label><div class="row" style="flex-wrap:nowrap"><input id="join-code" name="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" required style="text-transform:uppercase;font-family:var(--mono);letter-spacing:.2em"><button type="submit">Open invite</button></div></form>`;
   const codeCard = () => `<div class="card mt"><h2>Got an invite code?</h2>${codeForm()}</div>`;
@@ -923,7 +951,7 @@
     const shot = (src, alt, challenge, stamp) => `<figure class="demo-shot"><img src="assets/demo/${src}?v=${HERO_V}" alt="${alt}" loading="lazy" width="900" height="675">
         <figcaption class="shot-challenge">${challenge}</figcaption><span class="shot-stamp">${stamp}</span></figure>`;
     const reacts = (id, list) => `<div class="reacts">${list.map(([r, n]) => `<span class="react">${r} ${n}</span>`).join('')}</div>`;
-    return `<section class="show" aria-labelledby="show-h">
+    return `<section class="show land" aria-labelledby="show-h">
       <div class="show-copy">
         <h2 id="show-h">Day 9 in The Grind House.</h2>
         <p>Four friends, three weeks, ten chips a day each. Maya is in last place, and last place cooks Sunday dinner for everyone.</p>
@@ -954,8 +982,19 @@
     </section>`;
   }
 
+  // A season, start to finish, in four beats
+  const seasonStrip = () => `<section class="land" aria-labelledby="season-h">
+      <div class="land-head"><h2 id="season-h">How a season goes</h2><p>One link, one vote, then a photo a day until someone finishes last.</p></div>
+      <ol class="season">
+        <li data-day="Today"><h3>Send the link</h3><p>Start a league and text the invite. Friends join in under a minute, no account.</p></li>
+        <li data-day="Day 1"><h3>Vote the stakes</h3><p>The lobby picks what last place has to do. Cooking dinner, not cash.</p></li>
+        <li data-day="Days 2–20"><h3>Prove it daily</h3><p>Ten chips a day across your habits. A live photo of a random challenge keeps them safe.</p></li>
+        <li data-day="Day 21"><h3>Settle up</h3><p>Fewest chips does the consequence. They get one veto, then it’s on.</p></li>
+      </ol></section>`;
+
   function realSignup() {
-    return `${heroStill()}${state.settings.profile ? '' : liveDemo()}${createCard(false)}${codeCard()}`;
+    const first = !state.settings.profile;
+    return `${heroStill()}${first ? liveDemo() + seasonStrip() : ''}<section class="land" aria-label="Start a league">${createCard(false)}</section>`;
   }
 
   // A friend opened an invite link: show the league first, ask only what joining needs.
@@ -1301,6 +1340,7 @@
     setHeaderHeight();
     animateCounts();
     if (ui.tab === 'league') animateReel();
+    const cf = app.querySelector('form[data-form="cloud-create"]'); if (cf) updateTicket(cf);
     const xp = app.querySelector('[data-xp]');
     if (xp) {
       const to = Number(xp.dataset.xp);
@@ -1483,13 +1523,14 @@
       case 'ob-back': ob.step = Math.max(0, ob.step - 1); render(); break;
       case 'ob-skip': finishSetup(true); break;
       case 'ob-finish': finishSetup(false); break;
-      case 'redo-setup': state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
+      case 'open-setup': ui.setupOpen = true; Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); render(); window.scrollTo({ top: 0 }); break;
+      case 'redo-setup': ui.setupOpen = true; state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
       case 'refill': tryRun(() => Core.grant(state, 100 - state.wallet.credits, now(), 'Refill'), 'Refilled to 100 chips.'); break;
       case 'goal-idea': {
         const form = btn.closest('form'); if (!form) break;
         const slot = [1, 2, 3].find(i => !form.elements['t' + i].value.trim());
         if (!slot) { toast('Three habits max. Clear one first.'); break; }
-        form.elements['t' + slot].value = btn.dataset.g; rebalance(form); Sfx.chip(); break;
+        form.elements['t' + slot].value = btn.dataset.g; rebalance(form); if (form.dataset.form === 'cloud-create') updateTicket(form); Sfx.chip(); break;
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
       case 'hero-start': {
@@ -1627,7 +1668,8 @@
       };
       reader.readAsText(el.files[0]); el.value = ''; return;
     }
-    if (el.form && /^[tc][123]$/.test(el.name || '')) { if (el.name[0] === 't') rebalance(el.form); else updateChipTotal(el.form); return; }
+    if (el.form && el.form.dataset.form === 'cloud-create') updateTicket(el.form);
+    if (el.form && /^[tc][123]$/.test(el.name || '')) { if (el.name[0] === 't') rebalance(el.form); else updateChipTotal(el.form); if (el.form.dataset.form === 'cloud-create') updateTicket(el.form); return; }
     if (el.dataset.action === 'sound-toggle') {
       state.settings.sound = el.checked; Storage.save(state);
       if (el.checked) Sfx.chip();
@@ -1662,6 +1704,7 @@
       wgTimer = setTimeout(() => { Core.setWhatGotInTheWay(state, el.dataset.id, el.value); Storage.save(state); }, 400);
     }
     if (el.name === 'title' && el.closest('form[data-form="redeem"]') && ui.sheet) ui.sheet.draft.title = el.value;
+    if (el.form && el.form.dataset.form === 'cloud-create') updateTicket(el.form);
   });
 
   document.addEventListener('submit', (e) => {
@@ -1787,7 +1830,7 @@
     Storage.save(state);
     setTab(location.hash.slice(1) || 'league');
     window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 40), { passive: true });
-    if (!needsSetup()) playIntro(); // new users see it right after the setup questions instead
+    playIntro(); // first visit and returning visits both open on the film
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
