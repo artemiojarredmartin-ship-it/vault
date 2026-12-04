@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Vault v1.8 (blueprint)</title>
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vault">
+  <meta property="og:title" content="Vault: fantasy football for your habits">
+  <meta property="og:description" content="Start a league with friends, put chips on your habits, prove them daily. Fewest chips at the end does the consequence. No real money, ever.">
+  <meta property="og:image" content="https://artemiojarredmartin-ship-it.github.io/vault/assets/hero/final-1920.jpg">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1080">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="description" content="Fantasy football for your habits. Start a league with friends, bet chips on the habits you want to stick to, prove it daily. Fewest chips does the consequence. No real money.">
+  <meta name="theme-color" content="#0b0c0e">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/style.css?v=1.8.1">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Vault">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="../icons/icon-96.png">
+  <link rel="alternate icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23141619'/><circle cx='50' cy='50' r='30' fill='none' stroke='%23d9dde2' stroke-width='8'/><circle cx='50' cy='50' r='9' fill='%23d9dde2'/><path d='M50 20v12M50 68v12M20 50h12M68 50h12' stroke='%23d9dde2' stroke-width='8' stroke-linecap='round'/></svg>">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="#league" class="brand" data-nav="league" aria-label="Vault home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><defs><linearGradient id="bm-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f6f8"/><stop offset="1" stop-color="#8e949c"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#15171a"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="url(#bm-g)" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="url(#bm-g)"/><path d="M16 4.5v3.5M16 24v3.5M4.5 16H8M24 16h3.5" stroke="url(#bm-g)" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+        <span class="brand-text">Vault</span>
+      </a>
+      <nav class="tabs" aria-label="Main">
+        <a href="#league" data-nav="league"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>League</span></a>
+        <a href="#today" data-nav="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span>Solo</span></a>
+        <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></a>
+      </nav>
+      <a href="#today" class="wallet-pill" aria-label="Your solo chips" id="wallet-pill"></a>
+    </div>
+  </header>
+
+  <main id="app" class="wrap" aria-live="polite">
+    <noscript><p class="card">Vault needs JavaScript. Your data never leaves your browser.</p></noscript>
+  </main>
+
+  <div id="sheet-root"></div>
+
+  <footer class="site-footer wrap">
+    <p>Chips only. No real money, ever. Leagues sync between friends; solo bets stay on this device. Open source (MIT). Sample photos: Victor Freitas and Fernando Hernandez on Unsplash.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/core.js?v=1.8.1"></script>
+  <script src="js/storage.js?v=1.8.1"></script>
+  <script src="js/camera.js?v=1.8.1"></script>
+  <script src="js/content.js?v=1.8.1"></script>
+  <script src="js/league.js?v=1.8.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="js/cloud.js?v=1.8.1"></script>
+  <script src="js/app.js?v=1.8.1"></script>
+</body>
+</html>
