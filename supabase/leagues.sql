@@ -271,3 +271,123 @@ alter publication supabase_realtime add table public.leagues, public.members;
 -- Players can delete their own proof photos.
 -- See those Supabase migrations for the exact SQL.
 -- =====================================================================
+
+-- =====================================================================
+-- v3.0 (migrations vault_v3_table_rules + vault_v3_preview_anon_and_search_path)
+-- Leagues of any length, 1–15 habits, creator-set stakes, replies + photos in chat.
+-- Old leagues stay rules = 1; new ones are rules = 2 (daily matchups, chips scored client-side in League.tableFromCloud).
+-- =====================================================================
+alter table public.leagues add column if not exists rules int not null default 1 check (rules in (1, 2));
+alter table public.leagues add column if not exists days int check (days between 1 and 366);
+alter table public.leagues add column if not exists habit_count int check (habit_count between 1 and 15);
+alter table public.leagues add column if not exists punish_tier text check (punish_tier in ('mark', 'reckoning', 'ruin'));
+alter table public.leagues add column if not exists punish_text text check (char_length(btrim(punish_text)) between 2 and 120);
+alter table public.leagues add column if not exists reward_tier text check (reward_tier in ('laurel', 'gilded', 'sovereign'));
+alter table public.leagues add column if not exists reward_text text check (char_length(btrim(reward_text)) between 2 and 120);
+alter table public.leagues drop constraint if exists leagues_weeks_check;
+alter table public.leagues add constraint leagues_weeks_check check (weeks between 1 and 53);
+
+alter table public.members drop constraint if exists members_habits_check;
+alter table public.members add constraint members_habits_check check (jsonb_typeof(habits) = 'array' and jsonb_array_length(habits) between 1 and 15);
+
+alter table public.entries add column if not exists reply_to uuid references public.entries on delete set null;
+
+-- season length in days for either rule set
+create or replace function private.league_days(g public.leagues) returns int
+language sql immutable set search_path = '' as $$ select coalesce(g.days, g.weeks * 7) $$;
+
+create or replace function private.valid_habits_v2(h jsonb, n int) returns boolean
+language sql immutable set search_path = '' as $$
+  select jsonb_typeof(h) = 'array' and jsonb_array_length(h) = n
+    and not exists (select 1 from jsonb_array_elements(h) x where char_length(btrim(coalesce(x->>'title', ''))) not between 1 and 60)
+$$;
+alter function private.valid_habits(jsonb) set search_path = '';
+
+create or replace function private.can_post_proof(l uuid, h text, d integer) returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists (
+    select 1 from leagues g join members m on m.league_id = g.id and m.user_id = auth.uid()
+    where g.id = l and g.starts_on is not null and g.result is null
+      and d = ((now() at time zone g.tz)::date - g.starts_on)
+      and d between 0 and private.league_days(g) - 1
+      and exists (select 1 from jsonb_array_elements(m.habits) x where x->>'id' = h))
+$$;
+
+create or replace function public.create_league_v2(p_name text, p_days int, p_habit_count int,
+  p_punish_tier text, p_punish_text text, p_reward_tier text, p_reward_text text, p_habits jsonb, p_tz text default 'America/New_York')
+returns public.leagues language plpgsql security definer set search_path to 'public' as $$
+declare g leagues;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if p_days is null or p_days not between 1 and 366 then raise exception 'Pick a length between 1 day and 12 months'; end if;
+  if p_habit_count is null or p_habit_count not between 1 and 15 then raise exception 'Pick between 1 and 15 habits'; end if;
+  if not private.valid_habits_v2(p_habits, p_habit_count) then raise exception 'Pick exactly % habits', p_habit_count; end if;
+  if (p_punish_tier is null) <> (nullif(btrim(coalesce(p_punish_text, '')), '') is null) then raise exception 'Say what the punishment is'; end if;
+  if (p_reward_tier is null) <> (nullif(btrim(coalesce(p_reward_text, '')), '') is null) then raise exception 'Say what the reward is'; end if;
+  insert into leagues (name, tier, weeks, days, habit_count, rules, punish_tier, punish_text, reward_tier, reward_text, tz, created_by)
+  values (btrim(p_name), 'medium', greatest(1, ceil(p_days / 7.0)::int), p_days, p_habit_count, 2,
+          p_punish_tier, nullif(btrim(coalesce(p_punish_text, '')), ''), p_reward_tier, nullif(btrim(coalesce(p_reward_text, '')), ''),
+          coalesce(p_tz, 'America/New_York'), auth.uid())
+  returning * into g;
+  insert into members (league_id, user_id, habits) values (g.id, auth.uid(), p_habits);
+  return g;
+end $$;
+
+create or replace function public.join_league_v2(p_code text, p_habits jsonb) returns uuid
+language plpgsql security definer set search_path to 'public' as $$
+declare g leagues; n int;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into g from leagues where code = upper(btrim(p_code));
+  if g.id is null then raise exception 'No league with that code'; end if;
+  if g.starts_on is not null then raise exception 'That season already started'; end if;
+  if g.rules = 2 then
+    if not private.valid_habits_v2(p_habits, g.habit_count) then raise exception 'Pick exactly % habits', g.habit_count; end if;
+  elsif not private.valid_habits(p_habits) then raise exception 'Split exactly 10 chips across 1 to 3 habits';
+  end if;
+  select count(*) into n from members where league_id = g.id;
+  if n >= 12 and not exists (select 1 from members where league_id = g.id and user_id = auth.uid()) then raise exception 'That league is full'; end if;
+  insert into members (league_id, user_id, habits) values (g.id, auth.uid(), p_habits)
+    on conflict (league_id, user_id) do update set habits = excluded.habits;
+  return g.id;
+end $$;
+
+-- rules = 2 leagues have creator-set stakes, so there is no consequence vote before the start
+create or replace function public.start_league(p_league uuid) returns public.leagues
+language plpgsql security definer set search_path to 'public' as $$
+declare g leagues; n int; v int; pick text;
+begin
+  select * into g from leagues where id = p_league;
+  if g.created_by is distinct from auth.uid() then raise exception 'Only the league creator can start it'; end if;
+  if g.starts_on is not null then raise exception 'Already started'; end if;
+  select count(*) into n from members where league_id = g.id;
+  if n < 2 then raise exception 'Invite at least one friend first'; end if;
+  if g.rules = 2 then
+    update leagues set starts_on = (now() at time zone tz)::date where id = g.id returning * into g;
+    return g;
+  end if;
+  select count(*) into v from consequence_votes c join members m on m.league_id = c.league_id and m.user_id = c.user_id where c.league_id = g.id;
+  if v < n then raise exception 'Everyone has to vote on the consequence first'; end if;
+  select choice into pick from consequence_votes where league_id = g.id
+    group by choice order by count(*) desc, min(created_at) asc limit 1;
+  update leagues set starts_on = (now() at time zone tz)::date, consequence = pick where id = g.id returning * into g;
+  return g;
+end $$;
+
+create or replace function public.preview_league_v2(p_code text)
+returns table (name text, days int, habit_count int, rules int, punish_tier text, punish_text text, reward_tier text, reward_text text, members int, started boolean, host text)
+language sql stable security definer set search_path to 'public' as $$
+  select g.name, private.league_days(g), coalesce(g.habit_count, 3), g.rules, g.punish_tier, g.punish_text, g.reward_tier, g.reward_text,
+         (select count(*)::int from members m where m.league_id = g.id), g.starts_on is not null,
+         (select p.name from profiles p where p.id = g.created_by)
+  from leagues g where g.code = upper(btrim(p_code)) limit 1;
+$$;
+
+revoke execute on function public.create_league_v2(text, int, int, text, text, text, text, jsonb, text) from public, anon;
+revoke execute on function public.join_league_v2(text, jsonb) from public, anon;
+revoke execute on function public.preview_league_v2(text) from public;
+grant execute on function public.create_league_v2(text, int, int, text, text, text, text, jsonb, text) to authenticated;
+grant execute on function public.join_league_v2(text, jsonb) to authenticated;
+grant execute on function public.preview_league_v2(text) to anon, authenticated; -- invite pages show the league before sign-in
+revoke execute on all functions in schema private from public, anon;
+grant execute on all functions in schema private to authenticated;

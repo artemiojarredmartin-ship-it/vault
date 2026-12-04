@@ -194,6 +194,140 @@
     { id: 'steady', label: 'Steady', sub: 'Real effort, every day.', tier: 'medium' },
     { id: 'hard', label: 'All in', sub: 'Make it hurt a little.', tier: 'spicy' }
   ];
+
+  // v3 habit catalog: 15 categories → habits → variations by level (1 Light, 2 Steady, 3 Hard, 4 Elite).
+  // honor: a photo can't really prove it (shown with a note).
+  const H = (name, levels, honor) => ({ name, levels, honor: !!honor });
+  const CATALOG = [
+    { id: 'move', label: 'Fitness & movement', habits: [
+      H('Steps', [[1, '5k steps'], [2, '8k steps'], [3, '12k steps'], [4, '15k+ steps']]),
+      H('Walking', [[1, '15 min walk'], [2, '30 min walk'], [3, '60 min walk'], [4, '90 min walk or hike']]),
+      H('Running', [[1, 'Run 1 mile'], [2, 'Run 3 km'], [3, 'Run 5 km'], [4, 'Run 10 km']]),
+      H('Strength', [[1, '10 min bodyweight'], [2, 'Gym 45 min'], [3, 'Gym 60 min on a plan'], [4, 'Two sessions a day']]),
+      H('Push-ups', [[1, '20 push-ups'], [2, '50 push-ups'], [3, '100 push-ups'], [4, '200 push-ups']]),
+      H('Yoga & stretching', [[1, '5 min stretch'], [2, '15 min yoga'], [3, '30 min yoga'], [4, '60 min class']]),
+      H('Sport practice', [[2, 'Practice 30 min'], [3, 'Practice 60 min'], [4, 'Practice 90+ min']]),
+      H('Cycling', [[1, '15 min ride'], [2, 'Ride 10 km'], [3, 'Ride 25 km'], [4, 'Ride 50 km']]),
+      H('Swimming', [[2, 'Swim 15 min'], [3, 'Swim 1 km'], [4, 'Swim 2 km']]),
+      H('Time outside', [[1, '10 min outside'], [2, '30 min of sunlight'], [3, '1 hour outside'], [4, 'Half-day hike']]),
+      H('Cold showers', [[1, '30 sec cold shower'], [2, '2 min cold shower'], [3, '5 min cold shower']])
+    ] },
+    { id: 'eat', label: 'Eating & drinking', habits: [
+      H('Water', [[1, 'Drink 2L water'], [2, 'Drink 3L water'], [3, '3L water, no sugary drinks']]),
+      H('Fruit & veg', [[1, '1 serving of fruit or veg'], [2, '3 servings'], [3, '5 servings'], [4, 'Veg with every meal']]),
+      H('Cook at home', [[1, 'Cook 1 meal'], [2, 'Cook 2 meals'], [3, 'Cook every meal'], [4, 'Meal-prep the week']]),
+      H('Breakfast', [[1, 'Eat breakfast'], [2, 'High-protein breakfast']]),
+      H('Protein', [[2, 'Hit my protein goal']]),
+      H('Packed lunch', [[2, 'Pack lunch']]),
+      H('Junk food', [[1, 'No junk food today']], true),
+      H('Sugary drinks', [[1, 'No sugary drinks']], true),
+      H('Late snacking', [[1, 'Kitchen closed after 9pm']], true),
+      H('Caffeine', [[1, 'No caffeine after 4pm'], [2, 'No caffeine after 2pm'], [3, 'Caffeine-free day']], true),
+      H('Alcohol', [[1, 'Alcohol-free day']], true)
+    ] },
+    { id: 'sleep', label: 'Sleep', habits: [
+      H('Bedtime', [[1, 'In bed by 12'], [2, 'In bed by 11'], [3, 'In bed by 10:30'], [4, 'In bed by 10']]),
+      H('Wind-down', [[1, 'Screens off 15 min before bed'], [2, 'Screens off 30 min before bed'], [3, 'Screens off 60 min before bed']]),
+      H('Consistent wake', [[2, 'Same wake time, ±30 min']])
+    ] },
+    { id: 'morning', label: 'Mornings', habits: [
+      H('Wake-up time', [[1, 'Up by 8am'], [2, 'Up by 7am'], [3, 'Up by 6am'], [4, 'Up by 5am']]),
+      H('No snooze', [[2, 'Up on the first alarm']], true),
+      H('Make the bed', [[1, 'Make my bed']]),
+      H('Morning routine', [[1, '3-step morning routine'], [2, 'No phone for the first 30 min'], [3, 'No phone for the first hour']])
+    ] },
+    { id: 'mind', label: 'Mental health', habits: [
+      H('Meditation', [[1, 'Meditate 5 min'], [2, 'Meditate 10 min'], [3, 'Meditate 20 min'], [4, 'Meditate 40 min']]),
+      H('Journaling', [[1, 'Journal 3 lines'], [2, 'Journal one page'], [3, 'Three morning pages']]),
+      H('Gratitude', [[1, 'Write down 3 good things']]),
+      H('Breathing', [[1, '5 min breathing exercise']]),
+      H('Mood check-in', [[1, 'Log my mood']]),
+      H('Phone-free walk', [[1, '15 min, no phone'], [2, '30 min, no phone'], [3, '60 min, no phone']]),
+      H('Connection', [[1, 'Text a friend'], [2, 'Call a friend or family'], [3, 'Plan a hangout']]),
+      H('Therapy homework', [[2, "Do this week's exercise"]]),
+      H('Doomscrolling', [[1, 'No doomscrolling']], true)
+    ] },
+    { id: 'spirit', label: 'Spiritual', habits: [
+      H('Prayer', [[1, 'Pray 5 min'], [2, 'Pray 15 min'], [3, 'Pray 30 min'], [4, 'Set prayer times all day']]),
+      H('Sacred reading', [[1, 'Read one verse or passage'], [2, 'Read one chapter'], [3, '30 min of study'], [4, 'Daily reading plan']]),
+      H('Devotional', [[1, 'Daily devotional']]),
+      H('Gathering', [[2, 'Attend a service or group'], [3, 'Attend and serve']]),
+      H('Silence', [[1, '10 min of silence'], [2, '30 min alone'], [3, 'Phone-free morning']]),
+      H('Rest day', [[2, 'Sabbath: no work today']]),
+      H('Reflection', [[1, 'One line of reflection'], [2, 'Full evening review']]),
+      H('Fasting', [[2, 'Skip one meal'], [3, 'Traditional fast day']], true)
+    ] },
+    { id: 'school', label: 'School', habits: [
+      H('Study time', [[1, 'Study 30 min'], [2, 'Study 1 hour'], [3, 'Study 2 hours'], [4, 'Study 3+ hours']]),
+      H('Focus blocks', [[1, '2 pomodoros'], [2, '4 pomodoros'], [3, '6 pomodoros'], [4, '8 pomodoros']]),
+      H('Class attendance', [[2, 'Every class today'], [3, 'Every class, front row']]),
+      H('Flashcards', [[1, '20 flashcards'], [2, '50 flashcards'], [3, '100 flashcards'], [4, '200 flashcards']]),
+      H('Practice problems', [[1, '5 practice problems'], [2, '10 practice problems'], [3, '20 practice problems'], [4, '30 practice problems']]),
+      H('Assigned reading', [[1, 'Skim the reading'], [2, 'Read the chapter'], [3, 'Read it with notes']]),
+      H('Writing', [[1, 'Write 150 words'], [2, 'Write 300 words'], [3, 'Write 1,000 words'], [4, 'Write 2,000 words']]),
+      H('Homework early', [[2, 'Homework done a day early'], [3, 'Homework done 2 days early']]),
+      H('Office hours', [[2, 'Go to office hours']]),
+      H('Language', [[1, 'One language lesson'], [2, 'Language 15 min'], [3, 'Language 30 min + speaking'], [4, 'Language 1 hour']]),
+      H('Plan tomorrow', [[1, "Write tomorrow's top 3"]]),
+      H('Phone-free study', [[2, '1 hour, phone in another room'], [3, '2 hours, phone in another room']])
+    ] },
+    { id: 'read', label: 'Reading', habits: [
+      H('Pages', [[1, 'Read 10 pages'], [2, 'Read 20 pages'], [3, 'Read 40 pages'], [4, 'Read 75 pages']])
+    ] },
+    { id: 'home', label: 'Routine & home', habits: [
+      H('Tidying', [[1, '10 min tidy'], [2, 'Clean my room'], [3, 'Deep clean one area']]),
+      H('Dishes', [[1, 'Sink empty by bed']]),
+      H('Laundry', [[2, 'Do laundry']]),
+      H('Skincare', [[1, 'AM or PM skincare'], [2, 'AM and PM skincare']]),
+      H('Flossing', [[1, 'Floss']]),
+      H('Weekly planning', [[2, '20 min weekly review']]),
+      H('Inbox', [[2, 'Inbox zero']])
+    ] },
+    { id: 'screen', label: 'Phone & screens', habits: [
+      H('Screen time', [[1, 'Under 5h screen time'], [2, 'Under 3h screen time'], [3, 'Under 2h screen time'], [4, 'Under 1h screen time']]),
+      H('Phone at night', [[1, 'No phone in bed'], [2, 'No phone after 11pm'], [3, 'Phone charges outside the bedroom']]),
+      H('Social media', [[1, 'No social media before noon'], [2, 'Social media under 30 min'], [3, 'No social media today'], [4, 'Social apps deleted']]),
+      H('Phone-free meals', [[1, 'One phone-free meal'], [2, 'Every meal phone-free']]),
+      H('Grayscale', [[1, 'Grayscale phone all day']])
+    ] },
+    { id: 'money', label: 'Money', habits: [
+      H('Tracking', [[1, 'Log every purchase'], [2, 'Weekly budget check']]),
+      H('Takeout', [[1, 'No takeout today']], true),
+      H('Spending', [[1, 'No-spend day']], true),
+      H('Bring your own', [[1, 'Coffee from home'], [2, 'Pack lunch']]),
+      H('Declutter', [[2, 'List one item for sale']])
+    ] },
+    { id: 'create', label: 'Creative & skills', habits: [
+      H('Practice a skill', [[1, 'Practice 15 min'], [2, 'Practice 30 min'], [3, 'Practice 1 hour'], [4, 'Practice 2 hours']]),
+      H('Instrument', [[1, 'Instrument 15 min'], [2, 'Instrument 30 min'], [3, 'Instrument 1 hour'], [4, 'Instrument 2 hours']]),
+      H('Drawing', [[1, 'One sketch'], [2, 'Draw 30 min'], [3, 'Draw 1 hour'], [4, 'Finish a piece']]),
+      H('Coding', [[1, 'One small coding exercise'], [2, 'Code 30 min'], [3, '1 hour on a project'], [4, '2+ hours on a project']]),
+      H('Online course', [[1, 'One course lesson'], [2, 'Course 30 min'], [3, 'Course 1 hour']]),
+      H('Creative writing', [[1, 'Write 100 words'], [2, 'Write 500 words'], [3, 'Write 1,000 words'], [4, 'Write 2,000 words']])
+    ] },
+    { id: 'career', label: 'Career', habits: [
+      H('Applications', [[2, '1 application'], [3, '3 applications'], [4, '5 applications']]),
+      H('Networking', [[2, 'Send one networking message'], [3, 'Have a coffee chat']]),
+      H('Resume & portfolio', [[1, 'Resume work 15 min'], [2, 'Resume work 30 min'], [3, 'Portfolio work 1 hour']]),
+      H('Interview prep', [[2, 'Interview prep 30 min'], [3, 'Interview prep 1 hour']])
+    ] },
+    { id: 'kind', label: 'Kindness & community', habits: [
+      H('Kind acts', [[1, 'One kind act']], true),
+      H('Thank-you', [[1, 'Send a thank-you note']]),
+      H('Call home', [[2, 'Call family']]),
+      H('Litter', [[1, 'Pick up 5 pieces of litter'], [2, 'Fill a bag of litter']]),
+      H('Volunteering', [[2, 'Volunteer 1 hour'], [3, 'Volunteer 3 hours']])
+    ] },
+    { id: 'quit', label: 'Quitting something', habits: [
+      H('Nicotine', [[2, 'No nicotine or vaping']], true),
+      H('Alcohol', [[1, 'No alcohol today']], true),
+      H('Energy drinks', [[1, 'No energy drinks']], true),
+      H('Gambling', [[2, 'No betting apps']], true),
+      H('Small vice', [[1, 'No nail-biting (or your vice)']], true)
+    ] }
+  ];
+  const LEVEL_NAMES = ['', 'Light', 'Steady', 'Hard', 'Elite'];
+
   // Personal habit ideas: your goals at your level first, then neighbours, then the rest.
   function suggestionsFor(goalIds, levelId) {
     const li = Math.max(0, LEVELS.findIndex(l => l.id === levelId));
@@ -205,5 +339,5 @@
     return out.filter((h, i) => out.indexOf(h) === i);
   }
 
-  global.Content = { DESTINATIONS, PROMPTS, LEARN, TEMPLATES, CHALLENGE_CATEGORIES, challengeCategory, pickChallenge, GOALS, LEVELS, suggestionsFor };
+  global.Content = { DESTINATIONS, PROMPTS, LEARN, TEMPLATES, CHALLENGE_CATEGORIES, challengeCategory, pickChallenge, GOALS, LEVELS, suggestionsFor, CATALOG, LEVEL_NAMES };
 })(window);

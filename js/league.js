@@ -404,10 +404,165 @@
     return null;
   }
 
+  // =====================================================================
+  // v3 table rules (leagues created with rules = 2)
+  // Every player stakes STAKE chips a day on a head-to-head matchup.
+  //   one completes, the other doesn't → the loser's stake goes to the winner
+  //   both complete → both stakes double (each +STAKE)
+  //   both fail → both stakes go to the vault (each −STAKE)
+  //   bye → complete keeps the stake, fail sends it to the vault
+  // "Complete" = every one of your habits has a proof that day that wasn't voted rigged.
+  // =====================================================================
+  const SEAT_COLORS = ['#9a2f2a', '#1f6b4f', '#2c5a8c', '#a5762a', '#6b3f5e', '#2f7d7d', '#7a5a3a', '#4f5f2a', '#8a3d52', '#3d4f7a', '#5d7a3a', '#a04a20', '#46606b', '#7d6a2f', '#5a3a6b'];
+  const STAKE = 10;
+  const PUNISH_TIERS = {
+    mark: { label: 'The Mark', rule: 'Only the fewest chips is punished' },
+    reckoning: { label: 'The Reckoning', rule: 'The bottom third is punished (at least 2)' },
+    ruin: { label: 'The Ruin', rule: 'Everyone without a perfect record is punished' }
+  };
+  const REWARD_TIERS = {
+    laurel: { label: 'Laurel', rule: 'The top 3 are rewarded', top: 3 },
+    gilded: { label: 'Gilded', rule: 'The top 2 are rewarded', top: 2 },
+    sovereign: { label: 'Sovereign', rule: 'Only the chip leader is rewarded', top: 1 }
+  };
+  function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function seeded(seed) { let a = hashStr(String(seed)); return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function shuffled(ids, seed) { const r = seeded(seed), a = ids.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  // Matchups for days 0..days-1. Same input → same schedule on every phone (no server needed).
+  // 2 players: always each other. 3+: fresh random pairs daily. Odd count: the bye goes to whoever has had the fewest.
+  function dailySchedule(ids, days, seed) {
+    const ids0 = ids.slice().sort(), out = [], byes = {};
+    ids0.forEach(id => { byes[id] = 0; });
+    for (let d = 0; d < days; d++) {
+      if (ids0.length < 2) { out.push({ pairs: [], bye: ids0[0] || null }); continue; }
+      if (ids0.length === 2) { out.push({ pairs: [[ids0[0], ids0[1]]], bye: null }); continue; }
+      let order = shuffled(ids0, seed + ':' + d), bye = null;
+      if (order.length % 2) {
+        const min = Math.min(...order.map(id => byes[id]));
+        bye = order.find(id => byes[id] === min);
+        byes[bye]++;
+        order = order.filter(id => id !== bye);
+      }
+      const pairs = [];
+      for (let i = 0; i < order.length; i += 2) pairs.push([order[i], order[i + 1]]);
+      out.push({ pairs, bye });
+    }
+    return out;
+  }
+  // Chip change for one matchup. Returns { a, b, vault } (vault = chips that left the table).
+  function settle(aDone, bDone, stake = STAKE) {
+    if (aDone && bDone) return { a: stake, b: stake, vault: 0 };
+    if (aDone) return { a: stake, b: -stake, vault: 0 };
+    if (bDone) return { a: -stake, b: stake, vault: 0 };
+    return { a: -stake, b: -stake, vault: 2 * stake };
+  }
+  function settleBye(done, stake = STAKE) { return done ? { a: 0, vault: 0 } : { a: -stake, vault: stake }; }
+
+  // Ranks: chips high → low. rows: [{ id, chips }]. Ties share the better rank.
+  function ranked(rows) { return rows.slice().sort((x, y) => y.chips - x.chips || String(x.id).localeCompare(String(y.id))); }
+  // Who gets punished. perfect: Set/array of ids with a perfect record.
+  function punished(rows, tier, perfect) {
+    if (!tier || rows.length < 2) return [];
+    const r = ranked(rows), n = r.length;
+    if (tier === 'ruin') { const p = new Set(perfect || []); return r.filter(x => !p.has(x.id)).map(x => x.id); }
+    const min = r[n - 1].chips;
+    if (r[0].chips === min) return []; // everyone tied: nobody finished last
+    if (tier === 'mark') return r.filter(x => x.chips === min).map(x => x.id);
+    if (tier === 'reckoning') {
+      const k = Math.min(n - 1, Math.max(2, Math.ceil(n / 3)));
+      const cut = r[n - k].chips; // include anyone tied with the last spot in the zone
+      return r.filter(x => x.chips <= cut).map(x => x.id);
+    }
+    return [];
+  }
+  // Who gets rewarded. Never everyone: capped at n − 1 so the reward means something.
+  function rewarded(rows, tier) {
+    if (!tier || rows.length < 2) return [];
+    const r = ranked(rows), n = r.length;
+    if (r[0].chips === r[n - 1].chips) return [];
+    const k = Math.min(n - 1, REWARD_TIERS[tier].top);
+    const cut = r[k - 1].chips;
+    const out = r.filter(x => x.chips >= cut);
+    return out.length >= n ? r.filter(x => x.chips > cut).map(x => x.id) : out.map(x => x.id);
+  }
+  // Season length in days from a duration choice.
+  function durationDays(n, unit) { n = Math.max(1, Math.round(Number(n) || 1)); return unit === 'months' ? n * 30 : unit === 'weeks' ? n * 7 : n; }
+
+  // Build the v3 league view from database rows.
+  function tableFromCloud(data, today, me) {
+    const g = data.league;
+    const days = g.days || g.weeks * 7;
+    const startMs = g.starts_on ? Date.parse(g.starts_on + 'T00:00:00') : 0;
+    // seat colours by join order so no two players at a table share one (card-room tones, no violet)
+    const members = data.members.slice().sort((a, b) => String(a.joined_at).localeCompare(String(b.joined_at)))
+      .map((m, i) => ({ id: m.user_id, name: (m.profile && m.profile.name) || 'Player', color: SEAT_COLORS[i % SEAT_COLORS.length], habits: m.habits || [] }));
+    const ids = members.map(m => m.id);
+    const v = {
+      v: 3, cloud: true, id: g.id, code: g.code, host: g.created_by, me, name: g.name, days, habitCount: g.habit_count || 3,
+      punishTier: g.punish_tier || (g.consequence ? 'mark' : null), punishText: g.punish_text || g.consequence || null,
+      rewardTier: g.reward_tier || null, rewardText: g.reward_text || null,
+      started: !!g.starts_on, day: Math.max(0, Math.min(today, days - 1)), finished: !!g.starts_on && today >= days,
+      startChips: days * STAKE, members, schedule: dailySchedule(ids, days, g.id), feed: [], chips: {}, record: {}, history: {}, streak: {}, done: {}, vault: 0
+    };
+    ids.forEach(id => { v.chips[id] = v.startChips; v.record[id] = { w: 0, l: 0, d: 0 }; v.history[id] = []; v.streak[id] = { cur: 0, best: 0 }; v.done[id] = {}; });
+    v.rows = ranked(ids.map(id => ({ id, chips: v.chips[id] })));
+    const votesBy = {}, reactsBy = {}, byId = {};
+    for (const x of data.votes || []) (votesBy[x.entry_id] = votesBy[x.entry_id] || []).push(x);
+    for (const x of data.reactions || []) (reactsBy[x.entry_id] = reactsBy[x.entry_id] || []).push(x);
+    for (const e of data.entries) byId[e.id] = e;
+    const eligible = members.length - 1;
+    const reacts = (id) => { const c = {}, mine = {}; for (const r of reactsBy[id] || []) { c[r.emoji] = (c[r.emoji] || 0) + 1; if (r.user_id === me) mine[r.emoji] = true; } return { reacts: c, mine }; };
+    // proofs that count, per member per day
+    const ok = {};
+    for (const e of data.entries) {
+      if (e.kind === 'proof') {
+        const vs = votesBy[e.id] || [];
+        const rig = vs.length ? susVerdict(vs, eligible) : null;
+        const rigged = !!(rig && rig.verdict === 'fake');
+        const m = members.find(x => x.id === e.user_id);
+        const h = m && m.habits.find(x => x.id === e.habit_id);
+        if (!rigged) (ok[e.user_id + '|' + e.day] = ok[e.user_id + '|' + e.day] || new Set()).add(e.habit_id);
+        v.feed.push(Object.assign({ id: e.id, kind: 'proof', member: e.user_id, habit: h ? h.title : '', habitId: e.habit_id, day: e.day, photo: e.photo_path, challenge: e.challenge,
+          rigged, rig: rig && { yes: rig.yes, no: rig.no, verdict: rig.verdict }, myVote: vs.find(x => x.voter_id === me) || null, t: Date.parse(e.created_at) }, reacts(e.id)));
+      } else if (e.kind === 'chat') {
+        const q = e.reply_to && byId[e.reply_to];
+        v.feed.push(Object.assign({ id: e.id, kind: 'chat', member: e.user_id, text: e.body || '', photo: e.photo_path,
+          reply: q ? { id: q.id, member: q.user_id, text: q.kind === 'proof' ? 'proof photo' : (q.body || (q.photo_path ? 'photo' : '')) } : null, t: Date.parse(e.created_at) }, reacts(e.id)));
+      }
+    }
+    v.feed.sort((a, b) => a.t - b.t);
+    const complete = (id, d) => { const m = members.find(x => x.id === id); const s = ok[id + '|' + d]; return !!(m && m.habits.length && s && m.habits.every(h => s.has(h.id))); };
+    v.complete = complete;
+    v.provedToday = (id, d) => { const m = members.find(x => x.id === id); const st = ok[id + '|' + d]; return m && st ? m.habits.filter(h => st.has(h.id)).map(h => h.id) : []; };
+    if (!g.starts_on) return v;
+    const last = Math.min(today - 1, days - 1); // today is still open
+    for (let d = 0; d <= last; d++) {
+      const day = v.schedule[d];
+      ids.forEach(id => { const c = complete(id, d); v.done[id][d] = c; const s = v.streak[id]; s.cur = c ? s.cur + 1 : 0; s.best = Math.max(s.best, s.cur); });
+      for (const [a, b] of day.pairs) {
+        const r = settle(v.done[a][d], v.done[b][d]);
+        v.chips[a] += r.a; v.chips[b] += r.b; v.vault += r.vault;
+        const res = r.a > r.b ? ['w', 'l'] : r.a < r.b ? ['l', 'w'] : ['d', 'd'];
+        v.record[a][res[0]]++; v.record[b][res[1]]++;
+        v.history[a].push({ day: d, opp: b, result: res[0], chips: r.a });
+        v.history[b].push({ day: d, opp: a, result: res[1], chips: r.b });
+      }
+      if (day.bye) { const r = settleBye(v.done[day.bye][d]); v.chips[day.bye] += r.a; v.vault += r.vault; v.history[day.bye].push({ day: d, opp: null, result: 'bye', chips: r.a }); }
+    }
+    v.rows = ranked(ids.map(id => ({ id, chips: v.chips[id] })));
+    const daysPlayed = last + 1;
+    v.perfect = ids.filter(id => daysPlayed > 0 && Object.values(v.done[id]).filter(Boolean).length === daysPlayed && (!v.finished || daysPlayed === days));
+    v.punished = v.finished ? punished(v.rows, v.punishTier, v.perfect) : [];
+    v.rewarded = v.finished ? rewarded(v.rows, v.rewardTier) : [];
+    return v;
+  }
+
   return {
     SCORING, PUNISHMENTS, TIER_ORDER, BOTS, MAX_HABITS, MONEY_CAP,
     create, roundRobin, prove, endDay, sus, react, points, matchup, standings, pool, addCustom, finish, veto, markServed,
     fromCloud, susVerdict, cloudPool, screenPunishment, DAILY_CHIPS, chipsLeft, losers, consequenceTally, splitChips,
-    member, weekOf, streakBefore
+    member, weekOf, streakBefore,
+    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded
   };
 });

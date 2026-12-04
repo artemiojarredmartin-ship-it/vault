@@ -1,0 +1,117 @@
+// v3 table rules: matchups, chip settlement, stakes tiers.
+const test = require('node:test');
+const assert = require('node:assert');
+const L = require('../js/league.js');
+
+const ids = (n) => Array.from({ length: n }, (_, i) => 'p' + i);
+
+test('2 players: the matchup is fixed every day', () => {
+  const s = L.dailySchedule(['b', 'a'], 10, 'x');
+  for (const d of s) { assert.deepStrictEqual(d.pairs, [['a', 'b']]); assert.strictEqual(d.bye, null); }
+});
+
+test('schedule is deterministic and pairs everyone exactly once a day', () => {
+  for (const n of [3, 4, 5, 6, 7, 12]) {
+    const a = L.dailySchedule(ids(n), 30, 'league-1'), b = L.dailySchedule(ids(n).reverse(), 30, 'league-1');
+    assert.deepStrictEqual(a, b, 'same schedule regardless of input order');
+    for (const d of a) {
+      const seen = d.pairs.flat().concat(d.bye ? [d.bye] : []);
+      assert.strictEqual(seen.length, n); assert.strictEqual(new Set(seen).size, n);
+      assert.strictEqual(!!d.bye, n % 2 === 1);
+    }
+  }
+});
+
+test('matchups change day to day with 4+ players', () => {
+  const s = L.dailySchedule(ids(6), 10, 'league-2');
+  const keys = new Set(s.map(d => JSON.stringify(d.pairs.map(p => p.slice().sort()).sort())));
+  assert.ok(keys.size > 1);
+});
+
+test('odd counts rotate the bye fairly', () => {
+  for (const n of [3, 5, 7]) {
+    const s = L.dailySchedule(ids(n), n * 4, 'league-3'), count = {};
+    s.forEach(d => { count[d.bye] = (count[d.bye] || 0) + 1; });
+    const vals = ids(n).map(id => count[id] || 0);
+    assert.ok(Math.max(...vals) - Math.min(...vals) <= 1, 'byes differ by at most 1: ' + vals);
+  }
+});
+
+test('chip settlement', () => {
+  assert.deepStrictEqual(L.settle(true, false), { a: 10, b: -10, vault: 0 }, "loser's stake goes to the winner");
+  assert.deepStrictEqual(L.settle(false, true), { a: -10, b: 10, vault: 0 });
+  assert.deepStrictEqual(L.settle(true, true), { a: 10, b: 10, vault: 0 }, 'both complete: both stakes double');
+  assert.deepStrictEqual(L.settle(false, false), { a: -10, b: -10, vault: 20 }, 'both fail: both stakes to the vault');
+  assert.deepStrictEqual(L.settleBye(true), { a: 0, vault: 0 });
+  assert.deepStrictEqual(L.settleBye(false), { a: -10, vault: 10 });
+});
+
+const rows = (chips) => chips.map((c, i) => ({ id: 'p' + i, chips: c }));
+
+test('punishment: The Mark hits only the fewest chips (ties included)', () => {
+  assert.deepStrictEqual(L.punished(rows([50, 40, 30]), 'mark'), ['p2']);
+  assert.deepStrictEqual(L.punished(rows([50, 30, 30]), 'mark').sort(), ['p1', 'p2']);
+  assert.deepStrictEqual(L.punished(rows([30, 30, 30]), 'mark'), [], 'everyone tied: nobody');
+});
+
+test('punishment: The Reckoning hits the bottom third, at least 2', () => {
+  assert.deepStrictEqual(L.punished(rows([60, 50, 40, 30]), 'reckoning').sort(), ['p2', 'p3'], '4 players → 2');
+  assert.deepStrictEqual(L.punished(rows([90, 80, 70, 60, 50, 40, 30, 20, 10]), 'reckoning').sort(), ['p6', 'p7', 'p8'], '9 players → 3');
+  assert.deepStrictEqual(L.punished(rows([20, 10]), 'reckoning'), ['p1'], '2 players: never both');
+  assert.deepStrictEqual(L.punished(rows([60, 50, 40, 40, 30]), 'reckoning').sort(), ['p2', 'p3', 'p4'], 'tie at the cut is included');
+});
+
+test('punishment: The Ruin hits everyone without a perfect record', () => {
+  assert.deepStrictEqual(L.punished(rows([60, 50, 40]), 'ruin', ['p0']).sort(), ['p1', 'p2']);
+  assert.deepStrictEqual(L.punished(rows([60, 60, 60]), 'ruin', ['p0', 'p1', 'p2']), []);
+});
+
+test('rewards: Laurel top 3, Gilded top 2, Sovereign top 1, never everyone', () => {
+  const r = rows([90, 80, 70, 60, 50]);
+  assert.deepStrictEqual(L.rewarded(r, 'laurel'), ['p0', 'p1', 'p2']);
+  assert.deepStrictEqual(L.rewarded(r, 'gilded'), ['p0', 'p1']);
+  assert.deepStrictEqual(L.rewarded(r, 'sovereign'), ['p0']);
+  assert.deepStrictEqual(L.rewarded(rows([90, 80, 70]), 'laurel'), ['p0', 'p1'], '3 players: capped at 2');
+  assert.deepStrictEqual(L.rewarded(rows([90, 90, 70]), 'sovereign').sort(), ['p0', 'p1'], 'tied leaders share it');
+  assert.deepStrictEqual(L.rewarded(rows([50, 50]), 'sovereign'), []);
+});
+
+test('duration in days', () => {
+  assert.strictEqual(L.durationDays(10, 'days'), 10);
+  assert.strictEqual(L.durationDays(6, 'weeks'), 42);
+  assert.strictEqual(L.durationDays(2, 'months'), 60);
+});
+
+test('tableFromCloud: full season scoring', () => {
+  const mk = (id, n) => ({ user_id: id, joined_at: id, profile: { name: id }, habits: Array.from({ length: n }, (_, i) => ({ id: id + 'h' + i, title: 'H' + i })) });
+  const proof = (u, h, d) => ({ id: u + h + d, kind: 'proof', user_id: u, habit_id: h, day: d, created_at: '2026-01-0' + (d + 1) + 'T10:00:00Z' });
+  const data = {
+    league: { id: 'L', code: 'ABC', name: 'T', days: 3, habit_count: 2, starts_on: '2026-01-01', created_by: 'a', punish_tier: 'mark', punish_text: 'cook', reward_tier: 'sovereign', reward_text: 'gets fed' },
+    members: [mk('a', 2), mk('b', 2)],
+    entries: [
+      proof('a', 'ah0', 0), proof('a', 'ah1', 0), proof('b', 'bh0', 0), proof('b', 'bh1', 0), // day 0: both complete (+10 each)
+      proof('a', 'ah0', 1), proof('a', 'ah1', 1), proof('b', 'bh0', 1),                       // day 1: a wins (+10 / −10)
+      // day 2: nobody (−10 each, 20 to vault)
+    ], votes: [], reactions: []
+  };
+  const v = L.tableFromCloud(data, 3, 'a');
+  assert.strictEqual(v.startChips, 30);
+  assert.strictEqual(v.chips.a, 40); assert.strictEqual(v.chips.b, 20);
+  assert.strictEqual(v.vault, 20);
+  assert.deepStrictEqual(v.record.a, { w: 1, l: 0, d: 2 });
+  assert.deepStrictEqual(v.punished, ['b']); assert.deepStrictEqual(v.rewarded, ['a']);
+  assert.strictEqual(v.streak.a.best, 2);
+  assert.strictEqual(v.perfect.length, 0);
+});
+
+test('a rigged proof means the day is not complete', () => {
+  const data = {
+    league: { id: 'L', days: 2, starts_on: '2026-01-01', created_by: 'a' },
+    members: [{ user_id: 'a', joined_at: '1', habits: [{ id: 'x', title: 'X' }] }, { user_id: 'b', joined_at: '2', habits: [{ id: 'y', title: 'Y' }] }, { user_id: 'c', joined_at: '3', habits: [{ id: 'z', title: 'Z' }] }],
+    entries: [{ id: 'e1', kind: 'proof', user_id: 'a', habit_id: 'x', day: 0, created_at: '2026-01-01T10:00:00Z' }],
+    votes: [{ entry_id: 'e1', voter_id: 'b', fake: true }, { entry_id: 'e1', voter_id: 'c', fake: true }], reactions: []
+  };
+  const v = L.tableFromCloud(data, 1, 'a');
+  assert.strictEqual(v.done.a[0], false);
+  assert.strictEqual(v.feed[0].rigged, true);
+});

@@ -19,7 +19,7 @@
 
   const app = document.getElementById('app');
   const sheetRoot = document.getElementById('sheet-root');
-  const TABS = ['league', 'today', 'prove', 'bets', 'settings'];
+  const TABS = ['league', 'leagues', 'create', 'room', 'join', 'today', 'prove', 'bets', 'settings'];
 
   // ---------- time (supports the testing "time machine") ----------
   function now() { return Date.now() + (state.settings.clockOffset || 0); }
@@ -187,22 +187,7 @@
     }
   }
 
-  // ---------- routing ----------
-  function setTab(tab) {
-    const jm = /^join=([A-Za-z0-9]{4,8})$/.exec(tab || '');
-    if (jm) { cloud.joinCode = jm[1].toUpperCase(); ui.lgMode = null; tab = 'league'; if (cloud.ready) loadPreview(); }
-    ui.tab = TABS.includes(tab) ? tab : 'today';
-    document.body.dataset.tab = ui.tab;
-    if (location.hash !== '#' + ui.tab) history.replaceState(null, '', '#' + ui.tab);
-    const lit = ui.tab === 'bets' || ui.tab === 'prove' ? 'today' : ui.tab;
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.nav === lit));
-    if (ui.tab === 'prove' && !ui.sheet) {
-      Core.tick(state, now());
-      const due = dueItems();
-      if (due.length === 1) ui.sheet = { kind: due[0].kind, id: due[0].item.id };
-    }
-    render(); window.scrollTo({ top: 0 });
-  }
+  // ---------- routing ---------- (see routeOf/applyRoute in the v3 block)
 
   // Everything that can be proved right now, soonest deadline first.
   function dueItems() {
@@ -210,19 +195,38 @@
     const reds = state.redemptions.filter(r => r.status === 'active').map(item => ({ kind: 'prove-redemption', item }));
     return bets.concat(reds).sort((a, b) => a.item.deadline - b.item.deadline);
   }
-  window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
+  window.addEventListener('hashchange', () => applyRoute());
 
   // ---------- render ----------
   function render() {
     Core.tick(state, now());
-    const views = { today, prove, bets, league, settings };
+    const views = { today, prove, bets, settings, league: home, leagues: leaguesView, create: createView, room: roomView, join: joinView };
     const onboarding = needsSetup();
     document.body.classList.toggle('onboarding', onboarding);
     if (onboarding) { app.innerHTML = welcome(); sheetRoot.innerHTML = ''; afterRender(); return; }
-    if (ui.tab !== 'league' && cloud.current) { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; }
+    const ae = document.activeElement;
+    const keep = ae && app.contains(ae) && ae.id ? { id: ae.id, v: ae.value, s: ae.selectionStart, e: ae.selectionEnd } : null;
+    // buttons have no id: find the same control again by its data-* attributes so keyboard focus survives the re-render
+    const keepSel = !keep && ae && (app.contains(ae) || sheetRoot.contains(ae)) && ae.dataset && ae.dataset.action
+      ? '[' + Object.keys(ae.dataset).map(k => `data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(ae.dataset[k])}"`).join('][') + ']' : null;
+    const lg0 = document.getElementById('lounge'); const loungeTop = lg0 ? lg0.scrollTop : null;
+    const panelWasOpen = !!app.querySelector('.sheet-backdrop');
     app.innerHTML = views[ui.tab]();
+    if (panelWasOpen) app.querySelectorAll('.sheet-backdrop').forEach(b => b.classList.add('still'));
+    if (keep) { const n = document.getElementById(keep.id); if (n) { if (typeof keep.v === 'string' && n.type !== 'range' && n.type !== 'file') n.value = keep.v; n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* not a text field */ } } }
+    const lg1 = document.getElementById('lounge'); if (lg1 && loungeTop != null && ui.loungeStick === false) lg1.scrollTop = loungeTop;
+    const sh0 = sheetRoot.querySelector('.sheet'); const sheetTop = sh0 ? sh0.scrollTop : null;
     sheetRoot.innerHTML = ui.sheet ? sheet() : '';
+    // a sheet that was already open re-renders in place: no second entrance, same scroll position
+    if (sheetTop != null) { const b = sheetRoot.querySelector('.sheet-backdrop'), sh1 = sheetRoot.querySelector('.sheet'); if (b) b.classList.add('still'); if (sh1) sh1.scrollTop = sheetTop; }
     document.body.style.overflow = ui.sheet ? 'hidden' : '';
+    if (keepSel) { const n = document.querySelector(keepSel); if (n) n.focus({ preventScroll: true }); }
+    // a panel that just opened takes keyboard focus (its first control, usually Close)
+    const opened = (sheetTop == null && sheetRoot.querySelector('.sheet')) || (!panelWasOpen && app.querySelector('.sheet-backdrop .sheet'));
+    if (opened && !opened.contains(document.activeElement)) { ui.opener = keepSel; const f = opened.querySelector('button, [href], input, select, textarea'); if (f) f.focus({ preventScroll: true }); }
+    // and when it closes, focus goes back to whatever opened it
+    const anyOpen = sheetRoot.querySelector('.sheet') || app.querySelector('.sheet-backdrop');
+    if (!anyOpen && (sheetTop != null || panelWasOpen) && ui.opener) { const n = document.querySelector(ui.opener); if (n) n.focus({ preventScroll: true }); ui.opener = null; }
     const w = state.wallet.credits;
     document.getElementById('wallet-pill').innerHTML = `${chipIco()}<span class="num" data-count="${w}" data-count-key="hdr">${fmtCredits(w)}</span>`;
     const r = Core.rank(state);
@@ -359,7 +363,7 @@
       <div class="hstill-copy"><div class="anim" style="--d:.1s">
         <h1 class="hero-title">Bet on your habits.<br>Don’t finish last.</h1>
         <p class="hero-sub">Fantasy football for your habits. Put chips on them with friends and prove each one with a live photo. Last place does the consequence.</p>
-        <button class="hero-cta" ${cta}>${label}</button>
+        <button class="hero-cta gilt" ${cta}>${label}</button>
         <p class="no-money">Played with chips. No real money, ever.</p>
       </div></div>
     </section>`;
@@ -791,7 +795,7 @@
   }
 
   // ---------- Real leagues (Supabase) ----------
-  const cloud = { ready: false, booting: false, leagues: null, current: null, data: null, photos: {}, joinCode: null, preview: null, previewErr: null, busy: false };
+  const cloud = { ready: false, booting: false, leagues: null, current: null, data: null, photos: {}, joinCode: null, preview: null, preview2: null, previewErr: null, busy: false, summ: {}, summLoading: {}, seen: {}, loadErr: null, opening: null };
   const me = () => (Cloud.me() || {}).id;
   const GOAL_IDEAS = ['Up by 7am', 'Gym 45 min', '8k steps', 'Read 20 pages', 'Study 1 hour', 'No phone after 11pm', 'Drink 2L water', 'In bed by 11', 'Practice 30 min'];
   // Goal helper: up to 3 habits, 10 chips a day split across them.
@@ -841,13 +845,17 @@
     catch (err) { toast(err.message, 'lock'); }
     cloud.ready = true; cloud.booting = false;
     if (cloud.joinCode) loadPreview();
-    if (ui.tab === 'league') render();
+    render();
   }
   async function loadPreview() {
-    cloud.preview = null; cloud.previewErr = null;
-    try { cloud.preview = await Cloud.preview(cloud.joinCode); if (!cloud.preview) cloud.previewErr = 'No league with that code.'; }
-    catch (err) { cloud.previewErr = err.message; }
-    if (ui.tab === 'league') render();
+    const code = cloud.joinCode;
+    cloud.preview = null; cloud.preview2 = null; cloud.previewErr = null;
+    try {
+      const p2 = await Cloud.previewV2(code);
+      if (!p2) cloud.previewErr = 'No league with that code.';
+      else { cloud.preview2 = p2; if (p2.rules !== 2) cloud.preview = await Cloud.preview(code); }
+    } catch (err) { cloud.previewErr = err.message; }
+    if (cloud.joinCode === code && ui.tab === 'join') render();
   }
   // Guest sign-in from a form's name field; remembers them so they never get sent through setup.
   async function ensureSignedIn(name) {
@@ -872,17 +880,18 @@
     await refreshLeague();
     Cloud.subscribe(id, refreshLeague);
   }
-  function closeLeague() { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; Cloud.myLeagues().then(l => { cloud.leagues = l; render(); }).catch(() => {}); render(); }
+  function closeLeague() { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; cloud.summ = {}; cloud.summLoading = {}; Cloud.myLeagues().then(l => { cloud.leagues = l; render(); }).catch(() => {}); go('#/leagues'); }
   async function refreshLeague() {
     const id = cloud.current; if (!id) return;
     try {
       const d = await Cloud.load(id);
       if (cloud.current !== id) return;
-      cloud.data = d;
+      cloud.data = d; cloud.loadErr = null;
+      notifyNew(d);
       const need = d.entries.map(e => e.photo_path).filter(p => p && !cloud.photos[p]);
       if (need.length) Object.assign(cloud.photos, await Cloud.photoUrls(need));
-    } catch (err) { toast(err.message, 'lock'); }
-    if (ui.tab === 'league' && !(ui.sheet && ui.sheet.kind === 'prove-league')) render();
+    } catch (err) { cloud.loadErr = /JSON object|0 rows|no rows/i.test(err.message) ? 'This league doesn’t exist, or you’re not in it.' : err.message; cloud.data = null; }
+    if ((ui.tab === 'room') && !(ui.sheet && ui.sheet.kind === 'prove-league')) render();
   }
 
   function league() {
@@ -947,36 +956,36 @@
   // The real league screen, filled with one sample league, so visitors see the game itself
   function liveDemo() {
     const P = { sam: { name: 'Sam', color: '#7fa3c9' }, riley: { name: 'Riley', color: '#c9a37f' }, jordan: { name: 'Jordan', color: '#8fbf9f' }, maya: { name: 'Maya', color: '#c98f9a' } };
-    const rows = [['sam', '3–1', 82], ['riley', '3–1', 77], ['jordan', '1–3', 71], ['maya', '1–3', 64]];
+    const rows = [['riley', '6–1', 470], ['sam', '5–2', 450], ['jordan', '3–4', 410], ['maya', '1–6', 330]];
     const shot = (src, alt, challenge, stamp) => `<figure class="demo-shot"><img src="assets/demo/${src}?v=${HERO_V}" alt="${alt}" loading="lazy" width="900" height="675">
         <figcaption class="shot-challenge">${challenge}</figcaption><span class="shot-stamp">${stamp}</span></figure>`;
     const reacts = (id, list) => `<div class="reacts">${list.map(([r, n]) => `<span class="react">${r} ${n}</span>`).join('')}</div>`;
     return `<section class="show land" aria-labelledby="show-h">
       <div class="show-copy">
         <h2 id="show-h">Day 9 in The Grind House.</h2>
-        <p>Four friends, three weeks, ten chips a day each. Maya is in last place, and last place cooks Sunday dinner for everyone.</p>
+        <p>Four friends, six weeks, a new head-to-head every day with ten chips on it. Maya is the short stack, and the short stack cooks Sunday dinner for everyone.</p>
         <ul class="show-notes">
-          <li><strong>Riley proved the gym</strong> with a live photo, holding up the three fingers Vault asked for. Chips safe.</li>
-          <li><strong>Jordan called Sam's photo sus.</strong> The rest of the league voted it legit, so it stands.</li>
-          <li><strong>Maya missed her 11pm phone curfew.</strong> Four chips, gone. Twelve days left to catch up.</li>
+          <li><strong>Riley proved the gym</strong> with a live photo, holding up the three fingers Vault asked for. Jordan didn’t, so Jordan’s ten chips went to Riley.</li>
+          <li><strong>Jordan asked if Sam’s photo was rigged.</strong> Nobody else agreed, so it stands. Sam and Maya both cleared, so both their stakes doubled.</li>
+          <li><strong>Maya missed her 11pm phone curfew</strong> on a bye day. Her stake went to the vault. Thirty-four days to climb back.</li>
         </ul>
       </div>
       <div class="app-frame" role="group" aria-label="Sample league screen">
-        <div class="af-top"><strong>The Grind House</strong><span>Day 9 of 21 · 4 players</span></div>
-        <div class="on-line"><span class="small muted">On the line</span><strong>Last place cooks Sunday dinner for the group</strong></div>
-        <table class="ledger standings demo-table"><thead><tr><th>#</th><th>Player</th><th>W–L</th><th class="n">Chips</th></tr></thead>
+        <div class="af-top"><strong>The Grind House</strong><span>Day 9 of 42 · 4 players</span></div>
+        <div class="on-line"><span class="small muted">The Mark</span><strong>The short stack cooks Sunday dinner for the table</strong></div>
+        <table class="ledger standings demo-table"><thead><tr><th>#</th><th>Player</th><th class="n">Chips</th><th class="n">W–L</th></tr></thead>
           <tbody>${rows.map(([id, wl, c], i) => `<tr class="${i === rows.length - 1 ? 'zone' : ''}"><td class="rk${i === 0 ? ' first' : i === rows.length - 1 ? ' last' : ''}">${i === 0 ? '1st' : i === rows.length - 1 ? 'Last' : i + 1}</td>
-            <td><span class="who-cell">${ava(P[id])}${P[id].name}</span></td><td>${wl}</td><td class="n">${c}</td></tr>`).join('')}</tbody></table>
+            <td><span class="who-cell">${ava(P[id])}${P[id].name}</span></td><td class="n">${c}</td><td class="n">${wl}</td></tr>`).join('')}</tbody></table>
         <div class="feed demo-feed">
           <div class="feed-day">Day 9</div>
           <div class="feed-item proof">${ava(P.riley)}<div class="fb"><div><strong>Riley</strong> proved <em>Gym 4× a week</em> <span class="streak-chip">6-day streak</span></div>
             ${shot('proof-lift.jpg', 'Riley’s proof photo: a barbell deadlift in the gym', 'Hold up three fingers', 'VX-4821 · 7:12 AM')}
-            ${reacts('r1', [['🔥', 3], ['💪', 2]])}</div><span class="pts pos">safe</span></div>
+            ${reacts('r1', [['🔥', 3], ['💪', 2]])}</div><span class="pts pos">+10</span></div>
           <div class="feed-item proof">${ava(P.sam)}<div class="fb"><div><strong>Sam</strong> proved <em>Read 20 pages</em></div>
             ${shot('proof-read.jpg', 'Sam’s proof photo: an open book next to a latte', 'Get a spoon in the shot', 'KQ-1907 · 8:40 AM')}
-            <div class="small pos">Sus vote 1 fake – 2 legit · legit ✓</div>
-            ${reacts('s1', [['👀', 1], ['😂', 2]])}</div><span class="pts pos">safe</span></div>
-          <div class="feed-item miss">${ava(P.maya)}<div class="fb muted"><div><strong>Maya</strong> missed <em>Phone down by 11pm</em></div></div><span class="pts neg">−4</span></div>
+            <div class="small muted">Rigged? 1 · the table let it stand</div>
+            ${reacts('s1', [['👀', 1], ['😂', 2]])}</div><span class="pts pos">+10</span></div>
+          <div class="feed-item miss">${ava(P.maya)}<div class="fb muted"><div><strong>Maya</strong> missed <em>Phone down by 11pm</em></div></div><span class="pts neg">−10</span></div>
         </div>
       </div>
     </section>`;
@@ -984,12 +993,12 @@
 
   // A season, start to finish, in four beats
   const seasonStrip = () => `<section class="land" aria-labelledby="season-h">
-      <div class="land-head"><h2 id="season-h">How a season goes</h2><p>One link, one vote, then a photo a day until someone finishes last.</p></div>
+      <div class="land-head"><h2 id="season-h">How a season goes</h2><p>One link, one set of stakes, then a hand a day until the chips are counted.</p></div>
       <ol class="season">
-        <li data-day="Today"><h3>Send the link</h3><p>Start a league and text the invite. Friends join in under a minute, no account.</p></li>
-        <li data-day="Day 1"><h3>Vote the stakes</h3><p>The lobby picks what last place has to do. Cooking dinner, not cash.</p></li>
-        <li data-day="Days 2–20"><h3>Prove it daily</h3><p>Ten chips a day across your habits. A live photo of a random challenge keeps them safe.</p></li>
-        <li data-day="Day 21"><h3>Settle up</h3><p>Fewest chips does the consequence. They get one veto, then it’s on.</p></li>
+        <li data-day="Today"><h3>Open a table</h3><p>Name it, pick how long and how many habits, then text the invite. No accounts.</p></li>
+        <li data-day="Day 1"><h3>Set the stakes</h3><p>A punishment for the bottom, a reward for the top, or both. Cooking dinner, never cash.</p></li>
+        <li data-day="Every day"><h3>Win the hand</h3><p>A new opponent daily. Prove every habit with a live photo and their ten chips are yours.</p></li>
+        <li data-day="Last day"><h3>Settle up</h3><p>The chip count decides who pays and who collects. Then you deal again.</p></li>
       </ol></section>`;
 
   function realSignup() {
@@ -1222,6 +1231,7 @@
     if (s.kind === 'prove-bet' || s.kind === 'prove-redemption') return proveSheet(s);
     if (s.kind === 'redeem') return redeemSheet(s);
     if (s.kind === 'prove-league') return leagueProveSheet(s);
+    if (s.kind === 'profile') return profilePanel(s.id);
     return '';
   }
 
@@ -1339,7 +1349,10 @@
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
-    if (ui.tab === 'league') animateReel();
+    if (ui.tab === 'room') { animateReel(); afterRoom(); }
+    if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
+    Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
+    if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
     const cf = app.querySelector('form[data-form="cloud-create"]'); if (cf) updateTicket(cf);
     const xp = app.querySelector('[data-xp]');
     if (xp) {
@@ -1454,10 +1467,510 @@
     catch (err) { toast(err.message); return null; }
   }
 
+  // =====================================================================
+  // v3 leagues: routes, My Leagues, the create flow, the league page, the lounge
+  // =====================================================================
+  const I = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {
+    move: I('<circle cx="14.5" cy="4.5" r="1.6"/><path d="M8 21l3-6 3 2.5V21"/><path d="M6.5 11.5 10 8.5l4 1 2.5 3"/><path d="M11 15l1.5-5.5"/>'),
+    eat: I('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v5a2 2 0 0 0 4 0V3"/><path d="M17 21V3c-2 1.5-3 4-3 7v3h3"/>'),
+    sleep: I('<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>'),
+    morning: I('<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8M3 14h2M19 14h2"/>'),
+    mind: I('<path d="M12 18c-4 0-7-2-8-5 3 0 6 1 8 5z"/><path d="M12 18c4 0 7-2 8-5-3 0-6 1-8 5z"/><path d="M12 18c-2-2-2.5-6 0-10 2.5 4 2 8 0 10z"/>'),
+    spirit: I('<path d="M12 3c2.4 2.8 2.4 5.6 0 8-2.4-2.4-2.4-5.2 0-8z"/><path d="M9 11h6v9H9z"/><path d="M6 20h12"/>'),
+    school: I('<path d="M3 9l9-4.5L21 9l-9 4.5z"/><path d="M7 11v5c2.5 2 7.5 2 10 0v-5"/><path d="M21 9v6"/>'),
+    read: I('<path d="M3 5.5c3-1 6-1 9 1v13c-3-2-6-2-9-1z"/><path d="M21 5.5c-3-1-6-1-9 1v13c3-2 6-2 9-1z"/>'),
+    home: I('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>'),
+    screen: I('<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>'),
+    money: I('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v5M17.5 9.5v5"/>'),
+    create: I('<path d="M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10z"/><path d="M14 7l3 3"/>'),
+    career: I('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/><path d="M3 12h18"/>'),
+    kind: I('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+    quit: I('<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>'),
+    mark: I('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><path d="M12 3.5v2.5M3.5 12H6M18 12h2.5M12 18v2.5"/><path d="M13.6 3.7 11 9.2l2.6 2.2-2.4 3.6 1.2 5.3" stroke-width="1.9"/>'),
+    reckoning: I('<path d="M6 3h6.5l-1.4 4.6 2 3.1-2 3.7 1.4 6.6H6a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 6 3z"/><path d="M15.4 3H18a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 18 21h-1.6l-1.4-6.6 2-3.7-2-3.1z"/>'),
+    ruin: I('<rect x="3" y="3" width="18" height="18" rx="1.5"/><rect x="5.5" y="5.5" width="13" height="13" rx=".5" stroke-width="1"/><path d="M8.5 12.2a3.5 3.5 0 1 1 7 0c0 1.2-.6 2-1.2 2.4v1.6H9.7v-1.6c-.6-.4-1.2-1.2-1.2-2.4z"/><circle cx="10.6" cy="12" r=".8" fill="currentColor"/><circle cx="13.4" cy="12" r=".8" fill="currentColor"/>'),
+    laurel: I('<path d="M12 20.5v-3"/><path d="M8.5 18.5C5.5 16.5 4 12.5 5 8.5"/><path d="M15.5 18.5c3-2 4.5-6 3.5-10"/><path d="M5 10c1.6.1 2.6 1.2 2.6 2.7M5.8 14.2c1.5 0 2.7 1 3 2.4M19 10c-1.6.1-2.6 1.2-2.6 2.7M18.2 14.2c-1.5 0-2.7 1-3 2.4M6.2 6.2c1.2.4 2 1.4 2 2.6M17.8 6.2c-1.2.4-2 1.4-2 2.6"/>'),
+    gilded: I('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5.5"/><path d="M12 8.8l1 2.1 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z"/>'),
+    sovereign: I('<path d="M4 17 3 8l5 4 4-6.5L16 12l5-4-1 9z"/><path d="M4 20.5h16"/>'),
+    neither: I('<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>'),
+    back: I('<path d="M15 5l-7 7 7 7"/>'),
+    camera: I('<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    reply: I('<path d="M10 7 4 12l6 5"/><path d="M4 12h10a6 6 0 0 1 6 6"/>'),
+    replay: I('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>'),
+    plus: I('<path d="M12 5v14M5 12h14"/>'),
+    share: I('<path d="M12 4v11"/><path d="M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/>'),
+    x: I('<path d="M6 6l12 12M18 6 6 18"/>'),
+    check: I('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+    chev: I('<path d="M9 5l7 7-7 7"/>'),
+    minus: I('<path d="M5 12h14"/>')
+  };
+  const LEVEL = (l) => `<span class="lvl lvl-${l}">${Content.LEVEL_NAMES[l]}</span>`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const durLabel = (n, unit) => `${n} ${n === 1 ? unit.slice(0, -1) : unit}`;
+  const daysLabel = (d) => d % 30 === 0 && d >= 30 ? durLabel(d / 30, 'months') : d % 7 === 0 ? durLabel(d / 7, 'weeks') : durLabel(d, 'days');
+  const gava = (m, cls = '') => `<span class="gava ${cls}" style="--ava:${m && m.color || '#777'}" aria-hidden="true">${esc(((m && m.name) || '?')[0])}</span>`;
+
+  // ---------- routes ----------
+  function routeOf(hash) {
+    const h = (hash || '').replace(/^#/, '');
+    let m;
+    if ((m = /^join=([A-Za-z0-9]{4,8})$/.exec(h)) || (m = /^\/join\/([A-Za-z0-9]{4,8})$/.exec(h))) return { tab: 'join', code: m[1].toUpperCase() };
+    if (h === '/leagues/new') return { tab: 'create' };
+    if ((m = /^\/leagues\/([0-9a-f-]{36})$/.exec(h))) return { tab: 'room', id: m[1] };
+    if (h === '/leagues') return { tab: 'leagues' };
+    if (h === '' || h === '/' || h === 'league') return { tab: 'league' };
+    return { tab: TABS.includes(h) ? h : 'league' };
+  }
+  function hashOf(r) {
+    if (r.tab === 'league') return '#/';
+    if (r.tab === 'leagues') return '#/leagues';
+    if (r.tab === 'create') return '#/leagues/new';
+    if (r.tab === 'room') return '#/leagues/' + r.id;
+    if (r.tab === 'join') return '#/join/' + r.code;
+    return '#' + r.tab;
+  }
+  function go(hash) { if (location.hash === hash) applyRoute(); else location.hash = hash; }
+  function setTab(tab) { go(hashOf(routeOf('#' + tab))); }
+  function applyRoute() {
+    const r = routeOf(location.hash);
+    const canon = hashOf(r);
+    if (location.hash !== canon) history.replaceState(null, '', canon);
+    const prevTab = ui.tab;
+    ui.tab = r.tab; ui.roomId = r.id || null;
+    if (r.tab === 'join') {
+      if (cloud.joinCode !== r.code) { cloud.joinCode = r.code; cloud.preview = null; cloud.preview2 = null; cloud.previewErr = null; ui.jp = null; if (cloud.ready) loadPreview(); }
+    } else if (prevTab === 'join') { cloud.joinCode = null; }
+    if (r.tab === 'create' && !ui.cf) ui.cf = cf0();
+    if (r.tab !== 'room' && cloud.current) { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; }
+    document.body.dataset.tab = ui.tab;
+    const lit = ui.tab === 'bets' || ui.tab === 'prove' ? 'today' : ['leagues', 'create', 'room', 'join'].includes(ui.tab) ? 'leagues' : ui.tab;
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('active', a.dataset.nav === lit));
+    if (ui.tab === 'prove' && !ui.sheet) {
+      Core.tick(state, now());
+      const due = dueItems();
+      if (due.length === 1) ui.sheet = { kind: due[0].kind, id: due[0].item.id };
+    }
+    const first = !ui.routed; ui.routed = true;
+    if (first) render(); else Stage.transition(() => { render(); });
+    window.scrollTo({ top: 0 });
+  }
+
+  // ---------- home ----------
+  function home() {
+    cloudBoot();
+    return `${heroStill()}${liveDemo()}${seasonStrip()}
+      <section class="land closing" aria-labelledby="close-h">
+        <div class="closing-in"><h2 id="close-h" class="display">Pull up a chair.</h2>
+          <p>Name it, set the stakes, send the link. Your table is ready in under a minute.</p>
+          <div class="row"><a class="btn primary gilt" href="#/leagues/new">Start a league</a><a class="btn ghost" href="#/leagues">I have an invite code</a></div></div>
+      </section>`;
+  }
+
+  // ---------- My Leagues ----------
+  function leaguesView() {
+    cloudBoot();
+    const head = `<header class="page-head room-head"><div><h1 class="display">My leagues</h1>
+      <p class="muted">${cloud.ready && Cloud.available() && Cloud.profile() ? `Playing as <strong>${esc(Cloud.profile().name)}</strong>` : 'Start a league, or join one with a code.'}</p></div></header>`;
+    if (!cloud.ready) return head + `<div class="lg-list">${'<div class="lg-card skeleton"></div>'.repeat(2)}</div>`;
+    if (!Cloud.available()) return head + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server. Check your connection and reload.</p></div>`;
+    const ls = (Cloud.profile() && cloud.leagues) || [];
+    const list = ls.length ? `<div class="lg-list">${ls.map(leagueCard).join('')}</div>`
+      : `<div class="panel empty-state"><div class="es-mark">${ICON.gilded}</div><h2 class="display">No tables yet.</h2><p class="muted">Start your own league, or ask a friend for their invite code.</p></div>`;
+    return head + list + `<div class="lg-actions"><a class="btn primary gilt add-league" href="#/leagues/new">${ICON.plus}<span>Add league</span></a>
+      <form data-form="cloud-code" class="code-inline"><label class="sr-only" for="join-code">Invite code</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>`;
+  }
+  function leagueCard(g) {
+    const s = cloud.summ[g.id];
+    const days = g.days || g.weeks * 7;
+    const day = Cloud.today(g);
+    const status = !g.starts_on ? 'In the lobby' : day >= days ? 'Season over' : `Day ${day + 1} of ${days}`;
+    const left = !g.starts_on ? 'Waiting for the host to deal' : day >= days ? 'Final standings are in' : `${plural(days - day, 'day')} left`;
+    const avs = s ? s.members.slice(0, 6).map(m => gava(m, 'sm')).join('') + (s.members.length > 6 ? `<span class="gava sm more">+${s.members.length - 6}</span>` : '') : '';
+    return `<a class="lg-card panel" href="#/leagues/${g.id}" data-stagger>
+      <div class="lgc-main"><span class="lgc-status">${status}</span><h2 class="display">${esc(g.name)}</h2>
+        <div class="lgc-meta"><span class="avs">${avs}</span><span class="muted small">${left}</span></div></div>
+      <div class="lgc-side">${s && s.chips != null ? `<span class="lgc-chips num">${fmtCredits(s.chips)}</span><span class="lgc-label">your chips</span><span class="lgc-rank">${s.rank ? `#${s.rank} of ${s.n}` : ''}</span>` : s ? '<span class="lgc-label">lobby</span>' : '<span class="lgc-label">…</span>'}</div>
+      <span class="lgc-go">${ICON.chev}</span></a>`;
+  }
+  async function loadSummaries() {
+    const ls = cloud.leagues || [];
+    const need = ls.filter(g => !cloud.summ[g.id] && !cloud.summLoading[g.id]);
+    if (!need.length) return;
+    need.forEach(g => { cloud.summLoading[g.id] = true; });
+    await Promise.all(need.map(async g => {
+      try {
+        const d = await Cloud.load(g.id), myId = me();
+        const members = d.members.map(m => ({ id: m.user_id, name: (m.profile && m.profile.name) || 'Player', color: (m.profile && m.profile.color) || '#888' }));
+        let chips = null, rank = null;
+        if (d.league.starts_on) {
+          if (d.league.rules === 2) {
+            const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
+            chips = v.chips[myId]; rank = v.rows.findIndex(r => r.id === myId) + 1;
+          } else {
+            const v = League.fromCloud(d, Cloud.today(d.league), myId);
+            chips = League.chipsLeft(v, myId); rank = League.standings(v).findIndex(r => r.id === myId) + 1;
+          }
+        }
+        cloud.summ[g.id] = { members, chips, rank, n: members.length };
+      } catch (e) { cloud.summ[g.id] = { members: [], chips: null, rank: null, n: 0 }; }
+    }));
+    if (ui.tab === 'leagues') render();
+  }
+
+  // ---------- create flow ----------
+  const DUR = { days: [1, 90], weeks: [1, 26], months: [1, 12] };
+  function cf0() { return { step: 0, name: '', unit: 'weeks', n: 4, count: 3, pick: { p: false, r: false, none: false }, punish: { tier: 'mark', text: '' }, reward: { tier: 'sovereign', text: '' }, habits: [], openCat: null, confirmNone: false }; }
+  function createView() {
+    const c = ui.cf || (ui.cf = cf0());
+    return `<section class="cf" aria-label="Start a league">
+      <aside class="cf-stack" aria-label="Your league so far">${summaryStack(c)}</aside>
+      <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
+      ${c.confirmNone ? noneModal() : ''}${c.openCat ? catPanel(c, 'cf') : ''}
+    </section>`;
+  }
+  function stakesSummary(punishTier, punishText, rewardTier, rewardText) {
+    const out = [];
+    if (punishTier) out.push(`<span class="stake-tag punish">${ICON[punishTier]}<span><strong>${League.PUNISH_TIERS[punishTier].label}</strong>${punishText ? ` · ${esc(punishText)}` : ''}</span></span>`);
+    if (rewardTier) out.push(`<span class="stake-tag reward">${ICON[rewardTier]}<span><strong>${League.REWARD_TIERS[rewardTier].label}</strong>${rewardText ? ` · ${esc(rewardText)}` : ''}</span></span>`);
+    return out.length ? out.join('') : `<span class="stake-tag">${ICON.neither}<span>No stakes</span></span>`;
+  }
+  function summaryStack(c) {
+    const ed = (to) => `data-action="cf-edit" data-to="${to}" title="Change"`;
+    const out = [`<span class="kicker">${c.step ? 'Your league' : 'New league'}</span>`];
+    if (c.step > 0) out.push(`<button class="cf-title display" data-sum="name" ${ed(0)}>${esc(c.name)}</button>`);
+    if (c.step > 1) out.push(`<button class="cf-sum" data-sum="dur" ${ed(1)}><span class="k">Season</span>${durLabel(c.n, c.unit)}</button>`);
+    if (c.step > 2) out.push(`<button class="cf-sum" data-sum="count" ${ed(2)}><span class="k">Habits</span>${plural(c.count, 'habit')} each</button>`);
+    if (c.step > 3) out.push(`<button class="cf-sum cf-stakes" data-sum="stakes" ${ed(3)}><span class="k">Stakes</span>${stakesSummary(c.pick.p && c.punish.tier, c.pick.p && c.punish.text, c.pick.r && c.reward.tier, c.pick.r && c.reward.text)}</button>`);
+    return out.join('');
+  }
+  function cfStep(c) {
+    const dots = `<div class="cf-dots" aria-hidden="true">${[0, 1, 2, 3, 4].map(i => `<i class="${i < c.step ? 'done' : i === c.step ? 'on' : ''}"></i>`).join('')}</div>`;
+    if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
+        <label class="cf-q display" for="cf-name">Name your league</label>
+        <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Grind House" value="${esc(c.name)}">
+        <button class="primary gilt cf-go" type="submit">Finalize</button></form>`;
+    if (c.step === 1) {
+      const [lo, hi] = DUR[c.unit];
+      return `<form data-form="cf-dur" class="cf-step">${dots}
+        <h2 class="cf-q display">How long is the season?</h2>
+        <div class="seg" role="radiogroup" aria-label="Unit">${['days', 'weeks', 'months'].map(u => `<button type="button" role="radio" aria-checked="${c.unit === u}" class="${c.unit === u ? 'on' : ''}" data-action="cf-unit" data-u="${u}">${u[0].toUpperCase() + u.slice(1)}</button>`).join('')}</div>
+        <output class="cf-read display" id="cf-dur-read" for="cf-dur-n">${durLabel(c.n, c.unit)}</output>
+        <input type="range" class="gold-range" id="cf-dur-n" name="n" min="${lo}" max="${hi}" step="1" value="${c.n}" style="--p:${(c.n - lo) / (hi - lo || 1) * 100}%" aria-label="Season length in ${c.unit}">
+        <div class="range-ends"><span>${durLabel(lo, c.unit)}</span><span>${durLabel(hi, c.unit)}</span></div>
+        <button class="primary gilt cf-go" type="submit">Finalize</button></form>`;
+    }
+    if (c.step === 2) return `<form data-form="cf-count" class="cf-step">${dots}
+        <h2 class="cf-q display">How many habits does everyone commit to?</h2>
+        <div class="stepper"><button type="button" class="step-btn" data-action="cf-count" data-d="-1" aria-label="One fewer" ${c.count <= 1 ? 'disabled' : ''}>${ICON.minus}</button>
+          <output class="cf-read display" id="cf-count-read" for="cf-count-n">${plural(c.count, 'habit')}</output>
+          <button type="button" class="step-btn" data-action="cf-count" data-d="1" aria-label="One more" ${c.count >= 15 ? 'disabled' : ''}>${ICON.plus}</button></div>
+        <input type="range" class="gold-range" id="cf-count-n" name="count" min="1" max="15" step="1" value="${c.count}" style="--p:${(c.count - 1) / 14 * 100}%" aria-label="Habits per player">
+        <p class="cf-note">Every player proves all of them, every day, to win their matchup.</p>
+        <button class="primary gilt cf-go" type="submit">Finalize</button></form>`;
+    if (c.step === 3) {
+      const tierRow = (kind, tiers, sel) => `<div class="tier-row" role="radiogroup">${Object.entries(tiers).map(([id, t]) => `<button type="button" role="radio" aria-checked="${sel === id}" class="tier-card ${sel === id ? 'on' : ''}" data-action="cf-tier" data-k="${kind}" data-t="${id}">
+          <span class="tier-ico">${ICON[id]}</span><strong class="display">${t.label}</strong><small>${t.rule}</small></button>`).join('')}</div>`;
+      const opt = (k, label, icon, sub) => `<button type="button" class="stake-opt ${c.pick[k] ? 'on' : ''}" aria-pressed="${c.pick[k]}" data-action="cf-pick" data-k="${k}"><span class="tier-ico">${icon}</span><strong class="display">${label}</strong><small>${sub}</small></button>`;
+      return `<form data-form="cf-stakes" class="cf-step wide">${dots}
+        <h2 class="cf-q display">What's on the table?</h2>
+        <p class="cf-note">Pick a punishment, a reward, both, or neither.</p>
+        <div class="stake-opts">${opt('p', 'Punishment', ICON.ruin, 'The bottom pays')}${opt('r', 'Reward', ICON.sovereign, 'The top collects')}${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
+        ${c.pick.p ? `<fieldset class="stake-detail" data-stagger><legend>Who gets punished</legend>${tierRow('p', League.PUNISH_TIERS, c.punish.tier)}
+          <label class="line-field">The punishment<input name="ptext" maxlength="120" placeholder="e.g. Cooks Sunday dinner for the table" value="${esc(c.punish.text)}" required></label></fieldset>` : ''}
+        ${c.pick.r ? `<fieldset class="stake-detail" data-stagger><legend>Who gets rewarded</legend>${tierRow('r', League.REWARD_TIERS, c.reward.tier)}
+          <label class="line-field">The reward<input name="rtext" maxlength="120" placeholder="e.g. Picks the next restaurant" value="${esc(c.reward.text)}" required></label></fieldset>` : ''}
+        <p class="hint">Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}. Chips are never real money.</p>
+        <button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Finalize</button></form>`;
+    }
+    const signed = cloud.ready && Cloud.available() && Cloud.profile();
+    const ok = c.habits.length === c.count;
+    return `<form data-form="cf-create" class="cf-step wide">${dots}
+      <h2 class="cf-q display">Choose your ${plural(c.count, 'habit')}</h2>
+      ${habitPicker(c, 'cf')}
+      ${signed ? '' : `<label class="line-field">What should the table call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
+      <button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Open the table' : `Pick ${c.count - c.habits.length} more`}</button>
+      ${signed ? '' : '<p class="hint">No email or password. Vault remembers you in this browser.</p>'}</form>`;
+  }
+  function noneModal() {
+    return `<div class="modal-back" data-action="cf-none-cancel"><div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="none-h" aria-describedby="none-p">
+      <div class="modal-ico">${ICON.neither}</div><h2 id="none-h" class="display">Are you sure?</h2>
+      <p id="none-p" class="muted">People are far less likely to follow through without stakes.</p>
+      <div class="modal-acts"><button class="primary gilt" data-action="cf-none-cancel" autofocus>Add stakes</button><button class="ghost" data-action="cf-none-ok">Continue without</button></div></div></div>`;
+  }
+
+  // ---------- habit picker (create flow + invite page) ----------
+  function habitPicker(c, ctx) {
+    const by = {}; c.habits.forEach(h => { by[h.cat] = (by[h.cat] || 0) + 1; });
+    const need = c.count, n = c.habits.length;
+    return `<div class="hp">
+      <div class="hp-count ${n === need ? 'full' : ''}" role="status" aria-live="polite"><strong class="num">${n} / ${need}</strong> habits selected</div>
+      ${n ? `<ul class="hp-chosen">${c.habits.map((h, i) => `<li>${ICON[h.cat]}<span>${esc(h.title)}</span>${LEVEL(h.level)}<button type="button" data-action="hp-remove" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(h.title)}">${ICON.x}</button></li>`).join('')}</ul>` : ''}
+      <div class="hp-grid">${Content.CATALOG.map(cat => `<button type="button" class="hp-tile ${by[cat.id] ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="${cat.id}" data-stagger>
+          <span class="hp-ico">${ICON[cat.id]}</span><span class="hp-name">${esc(cat.label)}</span>${by[cat.id] ? `<span class="hp-badge num">${by[cat.id]}</span>` : ''}</button>`).join('')}</div></div>`;
+  }
+  function catPanel(c, ctx) {
+    const cat = Content.CATALOG.find(x => x.id === c.openCat); if (!cat) return '';
+    const full = c.habits.length >= c.count;
+    return `<div class="sheet-backdrop" data-action="hp-close" data-ctx="${ctx}"><div class="sheet hp-panel" role="dialog" aria-modal="true" aria-labelledby="hp-h">
+      <div class="hp-panel-top"><span class="hp-ico">${ICON[cat.id]}</span><h2 id="hp-h" class="display">${esc(cat.label)}</h2>
+        <span class="hp-count small"><strong class="num">${c.habits.length} / ${c.count}</strong></span>
+        <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
+      <div class="hp-habits">${cat.habits.map((h, hi) => {
+        const cur = c.habits.find(x => x.cat === cat.id && x.hab === hi);
+        return `<div class="hp-habit" data-stagger><div class="hp-hname">${esc(h.name)}${h.honor ? ' <span class="honor" title="A photo can’t fully prove this one. It runs on trust.">honor system</span>' : ''}</div>
+          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l; return `<button type="button" class="hp-var ${on ? 'on' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${!on && full && !cur ? 'disabled' : ''}>${LEVEL(l)}<span>${esc(t)}</span>${on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
+      }).join('')}</div>
+      <button class="primary gilt big-cta" data-action="hp-close" data-ctx="${ctx}">Done</button></div></div>`;
+  }
+  function pickerState(ctx) { return ctx === 'jp' ? ui.jp : ui.cf; }
+
+  // ---------- invite (v3) ----------
+  function joinView() {
+    cloudBoot();
+    const shell = (inner) => `<section class="invite"><div class="invite-art" aria-hidden="true"><img src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div><div class="invite-body">${inner}</div></section>`;
+    if (!cloud.ready || (!cloud.preview2 && !cloud.previewErr)) return shell(`<h1 class="inv-title display">Opening your invite…</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode || '')}</span></p>`);
+    if (cloud.previewErr) return shell(`<h1 class="inv-title display">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Check the code with your friend and try again.</p>
+      <form data-form="cloud-code" class="code-inline mt"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Open</button></form>`);
+    const p = cloud.preview2;
+    if (p.rules !== 2) return realInvite();
+    if (p.started) return shell(`<h1 class="inv-title display">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><a class="btn ghost mt" href="#/leagues">My leagues</a>`);
+    const j = ui.jp || (ui.jp = { count: p.habit_count, habits: [], openCat: null });
+    j.count = p.habit_count;
+    const signed = Cloud.profile();
+    const ok = j.habits.length === j.count;
+    return shell(`<p class="inv-lead">${p.host ? `${esc(p.host)} invites you to` : 'You’re invited to'}</p>
+      <h1 class="inv-title display">${esc(p.name)}</h1>
+      <dl class="inv-facts"><div><dt>Season</dt><dd>${daysLabel(p.days)}</dd></div><div><dt>Habits</dt><dd>${plural(p.habit_count, 'habit')} each</dd></div><div><dt>Players</dt><dd>${p.members} so far</dd></div></dl>
+      <div class="inv-stakes">${stakesSummary(p.punish_tier, p.punish_text, p.reward_tier, p.reward_text)}</div>
+      <p class="inv-rules">Every day you're matched against someone at the table. Prove all your habits with a live photo to take their chips. Both clear it, both stakes double. Both miss, the vault takes them.</p>
+      <form data-form="jp-join" class="cf-step wide join-step">
+        <h2 class="cf-q display">Choose your ${plural(j.count, 'habit')}</h2>
+        ${habitPicker(j, 'jp')}
+        ${signed ? '' : `<label class="line-field">What should the table call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
+        <button class="primary gilt cf-go" type="submit" ${ok ? '' : 'disabled'}>${ok ? `Take a seat at ${esc(p.name)}` : `Pick ${j.count - j.habits.length} more`}</button>
+      </form>${j.openCat ? catPanel(j, 'jp') : ''}`);
+  }
+
+  // ---------- league page ----------
+  function roomView() {
+    cloudBoot();
+    const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a>`;
+    const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
+    if (!cloud.ready) return loading;
+    if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server.</p></div>`;
+    if (!Cloud.profile()) return back + `<div class="panel empty-state"><h2 class="display">This table is private.</h2><p class="muted">Open the invite link your friend sent to take a seat.</p></div>`;
+    if (cloud.current !== ui.roomId) {
+      if (cloud.opening !== ui.roomId) { cloud.opening = ui.roomId; Promise.resolve().then(() => openLeague(ui.roomId)).finally(() => { cloud.opening = null; }); }
+      return loading;
+    }
+    const d = cloud.data;
+    if (!d) return cloud.loadErr ? back + `<div class="panel empty-state"><h2 class="display">Not your table.</h2><p class="muted">${esc(cloud.loadErr)}</p></div>` : loading;
+    if (d.league.rules !== 2) return realLeague();
+    const myId = me();
+    const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
+    const meM = v.members.find(m => m.id === myId);
+    const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
+    const meta = !v.started ? `Lobby · ${plural(v.members.length, 'player')}` : v.finished ? `Season over · ${plural(v.members.length, 'player')}` : `Day ${v.day + 1} of ${v.days} · ${plural(v.members.length, 'player')}`;
+    const head = `${back}<header class="room-head"><h1 class="display">${esc(v.name)}</h1><p class="room-meta">${meta}</p>
+      <div class="room-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div></header>`;
+    if (!meM) return head + `<div class="panel empty-state"><p class="muted">You're not seated at this table.</p></div>`;
+    if (!v.started) return head + lobbyView(v, d, nameOf);
+    return head + (v.finished ? finaleView(v, nameOf) : matchupView(v, nameOf)) + standingsView(v, nameOf) + loungeView(v, nameOf);
+  }
+
+  function lobbyView(v, d, nameOf) {
+    const url = inviteUrl(d.league.code), isHost = d.league.created_by === me();
+    return `<section class="room-sec"><div class="panel invite-panel felt-panel">
+        <span class="kicker">Invite your table</span>
+        <div class="invite-code">${esc(d.league.code)}</div>
+        <p class="muted small">Send the link. They pick their ${plural(v.habitCount, 'habit')} and take a seat.</p>
+        <div class="row center"><button class="primary gilt" data-action="cl-share" data-url="${esc(url)}" data-name="${esc(v.name)}">${ICON.share}<span>Share invite</span></button><button class="ghost" data-action="cl-copy" data-url="${esc(url)}">Copy link</button></div></div></section>
+      <section class="room-sec"><div class="sec-head"><h2 class="display">At the table</h2><span class="muted small">${plural(v.members.length, 'player')}</span></div>
+        <div class="panel seat-list">${v.members.map(m => `<div class="seat" data-stagger>${gava(m)}<div><strong>${nameOf(m.id)}</strong>${m.id === v.host ? ' <span class="tag">host</span>' : ''}
+          <div class="small muted">${m.habits.map(h => esc(h.title)).join(' · ')}</div></div></div>`).join('')}</div>
+        ${isHost ? `<button class="primary gilt big-cta mt" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for at least one friend…' : `Deal the first hand (${plural(v.members.length, 'player')})`}</button>
+          <p class="hint">Day 1 starts today. Once the season starts, nobody else can join.</p>` : `<p class="panel soft mt">Waiting for the host to deal the first hand.</p>`}
+        <div class="row mt"><button class="ghost sm danger" data-action="cl-leave">Leave league</button></div></section>`;
+  }
+
+  function matchupView(v, nameOf) {
+    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
+    const pair = sched.pairs.find(p => p.includes(myId));
+    const opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
+    const mm = (id) => v.members.find(m => m.id === id);
+    const prog = (id) => `${v.provedToday(id, day).length}/${mm(id).habits.length}`;
+    const key = `vault.reel.${v.id}.${day}`;
+    let played = true; try { played = !!localStorage.getItem(key); if (!played) localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+    // a re-render mid-spin (live updates) picks the spin up where it was instead of cutting it
+    ui.reelAt = ui.reelAt || {};
+    if (!played) ui.reelAt[key] = Date.now();
+    const spunMs = ui.reelAt[key] ? Date.now() - ui.reelAt[key] : Infinity;
+    if (played && spunMs < 2400) played = false;
+    const strip = (target, salt) => {
+      const pool = v.members.filter(m => m.id !== myId || salt === 'me');
+      const r = League.seeded(v.id + day + salt), seq = [];
+      for (let i = 0; i < 14; i++) seq.push(pool[Math.floor(r() * pool.length)]);
+      seq.push(mm(target));
+      return `<div class="reel-col"><div class="reel-strip" style="--n:${seq.length - 1}">${seq.map(m => `<div class="reel-cell">${gava(m, 'lg')}</div>`).join('')}</div></div>`;
+    };
+    const mine = v.provedToday(myId, day), done = mine.length === meM(v).habits.length;
+    const theirs = opp ? v.provedToday(opp, day).length === mm(opp).habits.length : false;
+    const status = !opp ? (done ? 'Bye day, cleared. Your stake is safe.' : 'Bye day. Clear your habits to keep your stake.')
+      : done && theirs ? 'Both cleared. Both stakes double.' : done ? `You've cleared. If ${nameOf(opp)} misses, their ${League.STAKE} chips are yours.`
+      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} chips to them.` : `${League.STAKE} chips each on the line. Clear every habit to win the hand.`;
+    const reel = opp ? `<div class="mu-reel ${played ? 'static' : 'spin'}" data-reel${played ? '' : ` data-skip="${Math.min(spunMs, 2400)}" style="--skip:-${Math.min(spunMs, 2400)}ms"`}>
+        <div class="mu-side">${strip(myId, 'me')}<strong>You</strong><span class="mu-prog num">${prog(myId)} proved</span></div>
+        <div class="mu-vs display">vs</div>
+        <div class="mu-side">${strip(opp, 'opp')}<strong>${nameOf(opp)}</strong><span class="mu-prog num">${prog(opp)} proved</span></div></div>`
+      : `<div class="mu-reel static bye"><div class="mu-side">${gava(mm(myId), 'lg')}<strong>You</strong><span class="mu-prog num">${prog(myId)} proved</span></div><div class="mu-vs display">bye</div></div>`;
+    const habits = meM(v).habits.map(h => {
+      const ok = mine.includes(h.id);
+      return `<li class="th ${ok ? 'ok' : ''}">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span class="th-t">${esc(h.title)}</span>
+        ${ok ? `<span class="th-done">${ICON.check}<span>Proved</span></span>` : `<button class="primary gilt sm" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
+    }).join('');
+    return `<section class="room-sec" aria-labelledby="mu-h"><div class="sec-head"><h2 id="mu-h" class="display">Today's matchup</h2>
+        ${opp ? `<button class="ghost sm" data-action="mu-replay">${ICON.replay}<span>Replay</span></button>` : ''}</div>
+      <div class="panel felt-panel matchup3">${reel}<p class="mu-status">${status}</p></div>
+      <div class="panel today-list"><div class="row spread"><h3>Your habits today</h3><span class="small muted num">${mine.length} of ${meM(v).habits.length}</span></div><ul>${habits}</ul>
+        <p class="hint mb0">Proof only counts today. Every habit has to clear to win the hand.</p></div></section>`;
+  }
+  const meM = (v) => v.members.find(m => m.id === me());
+
+  function standingsView(v, nameOf) {
+    const rows = v.rows, n = rows.length, allTied = n > 1 && rows[0].chips === rows[n - 1].chips;
+    return `<section class="room-sec" aria-labelledby="st-h"><div class="sec-head"><h2 id="st-h" class="display">Standings</h2><span class="muted small">${League.STAKE} chips a hand</span></div>
+      <div class="panel standings3"><table><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" class="n">Chips</th><th scope="col" class="n">W–L</th></tr></thead><tbody>
+      ${rows.map((r, i) => {
+        const m = v.members.find(x => x.id === r.id), rec = v.record[r.id];
+        const rank = rows.findIndex(x => x.chips === r.chips) + 1;
+        const lead = !allTied && rank === 1, short = !allTied && r.chips === rows[n - 1].chips && n > 1;
+        return `<tr class="${r.id === me() ? 'me' : ''}" data-stagger><td class="rk num">${rank}</td>
+          <td><button class="player" data-action="pf-open" data-id="${r.id}">${gava(m, lead ? 'leader' : '')}<span class="pname">${nameOf(r.id)}</span>
+            ${lead ? `<span class="badge lead">${ICON.sovereign}Chip Leader</span>` : short ? '<span class="badge short">Short Stack</span>' : ''}</button></td>
+          <td class="n num chips" data-count="${r.chips}" data-count-key="st-${r.id}">${fmtCredits(r.chips)}</td><td class="n num">${rec.w}–${rec.l}</td></tr>`;
+      }).join('')}</tbody></table></div></section>`;
+  }
+
+  function profilePanel(id) {
+    const d = cloud.data; if (!d) return '';
+    const v = League.tableFromCloud(d, Cloud.today(d.league), me());
+    const m = v.members.find(x => x.id === id); if (!m) return '';
+    const nameOf = (x) => x === me() ? 'You' : esc((v.members.find(y => y.id === x) || {}).name || 'Player');
+    const hist = v.history[id].slice().reverse();
+    let run = 0, best = 0; v.history[id].forEach(h => { run = h.result === 'w' ? run + 1 : 0; best = Math.max(best, run); });
+    const resTxt = (h) => h.result === 'bye' ? (h.chips < 0 ? 'Bye · missed' : 'Bye · cleared') : h.result === 'w' ? 'Won' : h.result === 'l' ? 'Lost' : h.chips > 0 ? 'Both cleared' : 'Both missed';
+    const s = v.streak[id];
+    return `<div class="sheet-backdrop" data-action="close-sheet-backdrop"><div class="sheet profile-panel" role="dialog" aria-modal="true" aria-labelledby="pf-h">
+      <button class="ghost close" data-action="close-sheet" aria-label="Close">${ICON.x}</button>
+      <div class="pf-top">${gava(m, 'xl')}<h2 id="pf-h" class="display">${id === me() ? 'You' : esc(m.name)}</h2></div>
+      <div class="pf-grid"><div><span class="k">Streak</span><strong class="num">${plural(s.cur, 'day')}</strong><span class="muted small">best ${s.best}</span></div>
+        <div><span class="k">Biggest win</span><strong class="num">${best ? `${best} in a row` : '—'}</strong><span class="muted small">${best ? `+${best * League.STAKE} chips that run` : 'no wins yet'}</span></div></div>
+      <h3 class="pf-h3">Habits</h3><ul class="pf-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ''}<span>${esc(h.title)}</span>${h.level ? LEVEL(h.level) : ''}</li>`).join('')}</ul>
+      <h3 class="pf-h3">Matchup history</h3>
+      ${hist.length ? `<ol class="pf-hist">${hist.map(h => `<li><span class="muted">Day ${h.day + 1}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : 'muted'}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="muted small">No hands played yet. Results land after each day ends.</p>'}
+    </div></div>`;
+  }
+
+  function finaleView(v, nameOf) {
+    const list = (ids) => ids.map(id => `<span class="fin-p">${gava(v.members.find(m => m.id === id), 'lg')}<strong>${nameOf(id)}</strong></span>`).join('');
+    const p = v.punished, r = v.rewarded;
+    return `<section class="room-sec"><div class="panel felt-panel finale3"><span class="kicker">Season over · the vault holds ${fmtCredits(v.vault)} chips</span>
+      ${v.rewardTier ? `<div class="fin-block reward">${ICON[v.rewardTier]}<h2 class="display">${r.length ? 'Collecting' : 'No one collects'}</h2><div class="fin-ps">${list(r)}</div>${r.length ? `<p class="fin-what">${esc(v.rewardText)}</p>` : '<p class="muted">Everyone finished level.</p>'}</div>` : ''}
+      ${v.punishTier ? `<div class="fin-block punish">${ICON[v.punishTier]}<h2 class="display">${p.length ? 'Paying up' : 'Everyone walks'}</h2><div class="fin-ps">${list(p)}</div>${p.length ? `<p class="fin-what">${esc(v.punishText)}</p>` : '<p class="muted">Nobody finished last.</p>'}</div>` : ''}
+      ${!v.rewardTier && !v.punishTier ? `<h2 class="display">${nameOf(v.rows[0].id)} took the table.</h2>` : ''}</div></section>`;
+  }
+
+  // ---------- the lounge (group feed) ----------
+  function loungeView(v, nameOf) {
+    const myId = me(), mm = (id) => v.members.find(m => m.id === id) || { name: '?', color: '#777' };
+    const reacts = (e) => ['🔥', '😂', '👀', '💪'].map(r => `<button class="react ${e.mine && e.mine[r] ? 'on' : ''}" data-action="cl-react" data-id="${e.id}" data-r="${r}" data-on="${e.mine && e.mine[r] ? 0 : 1}" aria-label="React ${r}">${r}${e.reacts[r] ? ` <span class="num">${e.reacts[r]}</span>` : ''}</button>`).join('');
+    let lastDay = null;
+    const items = v.feed.slice(-80).map(e => {
+      const dayN = e.kind === 'proof' ? e.day : Math.max(0, Math.floor((e.t - Date.parse((cloud.data.league.starts_on || '1970-01-01') + 'T00:00:00')) / 864e5));
+      const sep = dayN !== lastDay ? `<div class="day-sep"><span>Day ${dayN + 1}</span></div>` : ''; lastDay = dayN;
+      const url = e.photo && cloud.photos[e.photo];
+      const time = new Date(e.t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      const quote = e.reply ? `<button class="msg-quote" data-action="lounge-jump" data-id="${e.reply.id}">${ICON.reply}<span><strong>${nameOf(e.reply.member)}</strong> ${esc(e.reply.text).slice(0, 90)}</span></button>` : '';
+      const snippet = e.kind === 'proof' ? `proved ${e.habit}` : (e.text || 'photo');
+      let body;
+      if (e.kind === 'proof') {
+        const canVote = e.member !== myId && !e.myVote && !(e.rig && e.rig.verdict) && !v.finished;
+        const n = e.rig ? e.rig.yes : 0;
+        body = `<p class="msg-proof ${e.rigged ? 'rigged' : ''}">${e.rigged ? '<s>' : ''}Proved <em>${esc(e.habit)}</em>${e.rigged ? '</s>' : ''}</p>${e.challenge ? `<p class="msg-ch">Challenge: ${esc(e.challenge)}</p>` : ''}
+          ${url ? `<button class="msg-photo" data-action="cl-photo" data-src="${esc(url)}" aria-label="Open proof photo"><img src="${esc(url)}" alt="Proof photo" loading="lazy"></button>` : ''}
+          ${e.rigged ? '<p class="rig-verdict">Ruled rigged by the table. It doesn’t count.</p>' : ''}
+          <div class="msg-acts">${reacts(e)}<button class="msg-act" data-action="lounge-reply" data-id="${e.id}" data-name="${esc(mm(e.member).name)}" data-text="${esc(snippet)}">${ICON.reply}<span>Reply</span></button>
+            ${e.member !== myId ? `<button class="rig ${e.myVote ? 'on' : ''}" data-action="cl-vote" data-id="${e.id}" data-fake="1" ${canVote ? '' : 'disabled'} aria-label="Vote this proof rigged, ${n} votes">Rigged? <span class="num">${n}</span></button>` : n ? `<span class="rig-count">Rigged? <span class="num">${n}</span></span>` : ''}</div>`;
+      } else {
+        body = `${quote}${e.text ? `<p class="msg-text">${esc(e.text)}</p>` : ''}${url ? `<button class="msg-photo" data-action="cl-photo" data-src="${esc(url)}" aria-label="Open photo"><img src="${esc(url)}" alt="Photo from ${esc(mm(e.member).name)}" loading="lazy"></button>` : ''}
+          <div class="msg-acts">${reacts(e)}<button class="msg-act" data-action="lounge-reply" data-id="${e.id}" data-name="${esc(mm(e.member).name)}" data-text="${esc(snippet)}">${ICON.reply}<span>Reply</span></button></div>`;
+      }
+      return `${sep}<article class="msg ${e.member === myId ? 'me' : ''} ${e.kind}" id="m-${e.id}">${gava(mm(e.member))}<div class="msg-body">
+        <header><strong>${nameOf(e.member)}</strong><time>${time}</time></header>${body}</div></article>`;
+    }).join('');
+    const r = ui.reply;
+    return `<section class="room-sec" aria-labelledby="fd-h"><div class="sec-head"><h2 id="fd-h" class="display">The lounge</h2><span class="live"><i></i>live</span></div>
+      <div class="panel lounge"><div class="lounge-scroll" id="lounge" tabindex="0" aria-label="Group feed">${items || '<p class="lounge-empty muted">Quiet table. Prove a habit or say something.</p>'}</div>
+        <form data-form="lounge" class="lounge-compose">
+          ${r ? `<div class="compose-reply">${ICON.reply}<span>Replying to <strong>${esc(r.name)}</strong>: ${esc(r.text).slice(0, 70)}</span><button type="button" data-action="lounge-unreply" aria-label="Cancel reply">${ICON.x}</button></div>` : ''}
+          ${ui.chatPhoto ? `<div class="compose-photo"><img src="${ui.chatPhoto}" alt="Photo to send"><button type="button" data-action="lounge-unphoto" aria-label="Remove photo">${ICON.x}</button></div>` : ''}
+          <div class="compose-row"><button type="button" class="ghost icon-btn" data-action="lounge-photo" aria-label="Add a photo">${ICON.camera}</button>
+            <input type="file" id="lounge-file" accept="image/*" hidden>
+            <label class="sr-only" for="lounge-body">Message</label><input id="lounge-body" name="body" maxlength="280" placeholder="Say something to the table…" autocomplete="off" value="${esc(ui.chatDraft || '')}">
+            <button type="submit" class="primary gilt sm">Send</button></div></form></div></section>`;
+  }
+  function shrinkImage(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const max = 1280, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', .82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read that photo.')); };
+      img.src = url;
+    });
+  }
+  // New proof from someone else → an in-app alert (no push on this app yet).
+  function notifyNew(d) {
+    const seen = cloud.seen[d.league.id];
+    const proofs = d.entries.filter(e => e.kind === 'proof');
+    if (seen) {
+      for (const e of proofs) {
+        if (seen.has(e.id) || e.user_id === me()) continue;
+        const m = d.members.find(x => x.user_id === e.user_id), h = m && m.habits.find(x => x.id === e.habit_id);
+        toast(`${(m && m.profile && m.profile.name) || 'Someone'} posted proof${h ? ': ' + h.title : ''}`, 'win'); Sfx.chip();
+      }
+    }
+    cloud.seen[d.league.id] = new Set(proofs.map(e => e.id));
+  }
+
+  // finalize a create step: the answer dissolves here and resolves into the summary stack
+  function cfAdvance(fromEl, sel, next, mutate) {
+    const c = ui.cf;
+    Stage.resolve(fromEl, sel, () => { if (mutate) mutate(c); c.step = next; ui.noStagger = true; render(); });
+    Stage.enter(app.querySelector('.cf-step'), 260);
+    Sfx.chip();
+    const f = app.querySelector('.cf-step input:not([type=range])'); if (f && next === 0) f.focus();
+  }
+
+  function afterRoom() {
+    const reel = app.querySelector('[data-reel].spin');
+    if (reel && !Stage.reduced()) {
+      const left = Math.max(0, 2300 - Number(reel.dataset.skip || 0));
+      clearTimeout(ui.reelLock); ui.reelLock = setTimeout(() => { const r = app.querySelector('[data-reel].spin'); if (r) r.classList.add('locked'); }, left);
+    } else if (reel) reel.classList.replace('spin', 'static');
+    const lounge = document.getElementById('lounge');
+    if (lounge && ui.loungeStick !== false) lounge.scrollTop = lounge.scrollHeight;
+    if (lounge) lounge.onscroll = () => { ui.loungeStick = lounge.scrollHeight - lounge.scrollTop - lounge.clientHeight < 40; };
+  }
+
   // ---------- events ----------
   document.addEventListener('click', (e) => {
     const nav = e.target.closest('[data-nav]');
-    if (nav) { e.preventDefault(); ui.sheet = null; setTab(nav.dataset.nav); return; }
+    if (nav) { ui.sheet = null; Camera.stop(); if (nav.getAttribute('href') === location.hash) { e.preventDefault(); applyRoute(); } return; }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const a = btn.dataset.action;
@@ -1533,16 +2046,54 @@
         form.elements['t' + slot].value = btn.dataset.g; rebalance(form); if (form.dataset.form === 'cloud-create') updateTicket(form); Sfx.chip(); break;
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
-      case 'hero-start': {
-        const cf = app.querySelector('form[data-form="cloud-create"]'); const n = cf && ([...cf.querySelectorAll('input[required]')].find(i => !i.value.trim()) || cf.querySelector('button[type="submit"]'));
-        if (n) { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => n.focus({ preventScroll: true }), 450); }
+      case 'hero-start': go('#/leagues/new'); break;
+      case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to < c.step) { c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
+      case 'cf-unit': { const c = ui.cf; c.unit = btn.dataset.u; const [lo, hi] = DUR[c.unit]; c.n = Math.min(hi, Math.max(lo, c.n)); ui.noStagger = true; render(); break; }
+      case 'cf-count': { const c = ui.cf; c.count = Math.min(15, Math.max(1, c.count + Number(btn.dataset.d))); ui.noStagger = true; render(); Sfx.chip(); break; }
+      case 'cf-pick': {
+        const c = ui.cf, k = btn.dataset.k;
+        if (k === 'none') c.pick = { p: false, r: false, none: !c.pick.none };
+        else { c.pick[k] = !c.pick[k]; c.pick.none = false; }
+        ui.noStagger = true; render(); break;
+      }
+      case 'cf-tier': { const c = ui.cf; (btn.dataset.k === 'p' ? c.punish : c.reward).tier = btn.dataset.t; ui.noStagger = true; render(); break; }
+      case 'cf-none-cancel': { if (btn.classList.contains('modal-back') && e.target !== btn) break; ui.cf.confirmNone = false; ui.cf.pick.none = false; ui.noStagger = true; render(); break; }
+      case 'cf-none-ok': { const c = ui.cf; c.confirmNone = false; ui.noStagger = true; render(); cfAdvance(app.querySelector('.stake-opts'), '[data-sum="stakes"]', 4); break; }
+      case 'hp-cat': { const st = pickerState(btn.dataset.ctx); st.openCat = btn.dataset.c; ui.noStagger = true; render(); Stage.stagger(app.querySelector('.hp-panel')); break; }
+      case 'hp-close': { if (btn.classList.contains('sheet-backdrop') && e.target !== btn) break; const st = pickerState(btn.dataset.ctx); st.openCat = null; ui.noStagger = true; render(); break; }
+      case 'hp-pick': {
+        const st = pickerState(btn.dataset.ctx), cat = btn.dataset.c, hab = Number(btn.dataset.h), lvl = Number(btn.dataset.l);
+        const def = Content.CATALOG.find(x => x.id === cat).habits[hab], title = def.levels.find(x => x[0] === lvl)[1];
+        const i = st.habits.findIndex(x => x.cat === cat && x.hab === hab);
+        if (i >= 0 && st.habits[i].level === lvl) st.habits.splice(i, 1);
+        else if (i >= 0) Object.assign(st.habits[i], { level: lvl, title });
+        else if (st.habits.length < st.count) st.habits.push({ cat, hab, level: lvl, title });
+        else { toast(`That's all ${st.count}. Remove one to swap.`); break; }
+        const sc = app.querySelector('.hp-panel'), top = sc ? sc.scrollTop : 0;
+        ui.noStagger = true; render(); Sfx.chip();
+        const sc2 = app.querySelector('.hp-panel'); if (sc2) sc2.scrollTop = top;
         break;
+      }
+      case 'hp-remove': { const st = pickerState(btn.dataset.ctx); st.habits.splice(Number(btn.dataset.i), 1); ui.noStagger = true; render(); break; }
+      case 'mu-replay': {
+        const r = app.querySelector('[data-reel]'); if (!r || Stage.reduced()) break;
+        r.classList.remove('static', 'locked', 'spin'); void r.offsetWidth; r.classList.add('spin');
+        setTimeout(() => r.classList.add('locked'), 2300); break;
+      }
+      case 'pf-open': ui.sheet = { kind: 'profile', id: btn.dataset.id }; ui.noStagger = true; render(); break;
+      case 'lounge-reply': ui.reply = { id: btn.dataset.id, name: btn.dataset.name, text: btn.dataset.text }; ui.noStagger = true; render(); { const i = document.getElementById('lounge-body'); if (i) i.focus(); } break;
+      case 'lounge-unreply': ui.reply = null; ui.noStagger = true; render(); break;
+      case 'lounge-photo': { const i = document.getElementById('lounge-file'); if (i) i.click(); break; }
+      case 'lounge-unphoto': ui.chatPhoto = null; ui.noStagger = true; render(); break;
+      case 'lounge-jump': {
+        const el = document.getElementById('m-' + btn.dataset.id); if (!el) { toast('That message is further back.'); break; }
+        el.scrollIntoView({ behavior: Stage.reduced() ? 'auto' : 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); break;
       }
       case 'hero-solo': ui.prefillBet = myIdeas()[0]; setTab('bets'); break;
       case 'solo-idea': ui.prefillBet = btn.dataset.g; setTab('bets'); break;
       case 'lg-mode': ui.lgMode = btn.dataset.m || null; if (ui.lgMode !== 'demo') cloudBoot(); render(); window.scrollTo({ top: 0 }); break;
-      case 'cl-cancel-join': cloud.joinCode = null; cloud.preview = null; history.replaceState(null, '', '#league'); render(); break;
-      case 'cl-open': openLeague(btn.dataset.id); break;
+      case 'cl-cancel-join': go('#/leagues'); break;
+      case 'cl-open': go('#/leagues/' + btn.dataset.id); break;
       case 'cl-back': closeLeague(); break;
       case 'cl-share': {
         const url = btn.dataset.url, text = `Join my Vault league "${btn.dataset.name}". Bet on your habits, last place does the punishment.`;
@@ -1571,7 +2122,7 @@
         s2.shot = Camera.capture(v2, (cloud.data && cloud.data.league.code) || '', s2.ch.text); s2.shotAt = Date.now();
         Camera.stop(); Sfx.chip(); render(); break;
       }
-      case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Called sus. The group decides.' : 'Voted legit.').then(refreshLeague); break;
+      case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Flagged as rigged. The table decides.' : 'Voted legit.').then(refreshLeague); break;
       case 'cl-react': cloudDo(() => Cloud.react(btn.dataset.id, btn.dataset.r, btn.dataset.on === '1')).then(refreshLeague); break;
       case 'cl-pvote': cloudDo(() => Cloud.votePunishment(btn.dataset.id, btn.dataset.yes === '1'), 'Vote counted.').then(refreshLeague); break;
       case 'cl-photo': { const w = window.open(btn.dataset.src, '_blank', 'noopener'); if (!w) toast('Allow pop-ups to view the photo.'); break; }
@@ -1656,6 +2207,10 @@
 
   document.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.id === 'lounge-file' && el.files && el.files[0]) {
+      shrinkImage(el.files[0]).then(url => { ui.chatPhoto = url; ui.noStagger = true; render(); }, err => toast(err.message, 'lock'));
+      el.value = ''; return;
+    }
     if (el.id === 'import-file' && el.files && el.files[0]) {
       const reader = new FileReader();
       reader.onload = () => {
@@ -1692,7 +2247,9 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && ui.sheet) { ui.sheet = null; Camera.stop(); render(); }
+    if (e.key === 'Escape' && ui.sheet) { ui.sheet = null; Camera.stop(); render(); return; }
+    if (e.key === 'Escape' && ui.cf && ui.cf.confirmNone) { ui.cf.confirmNone = false; ui.cf.pick.none = false; render(); return; }
+    if (e.key === 'Escape') { const st = ui.tab === 'join' ? ui.jp : ui.tab === 'create' ? ui.cf : null; if (st && st.openCat) { st.openCat = null; render(); } }
   });
 
   // save "what got in the way" as they type (debounced)
@@ -1704,6 +2261,21 @@
       wgTimer = setTimeout(() => { Core.setWhatGotInTheWay(state, el.dataset.id, el.value); Storage.save(state); }, 400);
     }
     if (el.name === 'title' && el.closest('form[data-form="redeem"]') && ui.sheet) ui.sheet.draft.title = el.value;
+    if (el.id === 'cf-name' && ui.cf) ui.cf.name = el.value;
+    if (el.id === 'cf-dur-n' && ui.cf) {
+      const c = ui.cf, [lo, hi] = DUR[c.unit]; c.n = Number(el.value);
+      el.style.setProperty('--p', (c.n - lo) / (hi - lo || 1) * 100 + '%');
+      const o = document.getElementById('cf-dur-read'); if (o) o.textContent = durLabel(c.n, c.unit);
+    }
+    if (el.id === 'cf-count-n' && ui.cf) {
+      const c = ui.cf; c.count = Number(el.value);
+      el.style.setProperty('--p', (c.count - 1) / 14 * 100 + '%');
+      const o = document.getElementById('cf-count-read'); if (o) o.textContent = plural(c.count, 'habit');
+      app.querySelectorAll('[data-action="cf-count"]').forEach(b => { b.disabled = b.dataset.d === '-1' ? c.count <= 1 : c.count >= 15; });
+    }
+    if (el.name === 'ptext' && ui.cf) ui.cf.punish.text = el.value;
+    if (el.name === 'rtext' && ui.cf) ui.cf.reward.text = el.value;
+    if (el.id === 'lounge-body') ui.chatDraft = el.value;
     if (el.form && el.form.dataset.form === 'cloud-create') updateTicket(el.form);
   });
 
@@ -1715,6 +2287,67 @@
     const t = now();
 
     switch (form.dataset.form) {
+      case 'cf-name': {
+        const name = String(f.name || '').trim();
+        if (!name) { toast('Give it a name.'); break; }
+        cfAdvance(form.querySelector('#cf-name'), '[data-sum="name"]', 1, c => { c.name = name; });
+        break;
+      }
+      case 'cf-dur': cfAdvance(form.querySelector('#cf-dur-read'), '[data-sum="dur"]', 2, c => { c.n = Number(f.n) || c.n; }); break;
+      case 'cf-count': cfAdvance(form.querySelector('#cf-count-read'), '[data-sum="count"]', 3, c => { c.count = Number(f.count) || c.count; c.habits = c.habits.slice(0, c.count); }); break;
+      case 'cf-stakes': {
+        const c = ui.cf;
+        if (!c.pick.p && !c.pick.r) { c.confirmNone = true; ui.noStagger = true; render(); break; }
+        if (c.pick.p) {
+          c.punish.text = String(f.ptext || '').trim();
+          const bad = League.screenPunishment(c.punish.text);
+          if (bad) { toast(bad, 'lock'); break; }
+        }
+        if (c.pick.r) { c.reward.text = String(f.rtext || '').trim(); if (c.reward.text.length < 2) { toast('Say what the reward is.', 'lock'); break; } }
+        cfAdvance(form.querySelector('.stake-opts'), '[data-sum="stakes"]', 4);
+        break;
+      }
+      case 'cf-create': {
+        const c = ui.cf;
+        if (c.habits.length !== c.count) { toast(`Pick exactly ${c.count}.`); break; }
+        cloudDo(async () => {
+          if (!Cloud.profile()) await ensureSignedIn(f.you);
+          return Cloud.createLeagueV2({ name: c.name, days: League.durationDays(c.n, c.unit), habitCount: c.count, punish: c.pick.p ? c.punish : null, reward: c.pick.r ? c.reward : null, habits: c.habits });
+        }, 'Your table is open. Now invite your friends.').then(g => {
+          if (!g) { render(); return; }
+          ui.cf = null; cloud.summ = {}; cloud.summLoading = {};
+          Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {});
+          Sfx.stake(); go('#/leagues/' + g.id);
+        });
+        render();
+        break;
+      }
+      case 'jp-join': {
+        const j = ui.jp;
+        if (!j || j.habits.length !== j.count) { toast(`Pick exactly ${j ? j.count : ''}.`); break; }
+        cloudDo(async () => {
+          if (!Cloud.profile()) await ensureSignedIn(f.you);
+          return Cloud.joinLeagueV2(cloud.joinCode, j.habits);
+        }, "You're in. Take a seat.").then(id => {
+          if (!id) return;
+          ui.jp = null; cloud.summ = {}; cloud.summLoading = {};
+          Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {});
+          Sfx.stake(); go('#/leagues/' + id);
+        });
+        break;
+      }
+      case 'lounge': {
+        const body = String(f.body || '').trim();
+        if (!body && !ui.chatPhoto) break;
+        const opts = { replyTo: ui.reply && ui.reply.id, photo: ui.chatPhoto };
+        cloudDo(async () => { await Cloud.postChat(cloud.current, body, opts); return true; }).then(ok => {
+          if (!ok) return;
+          ui.chatDraft = ''; ui.reply = null; ui.chatPhoto = null; ui.loungeStick = true;
+          const i = document.getElementById('lounge-body'); if (i) i.value = '';
+          refreshLeague();
+        });
+        break;
+      }
       case 'bet': {
         const deadline = ui.deadlinePick === 'custom' ? new Date(f.deadline).getTime() : quickDeadline(ui.deadlinePick);
         const measure = f.measureKind === 'binary' || !f.measureAmount ? { kind: 'binary' } : { kind: f.measureKind, amount: Number(f.measureAmount), unit: f.measureUnit || undefined };
@@ -1772,10 +2405,10 @@
           return Cloud.joinLeague(cloud.joinCode, habits);
         }, "You're in.").then(id => {
           if (!id) return;
-          cloud.joinCode = null; cloud.preview = null; history.replaceState(null, '', '#league'); Sfx.stake(); openLeague(id);
+          cloud.joinCode = null; cloud.preview = null; cloud.leagues = null; cloud.summ = {}; Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {}); Sfx.stake(); go('#/leagues/' + id);
         });
         break;
-      case 'cloud-code': cloud.joinCode = String(f.code || '').trim().toUpperCase(); cloud.preview = null; loadPreview(); render(); break;
+      case 'cloud-code': go('#/join/' + String(f.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '')); break;
       case 'cloud-chat': {
         const input = form.elements.body;
         cloudDo(() => Cloud.postChat(cloud.current, f.body)).then(() => { input.value = ''; refreshLeague(); });
@@ -1828,7 +2461,7 @@
     state.settings.lastSeenAt = t;
     state.settings.simple = true; // misses just cost chips (no vault / comebacks)
     Storage.save(state);
-    setTab(location.hash.slice(1) || 'league');
+    applyRoute();
     window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 40), { passive: true });
     playIntro(); // first visit and returning visits both open on the film
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

@@ -39,7 +39,7 @@ Fantasy football for your habits. Unlike stake-money apps, nobody can lose or wi
 ## Brand Commitments
 
 - Name: **Vault**, with the titanium vault-dial mark and the Blender intro film (`assets/hero/`), whose last frame is the home hero.
-- Honesty rules: chips only, no real money, ever; no odds, jackpots, slot or casino imagery; consequences must be nothing dangerous, illegal or public, and nothing that costs over $10.
+- Honesty rules: chips only, no real money, ever; no odds or jackpots; consequences must be nothing dangerous, illegal or public, and nothing that costs over $10. Since v3.0 the card-room look is allowed: a slot-reel reveal for the daily matchup (pure theatre, it never decides anything; pairings are seeded and fixed) and gold-and-felt styling.
 - Voice: plain, specific, a little playful ("last place cooks Sunday dinner"), never hype.
 
 ## Evidence on Hand
@@ -59,3 +59,9 @@ Fantasy football for your habits. Unlike stake-money apps, nobody can lose or wi
 ## Accessibility & Inclusion
 
 Phone-first (test at 375–390px), works one-handed; reduced motion is respected; WCAG AA contrast on the dark theme. *(inferred)*
+
+## v3.0 league rules (rules = 2)
+- The creator sets everything in one flow: name, length (days / weeks / months, 1 day to 12 months), 1–15 habits per player, and stakes.
+- Stakes: punishment, reward, both, or neither (with an "are you sure?" warning). Punishment tiers: The Mark (fewest chips only), The Reckoning (bottom third, at least 2), The Ruin (everyone without a perfect record). Reward tiers: Laurel (top 3), Gilded (top 2), Sovereign (top 1). Ties at the cut are included; a tier never covers the whole table, and if everyone ties nobody is punished.
+- Everyone starts with days x 10 chips. Each day you face one player (random with 3+, fixed with 2, a rotating bye when the count is odd). 10 chips each on the line: clear every habit and they don't, you take their 10; both clear, both gain 10; both miss, both lose 10 to the vault. On a bye, clearing keeps your chips and missing sends 10 to the vault. A proof voted "rigged" doesn't count.
+- Rules live in `js/league.js` (`dailySchedule`, `settle`, `settleBye`, `punished`, `rewarded`, `tableFromCloud`) with tests in `tests/table.test.js`.

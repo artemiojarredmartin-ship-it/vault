@@ -67,9 +67,20 @@
   async function startLeague(id) { return check(await client().rpc('start_league', { p_league: id })); }
   async function myLeagues() {
     if (!user) return [];
-    const rows = check(await client().from('members').select('league_id, leagues(id, name, code, tier, weeks, starts_on, result)').eq('user_id', user.id));
+    const rows = check(await client().from('members').select('league_id, leagues(id, name, code, tier, weeks, days, rules, habit_count, punish_tier, reward_tier, starts_on, tz, result, created_by)').eq('user_id', user.id));
     return rows.map(r => r.leagues).filter(Boolean).sort((a, b) => String(b.starts_on || '9').localeCompare(String(a.starts_on || '9')));
   }
+  // v3 leagues: any length, N habits from the catalog, creator-set stakes.
+  const pickedJson = (list) => list.map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: String(h.title).trim().slice(0, 60), cat: h.cat || null, level: h.level || null }));
+  async function createLeagueV2({ name, days, habitCount, punish, reward, habits }) {
+    return check(await client().rpc('create_league_v2', {
+      p_name: name, p_days: days, p_habit_count: habitCount,
+      p_punish_tier: punish ? punish.tier : null, p_punish_text: punish ? punish.text : null,
+      p_reward_tier: reward ? reward.tier : null, p_reward_text: reward ? reward.text : null,
+      p_habits: pickedJson(habits), p_tz: tz() }));
+  }
+  async function previewV2(code) { const rows = check(await client().rpc('preview_league_v2', { p_code: code })); return rows && rows[0] || null; }
+  async function joinLeagueV2(code, habits) { return check(await client().rpc('join_league_v2', { p_code: code, p_habits: pickedJson(habits) })); }
   async function leaveLeague(id) { check(await client().from('members').delete().eq('league_id', id).eq('user_id', user.id)); }
 
   // Everything needed to render one league.
@@ -112,8 +123,9 @@
     return new Blob([arr], { type: head.slice(5, head.indexOf(';')) || 'image/jpeg' });
   }
 
+  const newId = () => (crypto.randomUUID && crypto.randomUUID()) || ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   async function postProof(league, habitId, day, challenge, photoDataUrl) {
-    const id = (crypto.randomUUID && crypto.randomUUID()) || ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+    const id = newId();
     let path = null;
     if (photoDataUrl) {
       path = `${league}/${user.id}/${id}.jpg`;
@@ -128,7 +140,17 @@
     }
     return id;
   }
-  async function postChat(league, body) { check(await client().from('entries').insert({ league_id: league, kind: 'chat', body: String(body).trim().slice(0, 280) })); }
+  async function postChat(league, body, opts = {}) {
+    const id = newId();
+    let path = null;
+    if (opts.photo) {
+      path = `${league}/${user.id}/${id}.jpg`;
+      check(await client().storage.from('proofs').upload(path, dataUrlToBlob(opts.photo), { contentType: 'image/jpeg', upsert: false }));
+    }
+    const res = await client().from('entries').insert({ id, league_id: league, kind: 'chat', body: String(body || '').trim().slice(0, 280) || null, photo_path: path, reply_to: opts.replyTo || null });
+    if (res.error && path) client().storage.from('proofs').remove([path]);
+    check(res);
+  }
   async function vote(entryId, fake) { check(await client().from('sus_votes').insert({ entry_id: entryId, fake })); }
   async function react(entryId, emoji, on) {
     if (on) check(await client().from('reactions').insert({ entry_id: entryId, emoji }));
@@ -171,7 +193,7 @@
 
   global.Cloud = {
     available, restore, signUp, rename, me: () => user, profile: () => profile,
-    createLeague, preview, joinLeague, startLeague, myLeagues, leaveLeague, load, today,
+    createLeague, preview, joinLeague, createLeagueV2, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, load, today,
     postProof, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe
   };
 })(window);
