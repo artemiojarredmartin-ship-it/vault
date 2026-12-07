@@ -1018,3 +1018,67 @@ body { background: transparent; }
 .room-meta { margin: -.1rem 0 0; font-size: var(--t-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .inv-lead { margin: 0 0 .2rem; font: italic 500 1.25rem/1.2 var(--display); color: var(--metal); }
 html { background: var(--ink-0); }
+
+/* =====================================================================
+   v3.1 hero: a luminous figure of fine particles (js/halo.js), hairline grid, corner frame
+   ===================================================================== */
+.halo-hero { --hl: rgba(255, 255, 255, .075); background: #111113; isolation: isolate; font-family: var(--font); }
+.halo-stage { position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity 1.6s var(--ease); }
+.halo-stage.on, .halo-stage.halo-fallback { opacity: 1; }
+.halo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* no WebGL: a quiet column of light instead of the figure */
+.halo-stage.halo-fallback { background: radial-gradient(12% 34% at 50% 40%, rgba(235, 240, 255, .55), rgba(235, 240, 255, .08) 60%, transparent 75%), radial-gradient(30% 40% at 50% 38%, rgba(255, 255, 255, .06), transparent 70%); }
+/* grain + edge falloff over the canvas */
+.halo-hero::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, .6)); }
+.halo-hero::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: .07; mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* hairlines: one down the middle, one under the menu, one across the lower third */
+.halo-lines { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.halo-lines i { position: absolute; background: var(--hl); }
+.hl-v { left: 50%; top: 0; bottom: 0; width: 1px; }
+.hl-top { left: 0; right: 0; top: var(--hdr, 68px); height: 1px; }
+.hl-mid { left: 0; right: 0; top: 61%; height: 1px; }
+
+/* corner brackets around the copy */
+.halo-frame { position: absolute; z-index: 2; left: max(var(--edge), 6vw); right: max(var(--edge), 6vw); top: 67%; bottom: 6%; pointer-events: none; }
+.halo-frame i { position: absolute; width: 14px; height: 14px; border: 0 solid rgba(255, 255, 255, .32); }
+.halo-frame i:nth-child(1) { left: 0; top: 0; border-left-width: 1px; border-top-width: 1px; }
+.halo-frame i:nth-child(2) { right: 0; top: 0; border-right-width: 1px; border-top-width: 1px; }
+.halo-frame i:nth-child(3) { left: 0; bottom: 0; border-left-width: 1px; border-bottom-width: 1px; }
+.halo-frame i:nth-child(4) { right: 0; bottom: 0; border-right-width: 1px; border-bottom-width: 1px; }
+
+.halo-copy { position: absolute; z-index: 3; left: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); bottom: 12.5%; max-width: min(560px, 46vw); }
+.halo-title { font: 300 clamp(2rem, 3.3vw, 3.15rem)/1.12 var(--font); letter-spacing: -.025em; color: #ececec; margin: 0 0 1rem; font-stretch: 100%; }
+.halo-sub { font-size: clamp(.84rem, .95vw, .95rem); line-height: 1.55; color: #8f8f8f; max-width: 44ch; margin: 0; }
+.halo-act { position: absolute; z-index: 3; right: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); bottom: 12.5%; display: grid; justify-items: end; gap: .7rem; }
+.halo-btn { display: inline-flex; align-items: center; gap: .65rem; min-height: 46px; padding: .7rem 1.1rem .7rem 1.25rem; border-radius: 2px; font: 400 .95rem/1 var(--font); letter-spacing: .01em;
+  color: #eeeeee; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .34); box-shadow: none;
+  transition: background-color var(--d-ui) var(--ease), border-color var(--d-ui) var(--ease), color var(--d-ui) var(--ease); }
+.halo-btn svg { width: 13px; height: 13px; transition: transform .6s var(--ease); }
+.halo-btn:hover { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .62); color: #fff; }
+.halo-btn:hover svg { transform: rotate(45deg); }
+.halo-btn:active { background: rgba(255, 255, 255, .18); }
+.halo-btn:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+.halo-note { margin: 0; font-size: .74rem; color: #6f6f6f; letter-spacing: .02em; }
+
+/* entrance: copy arrives after the figure has gathered */
+.halo-copy, .halo-act, .halo-frame, .halo-lines { animation: halo-in 1.4s var(--ease) both; }
+.halo-lines { animation-delay: .1s; } .halo-frame { animation-delay: 1.1s; } .halo-copy { animation-delay: 1.5s; } .halo-act { animation-delay: 1.75s; }
+@keyframes halo-in { from { opacity: 0; transform: translateY(8px); } }
+.halo-lines { animation-name: halo-fade; } @keyframes halo-fade { from { opacity: 0; } }
+
+body.hero-home .site-header { border-color: transparent; }
+body.hero-home:not(.scrolled) .site-header .brand-text { font: 400 1rem/1 var(--font); letter-spacing: .14em; text-transform: uppercase; }
+
+@media (max-width: 760px) {
+  .hl-mid { top: 58%; }
+  .halo-frame { left: 4vw; right: 4vw; top: auto; bottom: 3%; height: 34%; }
+  .halo-copy { left: calc(4vw + 1.1rem); right: calc(4vw + 1.1rem); bottom: calc(3% + 6.6rem); max-width: none; }
+  .halo-title { font-size: clamp(1.75rem, 8vw, 2.2rem); }
+  .halo-act { left: calc(4vw + 1.1rem); right: auto; bottom: calc(3% + 1.3rem); justify-items: start; }
+}
+@media (prefers-reduced-motion: reduce) { .halo-copy, .halo-act, .halo-frame, .halo-lines { animation: none; } .halo-stage { transition: none; } }
+/* the new hero keeps its full-screen height at every width (the old stacked-film rule doesn't apply) */
+.hstill.halo-hero { height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; padding-top: 0; }
+@media (max-width: 760px) { .hstill.halo-hero { height: calc(100svh - 64px); } }

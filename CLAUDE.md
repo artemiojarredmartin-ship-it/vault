@@ -2,7 +2,10 @@
 
 Read this first, then `DESIGN.md`, `PRODUCT.md`, then `docs/ROADMAP.md`.
 
-## v3.0 (current)
+## v3.1 (current): new direction
+Moving from the gold card room to a dark, high-end, futuristic look. Step one is the home hero: `heroStill()` now renders `.halo-hero` (hairline grid, corner frame, light Inter copy bottom-left, outlined CTA bottom-right) and `js/halo.js` (ES module, Three.js 0.170 from jsDelivr via the importmap in index.html) draws a luminous human made of particles sampled from a signed-distance-field body, with GPU noise, dissolve/re-form, drifting particles, dust, orbital rings and bloom. Tune live with `window.Halo.bloom` / `Halo.mats` or `window.HALO_TUNE` before load. The Blender vault intro film is retired (`playIntro` returns early). The card-room look is tagged `v3.0.0-cardroom-blueprint`; the rest of the app still uses it until it's redesigned.
+
+## v3.0
 Gold "card room after midnight" look (see `DESIGN.md`). Real routes: `#/` home, `#/leagues` (My leagues), `#/leagues/new` (create flow), `#/leagues/<id>` (the table), `#/join/<CODE>` (invite). Legacy `#join=CODE`, `#league`, `#today`, `#prove`, `#settings` still work. Routing is `routeOf` / `applyRoute` / `go()` in app.js; page changes run through `Stage.transition` (View Transitions API).
 New leagues are `rules = 2` (rules in `PRODUCT.md`, logic in `js/league.js` v3 section, tests in `tests/table.test.js`); old `rules = 1` leagues keep the v2 screens (`realLeague`, `realInvite`). `js/stage.js` holds the motion helpers (ambient background, page transitions, "dissolve and resolve" between create steps, staggered entrances), all off under reduced motion. The habit picker uses `Content.CATALOG` (15 categories, levels Light/Steady/Hard/Elite). v2 look is tagged `v2.0.0-blueprint`, v1.8.1 lives at `/v1/`.
 

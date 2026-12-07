@@ -297,6 +297,7 @@
   const intro = { video: null, phase: 'off' }; // off | playing | done
   function playIntro() {
     let seen = false; try { seen = sessionStorage.getItem('vault.intro') === '1'; } catch (e) { /* private mode */ }
+    seen = true; // v3.1: the particle figure is the intro now; the vault film is retired
     if (seen || reducedMotion() || ui.tab !== 'league' || needsSetup() || cloud.joinCode) return; // invites go straight to the league
     try { sessionStorage.setItem('vault.intro', '1'); } catch (e) { /* ignore */ }
     window.scrollTo({ top: 0 });
@@ -358,14 +359,19 @@
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
     const label = solo ? 'Place my first bet' : 'Start a league';
-    return `<section class="hstill" aria-label="Vault">
-      <div class="hstill-media" aria-hidden="true"><img class="hstill-bg" srcset="assets/hero/final-1920.jpg?v=${HERO_V} 1920w, assets/hero/final-4k.jpg?v=${HERO_V} 3840w" sizes="100vw" src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div>
-      <div class="hstill-copy"><div class="anim" style="--d:.1s">
-        <h1 class="hero-title">Bet on your habits.<br>Don’t finish last.</h1>
-        <p class="hero-sub">Fantasy football for your habits. Put chips on them with friends and prove each one with a live photo. Last place does the consequence.</p>
-        <button class="hero-cta gilt" ${cta}>${label}</button>
-        <p class="no-money">Played with chips. No real money, ever.</p>
-      </div></div>
+    // the figure itself is drawn by js/halo.js into .halo-stage (kept alive across re-renders)
+    return `<section class="hstill halo-hero" aria-label="Vault">
+      <div class="halo-stage" aria-hidden="true"></div>
+      <div class="halo-lines" aria-hidden="true"><i class="hl-v"></i><i class="hl-top"></i><i class="hl-mid"></i></div>
+      <div class="halo-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="halo-copy">
+        <h1 class="halo-title">Bet on your habits.<br>Don’t finish last.</h1>
+        <p class="halo-sub">Put chips on the habits you mean to keep, prove each one with a live photo, and let your friends keep you honest.</p>
+      </div>
+      <div class="halo-act">
+        <button class="halo-btn" ${cta}>${label}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></button>
+        <p class="halo-note">Played with chips. No real money, ever.</p>
+      </div>
     </section>`;
   }
 
@@ -1346,6 +1352,7 @@
 
   async function afterRender() {
     mountIntro();
+    if (window.Halo) window.Halo.attach(app.querySelector('.halo-stage'));
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
