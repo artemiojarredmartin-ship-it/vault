@@ -50,20 +50,45 @@ function cone(px, py, pz, ax, ay, az, bx, by, bz, r1, r2) {
 function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
 
 // returns [distance, part] ; part: 0 head, 1 torso, 2 arm, 3 leg
+// Pose: a relaxed contrapposto. Weight on the leg at +x (that hip sits higher, the pelvis shifts over it),
+// shoulders tilt the other way, the free leg's knee eases forward and in, arms hang loose with soft elbows
+// (the -x arm a little further out), head turned and tipped a touch. Feet point down.
+const LIMB = (pts, rads) => {
+  // a padded box around the limb: points outside it are far enough away that a lower bound will do
+  const m = 0.3 + Math.max(...rads);
+  const lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k])) - m), hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k])) + m);
+  const n = pts.length - 1, P = pts.flat();
+  return (x, y, z) => {
+    if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1] || z < lo[2] || z > hi[2]) return 0.3;
+    let d = 1e9;
+    for (let k = 0; k < n; k++) {
+      const c = cone(x, y, z, P[k * 3], P[k * 3 + 1], P[k * 3 + 2], P[k * 3 + 3], P[k * 3 + 4], P[k * 3 + 5], rads[k], rads[k + 1]);
+      d = k ? smin(d, c, 0.05) : c;
+    }
+    return d;
+  };
+};
+const ARM_R = LIMB([[0.68, 2.6, 0], [0.98, 1.6, -0.1], [1.3, 0.8, 0.04], [1.42, 0.36, 0.1]], [0.115, 0.086, 0.056, 0.03]);
+const ARM_L = LIMB([[-0.7, 2.66, 0], [-1.03, 1.66, -0.08], [-1.38, 0.9, 0.06], [-1.5, 0.46, 0.12]], [0.115, 0.086, 0.056, 0.03]);
+const LEG_W = LIMB([[0.24, 0.86, 0], [0.2, -1.12, 0.02], [0.17, -1.85, -0.05], [0.09, -3.02, -0.03], [0.05, -3.86, 0.08]], [0.23, 0.125, 0.13, 0.064, 0.024]);
+const LEG_F = LIMB([[-0.22, 0.78, 0.02], [-0.17, -1.16, 0.17], [-0.15, -1.9, 0.06], [-0.07, -2.98, 0.02], [-0.04, -3.8, 0.12]], [0.23, 0.125, 0.13, 0.064, 0.024]);
 function body(x, y, z) {
-  const ax = Math.abs(x); // the figure is mirror-symmetric
-  let torso = ellipsoid(x, y - 2.38, z, 0.58, 0.62, 0.31);
-  torso = smin(torso, ellipsoid(x, y - 1.62, z + 0.01, 0.4, 0.58, 0.27), 0.28);
-  torso = smin(torso, ellipsoid(x, y - 0.92, z, 0.58, 0.48, 0.33), 0.26);
-  torso = smin(torso, cone(ax, y, z, 0.1, 2.8, 0, 0.6, 2.72, 0, 0.16, 0.13), 0.14);
-  const neck = cone(x, y, z, 0, 2.9, 0, 0, 3.32, 0.02, 0.15, 0.13);
-  const head = ellipsoid(x, y - 3.6, z - 0.03, 0.31, 0.41, 0.35);
-  let arm = cone(ax, y, z, 0.66, 2.64, 0, 0.97, 1.52, 0.03, 0.115, 0.088);
-  arm = smin(arm, cone(ax, y, z, 0.97, 1.52, 0.03, 1.3, 0.55, 0.09, 0.084, 0.058), 0.05);
-  arm = smin(arm, cone(ax, y, z, 1.3, 0.55, 0.09, 1.43, 0.08, 0.12, 0.058, 0.032), 0.05);
-  let leg = cone(ax, y, z, 0.22, 0.82, 0, 0.165, -1.18, 0.03, 0.26, 0.14);
-  leg = smin(leg, cone(ax, y, z, 0.165, -1.18, 0.03, 0.105, -3.05, -0.02, 0.13, 0.068), 0.06);
-  leg = smin(leg, cone(ax, y, z, 0.105, -3.05, -0.02, 0.075, -3.86, 0.09, 0.066, 0.026), 0.04);
+  const arm = Math.min(ARM_R(x, y, z), ARM_L(x, y, z));
+  const leg = Math.min(LEG_W(x, y, z), LEG_F(x, y, z)); // kept apart so the two legs read separately
+  if (y < 0.1 || Math.abs(x) > 1.0) { // below the pelvis or out at the hands: only limbs are near
+    const d = smin(arm, leg, 0.06); return [d, arm <= leg ? 2 : 3];
+  }
+  let torso = ellipsoid(x + 0.02, y - 2.36, z, 0.57, 0.6, 0.3);                  // ribcage
+  torso = smin(torso, ellipsoid(x - 0.01, y - 1.62, z + 0.01, 0.39, 0.56, 0.26), 0.3); // waist
+  torso = smin(torso, ellipsoid(x - 0.05, y - 0.9, z + 0.01, 0.5, 0.44, 0.31), 0.28);  // pelvis, over the weight leg
+  torso = smin(torso, ellipsoid(x - 0.29, y - 0.94, z, 0.2, 0.28, 0.25), 0.22);       // weight hip, higher
+  torso = smin(torso, ellipsoid(x + 0.27, y - 0.84, z, 0.19, 0.28, 0.25), 0.22);        // free hip, lower
+  torso = smin(torso, cone(x, y, z, 0.08, 2.84, 0, 0.64, 2.66, 0, 0.16, 0.13), 0.14);  // shoulder line, +x side lower
+  torso = smin(torso, cone(x, y, z, -0.1, 2.88, 0, -0.66, 2.74, 0, 0.16, 0.13), 0.14);
+  const neck = cone(x, y, z, -0.01, 2.9, 0, 0.025, 3.3, 0.04, 0.125, 0.11);
+  // head turned a little toward -x and tipped: two overlapping ellipsoids give skull + jaw
+  let head = ellipsoid(x - 0.045, y - 3.62, z - 0.03, 0.31, 0.39, 0.35);
+  head = smin(head, ellipsoid(x - 0.03, y - 3.42, z - 0.07, 0.22, 0.25, 0.26), 0.12);
   let d = smin(torso, neck, 0.1); d = smin(d, head, 0.08); const core = d;
   d = smin(d, arm, 0.06); d = smin(d, leg, 0.12);
   let part = 1;
@@ -77,17 +102,30 @@ function normalAt(x, y, z) {
 }
 
 // sample points on and just inside the skin; a few deeper ones give the body its inner glow
+// coarse occupancy grid (cells of 0.1) so sampling only tries points that can be on the body
+const CELL = 0.1;
+let GRID = null;
+function grid() {
+  if (GRID) return GRID;
+  const cells = [], reach = CELL * 0.9 + 0.012;
+  for (let x = -1.75; x < 1.75; x += CELL) for (let y = -3.95; y < 4.1; y += CELL) for (let z = -0.45; z < 0.45; z += CELL) {
+    if (body(x + CELL / 2, y + CELL / 2, z + CELL / 2)[0] < reach) cells.push(x, y, z);
+  }
+  return (GRID = new Float32Array(cells));
+}
 function sampleBody(n, shellOnly) {
   const pos = new Float32Array(n * 3), rnd = new Float32Array(n * 4), bri = new Float32Array(n), nor = shellOnly ? new Float32Array(n * 3) : null;
+  const G = grid(), nc = G.length / 3;
   let i = 0, guard = 0;
-  while (i < n && guard++ < n * 400) {
-    const x = (Math.random() * 2 - 1) * 1.55, y = -3.95 + Math.random() * 8.05, z = (Math.random() * 2 - 1) * 0.45;
+  while (i < n && guard++ < n * 60) {
+    const c = (Math.random() * nc | 0) * 3;
+    const x = G[c] + Math.random() * CELL, y = G[c + 1] + Math.random() * CELL, z = G[c + 2] + Math.random() * CELL;
     const [d, part] = body(x, y, z);
     if (d > 0.012) continue;
     const depth = -d;
     if (shellOnly ? depth > 0.03 : (depth > 0.08 && Math.random() > 0.16)) continue;
     // fewer points far down the legs and in the hands, so the figure fades at its ends like the light falls off
-    const legFade = y < -1.6 ? 0.45 + 0.55 * Math.max(0, (y + 3.9) / 2.3) : 1;
+    const legFade = y < -2.2 ? 0.5 + 0.5 * Math.max(0, (y + 3.9) / 1.7) : 1;
     const handFade = part === 2 && y < 0.6 ? 0.6 + 0.4 * Math.max(0, (y - 0.05) / 0.55) : 1;
     if (Math.random() > legFade * handFade) continue;
     pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
@@ -96,7 +134,7 @@ function sampleBody(n, shellOnly) {
     rnd[i * 4 + 3] = edge;
     // brightest in the head and chest, softer in the limbs
     const coreGlow = Math.exp(-(x * x) / 0.45) * Math.min(1, Math.max(0, (y + 0.6) / 2.2));
-    bri[i] = (part === 0 ? 0.95 : part === 1 ? 0.52 + 0.26 * coreGlow : part === 2 ? 0.66 : 0.5 + 0.08 * Math.max(0, Math.min(1, (y + 1.2) / 2))) * (0.7 + Math.random() * 0.3);
+    bri[i] = (part === 0 ? 0.95 : part === 1 ? 0.52 + 0.26 * coreGlow : part === 2 ? 0.66 : 0.6 + 0.08 * Math.max(0, Math.min(1, (y + 1.2) / 2))) * (0.7 + Math.random() * 0.3);
     if (nor) { const nn = normalAt(x, y, z); nor[i * 3] = nn[0]; nor[i * 3 + 1] = nn[1]; nor[i * 3 + 2] = nn[2]; }
     i++;
   }
@@ -271,18 +309,22 @@ function build() {
   mats.push(hm);
   const haze = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), hm); haze.position.set(0, 0.2, -0.8); figure.add(haze);
 
-  // thin orbital rings behind the figure, slightly tilted so they read as ellipses
-  const rings = new THREE.Group(); rings.position.set(0, 1.55, -2.2); rings.rotation.x = 0.32; rings.renderOrder = -1; scene.add(rings);
-  [2.2, 2.9, 3.7, 4.6, 5.6].forEach((r, i) => {
-    const seg = 256, arr = new Float32Array(seg * 3);
-    for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2; arr[k * 3] = Math.cos(a) * r * 0.86; arr[k * 3 + 1] = Math.sin(a) * r; }
+  // thin orbital rings behind the figure: true circles, centred on the upper chest
+  const RADII = [1.7, 2.45, 3.25, 4.1, 5.0];
+  const ring = (r, opacity, seg = 256) => {
+    const arr = new Float32Array(seg * 3);
+    for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2; arr[k * 3] = Math.cos(a) * r * 1.03; arr[k * 3 + 1] = Math.sin(a) * r; }
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    const lm = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.11 - i * 0.014, depthWrite: false, depthTest: false });
-    const loop = new THREE.LineLoop(lg, lm); loop.renderOrder = -1; rings.add(loop); // drawn first so the figure's light sits on top
-  });
+    const lm = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity, depthWrite: false, depthTest: false });
+    const loop = new THREE.LineLoop(lg, lm); loop.renderOrder = -1; return loop; // drawn first so the figure's light sits on top
+  };
+  const rings = new THREE.Group(); rings.position.set(0, 2.15, -2.2); rings.renderOrder = -1; scene.add(rings);
+  RADII.forEach((r, i) => rings.add(ring(r, 0.12 - i * 0.017)));
+  // a small halo ring around the head; it lives in the figure group so it floats with the body
+  const halo = ring(0.78, 0.2, 160); halo.position.set(0.03, 3.6, -0.7); figure.add(halo);
   // a few tiny lights resting on the rings
   { const n = 14, arr = new Float32Array(n * 3), rr = new Float32Array(n * 4);
-    for (let k = 0; k < n; k++) { const r = [2.2, 2.9, 3.7, 4.6, 5.6][k % 5], a = Math.random() * Math.PI * 2; arr[k * 3] = Math.cos(a) * r * 0.86; arr[k * 3 + 1] = Math.sin(a) * r; rr.set([Math.random(), Math.random(), Math.random(), 0.6 + Math.random() * 0.4], k * 4); }
+    for (let k = 0; k < n; k++) { const r = RADII[k % RADII.length], a = Math.random() * Math.PI * 2; arr[k * 3] = Math.cos(a) * r * 1.03; arr[k * 3 + 1] = Math.sin(a) * r; rr.set([Math.random(), Math.random(), Math.random(), 0.6 + Math.random() * 0.4], k * 4); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(arr, 3)); gg.setAttribute('aRand', new THREE.BufferAttribute(rr, 4));
     rings.add(pts(gg, dustVert.replace('p.y = mod', 'p.y += 0.0; //'), { uTime: { value: 0 }, uPixel: { value: px * 1.3 } })); }
   figure.userData.rings = rings;
