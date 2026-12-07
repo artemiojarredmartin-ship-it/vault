@@ -19,10 +19,12 @@ const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardware
 const TUNE = Object.assign({
   body: small ? 26000 : 64000,   // particles in the figure
   drift: small ? 2600 : 6500,    // particles leaving the skin
+  rim: small ? 9000 : 22000,     // particles on the skin itself, lit only where the body turns away (the outline)
   dust: small ? 500 : 1100,      // room dust
   size: 1.35,                    // point size in CSS px
-  alpha: 0.62,                   // per-point opacity (additive, so dense areas turn white)
-  bloom: 0.9, bloomRadius: 0.45, bloomThreshold: 0.1,
+  alpha: 0.55,
+  rimAlpha: 1.3,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
+  bloom: 0.9, bloomRadius: 0.45, bloomThreshold: 0.16,
   fill: 0.76                     // figure height as a share of the hero height
 }, window.HALO_TUNE || {});
 
@@ -113,7 +115,7 @@ function grid() {
   }
   return (GRID = new Float32Array(cells));
 }
-function sampleBody(n, shellOnly) {
+function sampleBody(n, shellOnly, skin = 0.03) {
   const pos = new Float32Array(n * 3), rnd = new Float32Array(n * 4), bri = new Float32Array(n), nor = shellOnly ? new Float32Array(n * 3) : null;
   const G = grid(), nc = G.length / 3;
   let i = 0, guard = 0;
@@ -123,7 +125,7 @@ function sampleBody(n, shellOnly) {
     const [d, part] = body(x, y, z);
     if (d > 0.012) continue;
     const depth = -d;
-    if (shellOnly ? depth > 0.03 : (depth > 0.08 && Math.random() > 0.16)) continue;
+    if (shellOnly ? depth > skin : (depth > 0.08 && Math.random() > 0.16)) continue;
     // fewer points far down the legs and in the hands, so the figure fades at its ends like the light falls off
     const legFade = y < -2.2 ? 0.5 + 0.5 * Math.max(0, (y + 3.9) / 1.7) : 1;
     const handFade = part === 2 && y < 0.6 ? 0.6 + 0.4 * Math.max(0, (y - 0.05) / 0.55) : 1;
@@ -196,7 +198,7 @@ void main(){
   vec3 p = pose(position, uTime);
   float edge = aRand.w;
   vec3 n = curl3(p * 0.85 + vec3(0.0, uTime * 0.12, 0.0));
-  p += n * (0.008 + 0.05 * edge * edge);
+  p += n * (0.006 + 0.032 * edge * edge);
   // each point slowly lets go, drifts a little outward and fades, then re-forms in place
   float speed = 0.035 + 0.05 * aRand.x;
   float life = fract(uTime * speed + aRand.y);
@@ -210,6 +212,30 @@ void main(){
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize * uPixel * (0.55 + 0.9 * aRand.z) * (1.0 - 0.35 * edge);
+}
+`;
+// the outline: points right on the skin, bright where the surface turns edge-on to the camera,
+// so the silhouette reads as a fine luminous contour that follows the figure as it turns
+const rimVert = /* glsl */`
+uniform float uTime, uSize, uPixel, uForm, uAlpha, uRim;
+attribute vec4 aRand; attribute float aBright; attribute vec3 aNormal;
+varying float vA;
+${NOISE}
+${POSE}
+void main(){
+  vec3 p = pose(position, uTime);
+  vec3 n = curl3(p * 1.4 + vec3(0.0, uTime * 0.1, 0.0));
+  p += n * 0.006;
+  float life = fract(uTime * (0.03 + 0.04 * aRand.x) + aRand.y);
+  float dis = smoothstep(0.9, 1.0, life);
+  p += n * (1.0 - uForm) * 2.6 * (0.4 + aRand.z);
+  vec3 nv = normalize(normalMatrix * aNormal);
+  float edge = 1.0 - abs(nv.z);
+  float rim = pow(edge, 2.6);
+  vA = rim * uRim * (0.55 + 0.45 * aBright) * (1.0 - dis) * uForm;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uSize * uPixel * (0.5 + 0.5 * aRand.z);
 }
 `;
 const driftVert = /* glsl */`
@@ -302,6 +328,14 @@ function build() {
   gd.setAttribute('aBright', new THREE.BufferAttribute(d.bri, 1));
   gd.setAttribute('aNormal', new THREE.BufferAttribute(d.nor, 3));
   figure.add(pts(gd, driftVert, U()));
+
+  const rm = sampleBody(TUNE.rim, true, 0.008);
+  const gr = new THREE.BufferGeometry();
+  gr.setAttribute('position', new THREE.BufferAttribute(rm.pos, 3));
+  gr.setAttribute('aRand', new THREE.BufferAttribute(rm.rnd, 4));
+  gr.setAttribute('aBright', new THREE.BufferAttribute(rm.bri, 1));
+  gr.setAttribute('aNormal', new THREE.BufferAttribute(rm.nor, 3));
+  figure.add(pts(gr, rimVert, Object.assign(U(), { uRim: { value: TUNE.rimAlpha } })));
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
