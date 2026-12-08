@@ -326,8 +326,53 @@ void main(){
 }
 `;
 
+// orbital structure: hairlines and nodes that are brighter on the near side and fade on the far side
+const lineVert = /* glsl */`
+uniform float uR, uOp, uForm; attribute float aA; varying float vA;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float near = clamp((mv.z - c.z) / uR * 0.5 + 0.5, 0.0, 1.0);
+  vA = uOp * aA * mix(0.22, 1.0, near) * uForm;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+const lineFrag = /* glsl */`
+varying float vA;
+void main(){ gl_FragColor = vec4(vec3(0.9, 0.93, 1.0) * vA, vA); }
+`;
+const nodeVert = /* glsl */`
+uniform float uTime, uPixel, uR, uOp, uForm; attribute vec4 aRand; varying float vA;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float near = clamp((mv.z - c.z) / uR * 0.5 + 0.5, 0.0, 1.0);
+  float tw = 0.65 + 0.35 * sin(uTime * (0.6 + aRand.x * 1.4) + aRand.y * 6.28);
+  vA = uOp * aRand.w * mix(0.2, 1.0, near) * tw * uForm;
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = uPixel * (1.6 + 3.4 * aRand.z * aRand.z) * mix(0.75, 1.15, near);
+}
+`;
+const glassVert = /* glsl */`
+varying vec3 vN, vV;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+const glassFrag = /* glsl */`
+uniform float uForm; varying vec3 vN, vV;
+void main(){
+  float f = pow(1.0 - abs(dot(vN, vV)), 3.2);
+  float spec = pow(max(dot(vN, normalize(vec3(0.45, 0.75, 0.5))), 0.0), 70.0);
+  float a = (f * 0.075 + spec * 0.16) * uForm;
+  gl_FragColor = vec4(vec3(0.9, 0.93, 1.0) * a, a);
+}
+`;
+
 // ---------- scene ----------
-let sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -375,6 +420,7 @@ function build() {
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(arr, 3)); gg.setAttribute('aRand', new THREE.BufferAttribute(rr, 4));
     rings.add(pts(gg, dustVert.replace('p.y = mod', 'p.y += 0.0; //'), { uTime: { value: 0 }, uPixel: { value: px * 1.3 } })); }
   figure.userData.rings = rings;
+  buildOrbit(px);
 
   // dust in the room
   { const n = TUNE.dust, arr = new Float32Array(n * 3), rr = new Float32Array(n * 4);
@@ -393,6 +439,114 @@ function build() {
   composer.addPass(film);
   composer.addPass(new OutputPass());
   loadFigure();
+}
+
+// ---------- the orbital structure around the figure ----------
+function lineMesh(pos, alpha, R, op, loop) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aA', new THREE.BufferAttribute(alpha, 1));
+  const m = new THREE.ShaderMaterial({ vertexShader: lineVert, fragmentShader: lineFrag, uniforms: { uR: { value: R }, uOp: { value: op }, uForm: formU },
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
+  m.userData.op = op; lineMats.push(m); const o = loop ? new THREE.LineLoop(g, m) : new THREE.LineSegments(g, m); o.renderOrder = -1; return o;
+}
+function nodeMesh(pos, rnd, R, op, px) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aRand', new THREE.BufferAttribute(rnd, 4));
+  const m = new THREE.ShaderMaterial({ vertexShader: nodeVert, fragmentShader: dotFrag, uniforms: { uTime: { value: 0 }, uPixel: { value: px }, uR: { value: R }, uOp: { value: op }, uForm: formU },
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
+  mats.push(m); const o = new THREE.Points(g, m); o.renderOrder = -1; return o;
+}
+function buildOrbit(px) {
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const root = new THREE.Group(); root.position.set(0, 0.8, -0.3); scene.add(root);
+  const R = 3.4;
+
+  // 1. an irregular geodesic cage: icosphere vertices nudged in and out, joined by hairlines, a few long chords through it
+  const ico = new THREE.IcosahedronGeometry(1, 1).attributes.position;
+  const key = v => v.toArray().map(n => n.toFixed(3)).join(',');
+  const verts = [], index = new Map(), edges = new Set();
+  const tri = [];
+  for (let i = 0; i < ico.count; i++) {
+    const v = new THREE.Vector3().fromBufferAttribute(ico, i), k = key(v);
+    if (!index.has(k)) { index.set(k, verts.length); verts.push(v.clone().multiplyScalar(R * rand(0.88, 1.1))); }
+    tri.push(index.get(k));
+  }
+  for (let i = 0; i < tri.length; i += 3) for (let j = 0; j < 3; j++) {
+    const a = tri[i + j], b = tri[i + (j + 1) % 3]; edges.add(a < b ? a + '-' + b : b + '-' + a);
+  }
+  for (let k = 0; k < 14; k++) { const a = Math.random() * verts.length | 0, b = Math.random() * verts.length | 0; if (a !== b && verts[a].distanceTo(verts[b]) < R * 1.5) edges.add(Math.min(a, b) + '-' + Math.max(a, b)); }
+  const E = [...edges], lp = new Float32Array(E.length * 6), la = new Float32Array(E.length * 2);
+  E.forEach((e, i) => { const [a, b] = e.split('-').map(Number); lp.set(verts[a].toArray(), i * 6); lp.set(verts[b].toArray(), i * 6 + 3); const al = rand(0.45, 1); la[i * 2] = al; la[i * 2 + 1] = al; });
+  const cage = new THREE.Group(); root.add(cage);
+  cage.add(lineMesh(lp, la, R, 0.62));
+  { const np = new Float32Array(verts.length * 3), nr = new Float32Array(verts.length * 4);
+    verts.forEach((v, i) => { np.set(v.toArray(), i * 3); const big = Math.random() < 0.3; nr.set([Math.random(), Math.random(), big ? rand(0.7, 1) : rand(0.1, 0.4), big ? 1 : rand(0.35, 0.7)], i * 4); });
+    cage.add(nodeMesh(np, nr, R, 1.3, px)); }
+
+  // 2. a sphere of fine drifting dots inside, gathered into loose constellations
+  const dots = new THREE.Group(); root.add(dots);
+  { const n = small ? 700 : 1500, r0 = R * 0.7, np = new Float32Array(n * 3), nr = new Float32Array(n * 4);
+    const field = v => Math.sin(v.x * 2.3 + 1.1) * Math.sin(v.y * 2.9 - 0.4) * Math.sin(v.z * 2.1 + 2.0);
+    let i = 0;
+    while (i < n) {
+      const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)); if (v.lengthSq() > 1 || v.lengthSq() < 0.01) continue;
+      v.normalize(); if (Math.random() > 0.25 + 0.75 * Math.max(0, field(v) + 0.25)) continue;
+      v.multiplyScalar(r0 * rand(0.94, 1.04)); np.set(v.toArray(), i * 3);
+      nr.set([Math.random(), Math.random(), Math.random() * 0.45, rand(0.25, 0.9)], i * 4); i++;
+    }
+    dots.add(nodeMesh(np, nr, r0, 0.85, px)); }
+
+  // 3. a glass sphere: just a faint rim and one soft highlight
+  { const m = new THREE.ShaderMaterial({ vertexShader: glassVert, fragmentShader: glassFrag, uniforms: { uForm: formU }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
+    const sph = new THREE.Mesh(new THREE.SphereGeometry(R * 0.8, 72, 48), m); sph.renderOrder = -2; root.add(sph); }
+
+  // 4. two tilted orbits spinning around the figure, each with a satellite and a fading trail
+  const orbits = [];
+  [[1.22, 0.35, 4.35, 0.11], [1.38, -0.9, 4.05, -0.075]].forEach(([tilt, yaw, r, speed], oi) => {
+    const holder = new THREE.Group(); holder.rotation.set(tilt, yaw, 0); root.add(holder);
+    const spin = new THREE.Group(); holder.add(spin);
+    const seg = 360, pos = new Float32Array(seg * 6), al = new Float32Array(seg * 2);
+    for (let k = 0; k < seg; k++) {
+      const a0 = k / seg * Math.PI * 2, a1 = (k + 1) / seg * Math.PI * 2;
+      pos.set([Math.cos(a0) * r, Math.sin(a0) * r, 0, Math.cos(a1) * r, Math.sin(a1) * r, 0], k * 6);
+      const dash = oi === 1 ? ((k >> 1) % 3 === 0 ? 0 : 1) : 1;           // the second orbit is dashed
+      const trail = Math.pow(1 - k / seg, 6);                             // brighter just behind the satellite
+      al[k * 2] = al[k * 2 + 1] = dash * (0.35 + 2.2 * trail);
+    }
+    spin.add(lineMesh(pos, al, r, 0.42));
+    const sp = new Float32Array([r, 0, 0, Math.cos(Math.PI * 0.9) * r, Math.sin(Math.PI * 0.9) * r, 0]);
+    spin.add(nodeMesh(sp, new Float32Array([0.3, 0.2, 1, 1, 0.7, 0.5, 0.45, 0.7]), r, 1.2, px));
+    orbits.push({ holder, spin, speed, yaw });
+  });
+
+  // 5. flat instruments facing the viewer: a fine dial of ticks and a dashed ring
+  const flat = new THREE.Group(); flat.position.set(0, 2.15, -2.2); scene.add(flat);
+  const dial = (() => {
+    const n = 240, r = 4.95, pos = new Float32Array(n * 6), al = new Float32Array(n * 2);
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2, len = k % 20 === 0 ? 0.22 : k % 5 === 0 ? 0.11 : 0.055;
+      pos.set([Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a) * (r + len), Math.sin(a) * (r + len), 0], k * 6);
+      al[k * 2] = al[k * 2 + 1] = k % 20 === 0 ? 1 : 0.6;
+    }
+    const o = lineMesh(pos, al, 1e3, 0.42); flat.add(o); return o;
+  })();
+  const dashed = (() => {
+    const n = 120, r = 3.85, pos = new Float32Array(n * 6), al = new Float32Array(n * 2).fill(1);
+    for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI * 2, a1 = a0 + Math.PI * 2 / n * 0.35; pos.set([Math.cos(a0) * r, Math.sin(a0) * r, 0, Math.cos(a1) * r, Math.sin(a1) * r, 0], k * 6); }
+    const o = lineMesh(pos, al, 1e3, 0.3); flat.add(o); return o;
+  })();
+  orbit = { root, cage, dots, orbits, dial, dashed };
+}
+function spinOrbit(t) {
+  if (!orbit) return;
+  orbit.root.position.y = 0.8 + Math.sin(t * 0.42 - 0.6) * 0.06;
+  orbit.cage.rotation.set(0.32 + Math.sin(t * 0.07) * 0.08, t * 0.045, 0.1);
+  orbit.dots.rotation.set(-0.2, -t * 0.07, Math.sin(t * 0.05) * 0.1);
+  orbit.orbits.forEach(o => { o.spin.rotation.z = t * o.speed; o.holder.rotation.y = o.yaw + t * 0.018; });
+  orbit.dial.rotation.z = -t * 0.015;
+  orbit.dashed.rotation.z = t * 0.03;
 }
 
 // ---------- the body ----------
@@ -470,6 +624,7 @@ function frame(w, h) {
   const portrait = w / h < 0.8;
   const H = 7.95 / (portrait ? 0.54 : TUNE.fill), fov = camera.fov * Math.PI / 180;
   const D = H / (2 * Math.tan(fov / 2));
+  lineMats.forEach(m => { m.uniforms.uOp.value = m.userData.op * (portrait ? 0.8 : 1); });
   const ft = portrait ? 0.33 : 0.465;                 // where the figure's middle sits, from the top
   const cy = 0.06 - (0.5 - ft) * H;
   camera.aspect = w / h;
@@ -493,6 +648,8 @@ function draw(t) {
   const eased = 1 - Math.pow(1 - form, 3);
   mats.forEach(m => { if (m.uniforms.uTime) m.uniforms.uTime.value = t; if (m.uniforms.uForm) m.uniforms.uForm.value = eased; });
   if (film) film.uniforms.uTime.value = t;
+  formU.value = eased;
+  spinOrbit(t);
   // weightless float: slow rise and fall, a little sway and turn
   figure.position.y = Math.sin(t * 0.42) * 0.11;
   figure.position.x = Math.sin(t * 0.23) * 0.045;
@@ -528,6 +685,6 @@ function attach(el) {
   requestAnimationFrame(() => stage && stage.classList.add('on'));
 }
 
-window.Halo = { attach, TUNE, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
+window.Halo = { attach, TUNE, get lineMats() { return lineMats; }, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
 attach(document.querySelector('.halo-stage'));
 window.dispatchEvent(new Event('halo-ready'));
