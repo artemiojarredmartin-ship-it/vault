@@ -1201,3 +1201,12 @@ button, .btn, .primary { font-family: var(--display); font-weight: 400; letter-s
   .halo-mark { right: calc(4vw + 1.1rem); top: calc(var(--hdr, 60px) + 1.2rem); font-size: .78rem; letter-spacing: .14em; color: #bdbdbd; }
 }
 @media (prefers-reduced-motion: reduce) { .halo-mark, .hs-rail button { animation: none; } }
+
+/* v3.6.9 the headline and the studio mark mirror each other: same type, same distance from their
+   corner (left/bottom vs right/top), no line under the headline */
+.halo-hero .halo-title { margin: 0; }
+.halo-mark { top: 12.5%; }
+@media (max-width: 760px) {
+  .halo-hero .halo-copy { bottom: calc(3% + 4.6rem); }
+  .halo-mark { top: calc(var(--hdr, 60px) + 1.2rem); font-size: .95rem; letter-spacing: .1em; color: #d6d6d6; }
+}

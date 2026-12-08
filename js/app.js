@@ -382,7 +382,6 @@
       <p class="halo-mark" aria-label="AJM Studios, 2026"><span>AJM Studios</span><span>2026</span></p>
       <div class="halo-copy hs-0">
         <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
-        <p class="halo-sub">Put chips on the habits you mean to keep, prove each one with a live photo, and let your friends keep you honest.</p>
       </div>
       ${inner}
     </section>`;
