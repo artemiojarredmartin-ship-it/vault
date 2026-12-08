@@ -180,37 +180,43 @@ vec3 curl3(vec3 p){ return vec3(snoise(p), snoise(p+vec3(19.1,7.3,3.7)), snoise(
 // shared pose motion: breathing chest, arms drifting a little at the shoulders
 const POSE = /* glsl */`
 uniform float uShoulder;
-uniform float uReach; uniform vec3 uReachDir, uReachDir2;
+uniform float uReach, uRoll; uniform vec3 uReachDir, uReachDir2, uLeftDir, uLeftDir2;
 vec3 rotAxis(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
+// swing an arm from the shoulder (upper arm to b1), bend it at the elbow (forearm to b2) and twist
+// the forearm about its own axis (roll, for palms up). Everything scales with R (0 = hanging at rest).
+vec3 limb(vec3 p, vec3 piv, vec3 a, vec3 b1, vec3 b2, float roll, float R) {
+  a = normalize(a); b1 = normalize(b1); b2 = normalize(b2);
+  vec3 q = p - piv;
+  float along = dot(q, a);
+  float w = smoothstep(0.05, 0.5, length(q));
+  vec3 k1 = cross(a, b1); float s1 = length(k1);
+  float full1 = atan(s1, dot(a, b1)) * R;
+  if (s1 > 1e-4) k1 /= s1; else k1 = vec3(1.0, 0.0, 0.0);
+  vec3 q1 = rotAxis(q, k1, full1 * w);
+  vec3 e1 = rotAxis(a * 1.45, k1, full1);
+  vec3 d1 = rotAxis(a, k1, full1);
+  float fore = smoothstep(1.2, 1.65, along);
+  vec3 k2 = cross(d1, b2); float s2 = length(k2);
+  vec3 d2 = d1;
+  if (s2 > 1e-4) {
+    k2 /= s2;
+    float full2 = atan(s2, dot(d1, b2)) * R;
+    q1 = e1 + rotAxis(q1 - e1, k2, full2 * fore);
+    d2 = rotAxis(d1, k2, full2);
+  }
+  // forearm twist, growing toward the wrist
+  float tw = smoothstep(1.5, 2.7, along);
+  q1 = e1 + rotAxis(q1 - e1, normalize(d2), roll * R * tw);
+  return piv + q1;
+}
 vec3 pose(vec3 p, float t, float part){
-  // his right arm (screen left when he faces us) can come up into an underhand offer: the upper arm
-  // swings a little forward from the shoulder, the elbow bends and the forearm reaches out.
-  // uReachDir = upper-arm goal, uReachDir2 = forearm goal, both in body space; uReach = how far along
-  float rArm = step(1.5, part) * step(part, 2.5) * step(p.x, -0.1);
-  if (rArm > 0.5 && uReach > 0.001) {
-    vec3 piv = vec3(-0.82, uShoulder - 0.06, -0.08);
-    vec3 a = normalize(vec3(-0.106, -0.99, 0.087));
-    vec3 q = p - piv;
-    float along = dot(q, a);
-    float w = smoothstep(0.05, 0.5, length(q));
-    // shoulder
-    vec3 b1 = normalize(uReachDir);
-    vec3 k1 = cross(a, b1); float s1 = length(k1);
-    float full1 = atan(s1, dot(a, b1)) * uReach;
-    if (s1 > 1e-4) k1 /= s1; else k1 = vec3(1.0, 0.0, 0.0);
-    vec3 q1 = rotAxis(q, k1, full1 * w);
-    // elbow (about 1.45 down the arm)
-    vec3 e1 = rotAxis(a * 1.45, k1, full1);
-    vec3 d1 = rotAxis(a, k1, full1);
-    vec3 b2 = normalize(uReachDir2);
-    vec3 k2 = cross(d1, b2); float s2 = length(k2);
-    if (s2 > 1e-4) {
-      k2 /= s2;
-      float fore = smoothstep(1.2, 1.65, along);
-      float ang2 = atan(s2, dot(d1, b2)) * uReach * fore;
-      q1 = e1 + rotAxis(q1 - e1, k2, ang2);
-    }
-    p = piv + q1;
+  // the offer: both arms open out like the reference, near-straight, palms turned up.
+  // his right arm (screen left when he faces us) reaches out in front toward the Start button,
+  // the left one opens out and down to the side. Goals come in body space from halo.js; uReach = how far along
+  if (uReach > 0.001) {
+    float isArm = step(1.5, part) * step(part, 2.5);
+    if (isArm > 0.5 && p.x < -0.1) p = limb(p, vec3(-0.82, uShoulder - 0.06, -0.08), vec3(-0.106, -0.99, 0.087), uReachDir, uReachDir2, uRoll, uReach);
+    else if (isArm > 0.5 && p.x > 0.1) p = limb(p, vec3(0.82, uShoulder - 0.06, -0.08), vec3(0.106, -0.99, 0.087), uLeftDir, uLeftDir2, -uRoll, uReach);
   }
   // floating stance that goes with the offer (same uReach): legs hang loose with soft knees, the left
   // one drawn back, toes pointing down; the left arm drifts out relaxed; the upper body leans a little
@@ -229,24 +235,12 @@ vec3 pose(vec3 p, float t, float part){
       // knees: the shin swings back, more on the free leg
       vec3 kn = vec3(p.x, -1.95, freeL > 0.5 ? -0.45 : -0.15);
       float kw = smoothstep(-1.7, -2.15, p.y);
-      p = kn + rotAxis(p - kn, X, mix(0.22, 0.95, freeL) * R * kw);
+      p = kn + rotAxis(p - kn, X, mix(0.4, 0.95, freeL) * R * kw);
       // hips: the thigh comes forward a touch and the free leg opens slightly
       vec3 hp = vec3(0.36 * sd, 0.05, -0.02);
       float hw = smoothstep(0.2, -0.6, p.y);
       p = hp + rotAxis(p - hp, X, -mix(0.05, 0.38, freeL) * R * hw);
-      p = hp + rotAxis(p - hp, Z, mix(-0.04, -0.07, freeL) * sd * R * hw);   // right leg hangs a touch out, the free one tucks in
-    }
-    float lArm = step(1.5, part) * step(part, 2.5) * step(0.1, p.x);
-    if (lArm > 0.5) {
-      vec3 sp = vec3(0.82, uShoulder - 0.06, -0.08);
-      vec3 q = p - sp;
-      float w = smoothstep(0.05, 0.5, length(q));
-      float along = dot(q, normalize(vec3(0.106, -0.99, 0.087)));
-      // forearm floats forward from the elbow, then the whole arm drifts out from the shoulder
-      vec3 el = vec3(0.98, uShoulder - 1.5, 0.05);
-      float fo = smoothstep(1.2, 1.65, along);
-      p = el + rotAxis(p - el, X, -0.4 * R * fo);
-      p = sp + rotAxis(p - sp, Z, 0.16 * R * w);
+      p = hp + rotAxis(p - hp, Z, (0.16 - 0.04 * sd) * R * hw);   // both legs drift to his left so the body floats on a slight diagonal
     }
     // head tips down and toward the offered hand
     float hd = step(part, 0.5);
@@ -449,7 +443,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let reachU = { value: 0 }, reachDir = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, reachDir2 = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let reachU = { value: 0 }, reachDir = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, reachDir2 = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, leftDir = { value: new THREE.Vector3(0.106, -0.99, 0.087) }, leftDir2 = { value: new THREE.Vector3(0.106, -0.99, 0.087) }, rollU = { value: 1.3 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -470,7 +464,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
   const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
-  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder, uReach: reachU, uReachDir: reachDir, uReachDir2: reachDir2 });
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder, uReach: reachU, uReachDir: reachDir, uReachDir2: reachDir2, uLeftDir: leftDir, uLeftDir2: leftDir2, uRoll: rollU });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -717,7 +711,7 @@ const SHOTS = {
     { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: -1.05, a: 0.88, r: 0 },
     { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: -0.42, a: 0.8, r: 0 },
     { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.9,   a: 0.88, r: 0 },
-    { vh: 12.5,        fy: 0.06, sx: 0,     sy: 0.31, yaw: -0.25, a: 0.72, r: 1 },
+    { vh: 15.5,        fy: 0.3,  sx: 0,     sy: 0.3,  yaw: -0.25, a: 0.66, r: 1 },
   ],
 };
 const KEYS = ['vh', 'fy', 'sx', 'sy', 'yaw', 'a', 'r'];
@@ -749,11 +743,14 @@ function place(c, sway = 0) {
   // the reach: aim his right arm at the Start button (left of him on wide screens, below on phones),
   // given in world space and turned into body space against the current yaw
   reachU.value = c.r;
-  // upper arm: down, a little out and forward; forearm: out toward the button, palm-up height
-  const up = view.portrait ? [-0.22, -0.9, 0.36] : [-0.32, -0.88, 0.34];
-  const fo = view.portrait ? [-0.38, -0.22, 0.9] : [-0.72, -0.12, 0.68];
+  // right arm (toward the button): out in front, a little below the shoulder, nearly straight;
+  // left arm: open out and down to the side. Upper arm / forearm goals, in world space.
+  const up = view.portrait ? [-0.62, -0.45, 0.64] : [-0.82, -0.34, 0.46];
+  const fo = view.portrait ? [-0.7, -0.2, 0.68] : [-0.86, -0.12, 0.5];
+  const lu = [0.55, -0.8, 0.22], lf = [0.66, -0.6, 0.42];
   const cy = Math.cos(-yaw), sn = Math.sin(-yaw);
   const toBody = (v, out) => out.set(v[0] * cy + v[2] * sn, v[1], -v[0] * sn + v[2] * cy);
+  toBody(lu, leftDir.value); toBody(lf, leftDir2.value);
   toBody(up, reachDir.value); toBody(fo, reachDir2.value);
   alphaK = c.a;
   // dots keep their screen size, so up close they'd scatter: grow them a little as the camera pushes in
@@ -842,6 +839,6 @@ function attach(el) {
   requestAnimationFrame(() => stage && stage.classList.add('on'));
 }
 
-window.Halo = { attach, TUNE, get lineMats() { return lineMats; }, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
+window.Halo = { attach, TUNE, get roll() { return rollU; }, get lineMats() { return lineMats; }, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
 attach(document.querySelector('.halo-stage'));
 window.dispatchEvent(new Event('halo-ready'));
