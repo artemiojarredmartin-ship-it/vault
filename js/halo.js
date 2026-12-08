@@ -562,7 +562,11 @@ function layer(src, vert, extra) {
 }
 function addBody(body, drift, rim) {
   layer(body, bodyVert); layer(drift, driftVert); layer(rim, rimVert, { uRim: { value: TUNE.rimAlpha } });
-  if (formStart == null) formStart = performance.now() + 120;
+  window.__haloFigure = true;
+  window.dispatchEvent(new Event('halo-figure'));
+  // the figure gathers itself once the loading screen has opened
+  const go = () => { if (formStart == null) formStart = performance.now() + 250; };
+  if (window.__booting) window.addEventListener('boot-done', go, { once: true }); else go();
   if (reduced) draw(9);
 }
 // how bright a point is: strongest in the head and chest, fading and loosening down the legs
@@ -676,7 +680,7 @@ function attach(el) {
   stage = el || null;
   if (!stage) { running = false; return; }
   if (!renderer && ok) build();
-  if (!ok) { stage.classList.add('halo-fallback'); return; }
+  if (!ok) { stage.classList.add('halo-fallback'); window.dispatchEvent(new Event('halo-figure')); return; }
   stage.appendChild(canvas);
   ro.observe(stage); io.observe(stage);
   running = true;
