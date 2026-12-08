@@ -1,0 +1,113 @@
+# Samples the posed man (man_posed.blend) into particles for js/halo.js -> assets/hero/figure.bin
+import bpy, numpy as np, struct, math
+from mathutils.bvhtree import BVHTree
+from mathutils import Vector
+rng = np.random.default_rng(7)
+O = bpy.data.objects['GEO-body_male_realistic']
+for m in O.modifiers:
+    if m.type == 'SMOOTH': m.show_viewport = False
+armmod = [m for m in O.modifiers if m.type == 'ARMATURE'][0]
+def grab():
+    dg = bpy.context.evaluated_depsgraph_get(); ev = O.evaluated_get(dg); me = ev.to_mesh()
+    V = np.empty(len(me.vertices)*3, np.float32); me.vertices.foreach_get('co', V); V = V.reshape(-1,3).astype(np.float64)
+    LV = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', LV)
+    LS = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_start', LS)
+    LT = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', LT)
+    tl = []
+    for k in range(1, LT.max() - 1):
+        m = LT > k + 1
+        tl.append(np.stack([LV[LS[m]], LV[LS[m] + k], LV[LS[m] + k + 1]], 1))
+    T = np.concatenate(tl)
+    E = np.empty(len(me.edges)*2, np.int32); me.edges.foreach_get('vertices', E); E = E.reshape(-1,2)
+    ev.to_mesh_clear(); return V, T, E
+P, T, E = grab()
+armmod.show_viewport = False; bpy.context.view_layer.update()
+Q, T2, _ = grab()
+assert len(Q) == len(P) and (T2 == T).all()
+print('verts', len(P), 'tris', len(T))
+# featureless head: Taubin smoothing weighted by rest height (above the chin)
+w = np.clip((Q[:,2] - 1.44) / 0.05, 0, 1)[:,None]; w = w*w*(3-2*w)
+deg = np.bincount(E.ravel(), minlength=len(P)).astype(np.float64)[:,None]
+def lap(X):
+    S = np.zeros_like(X); np.add.at(S, E[:,0], X[E[:,1]]); np.add.at(S, E[:,1], X[E[:,0]])
+    return S / np.maximum(deg, 1) - X
+for _ in range(60):
+    P = P + 0.6 * w * lap(P); P = P - 0.62 * w * lap(P)
+# then iron the face flat: diffuse each head vertex's distance from the head centre over the surface
+c = P[Q[:,2] > 1.56].mean(0); c[2] -= 0.01
+R = P - c; r = np.linalg.norm(R, axis=1, keepdims=True); Dn = R / r
+def avg(X):
+    S = np.zeros_like(X); np.add.at(S, E[:,0], X[E[:,1]]); np.add.at(S, E[:,1], X[E[:,0]]); return S / np.maximum(deg, 1)
+# fit a smooth low-order shape r(direction) to the head (ignoring the eye sockets and mouth, which sit inside it)
+def basis(D):
+    x, y, z = D[:,0], D[:,1], D[:,2]; cols = []
+    for i in range(5):
+        for j in range(5 - i):
+            for k in range(5 - i - j): cols.append(x**i * y**j * z**k)
+    return np.stack(cols, 1)
+sel = (Q[:,2] > 1.47)
+M = basis(Dn[sel]); rr = r[sel,0]; keepm = np.ones(len(rr), bool)
+for it in range(4):
+    coef, *_ = np.linalg.lstsq(M[keepm], rr[keepm], rcond=None)
+    fit = M @ coef; keepm = rr > fit - 0.004
+rf = (basis(Dn) @ coef)[:,None]
+r = r + (rf - r) * w
+print('DBG fit rms', float(np.sqrt(((rr - fit)**2)[keepm].mean())))
+P = c + Dn * r
+# vertex normals
+A, B, C = P[T[:,0]], P[T[:,1]], P[T[:,2]]
+FN = np.cross(B - A, C - A); area = np.linalg.norm(FN, axis=1) * 0.5
+VN = np.zeros_like(P); [np.add.at(VN, T[:,k], FN) for k in range(3)]
+VN /= np.linalg.norm(VN, axis=1, keepdims=True) + 1e-12
+bvh = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(t) for t in T])
+def surf(n):
+    tri = rng.choice(len(T), n, p=area / area.sum())
+    r1, r2 = rng.random(n), rng.random(n); s = np.sqrt(r1)
+    b = np.stack([1 - s, s * (1 - r2), s * r2], 1)
+    p = (P[T[tri]] * b[:,:,None]).sum(1); q = (Q[T[tri]] * b[:,:,None]).sum(1)
+    nn = (VN[T[tri]] * b[:,:,None]).sum(1); nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
+    return p, nn, q
+def part(q):
+    x, z = np.abs(q[:,0]), q[:,2]
+    pr = np.ones(len(q), np.uint8)
+    pr[z < 0.88] = 3
+    pr[(x > 0.19) & (z > 0.62) & (z < 1.42)] = 2
+    pr[(z > 1.43) & (x < 0.13)] = 0
+    return pr
+NS, NV = 34000, 90000
+sp, sn, sq = surf(NS)
+vp, vn, vq = surf(int(NV * 1.15))
+dep = np.zeros(len(vp)); keep = np.zeros(len(vp), bool)
+for i in range(len(vp)):
+    o = Vector(vp[i] - vn[i] * 1e-4); hit = bvh.ray_cast(o, Vector(-vn[i]), 0.5)
+    if hit[0] is not None: dep[i] = hit[3]; keep[i] = True
+u = rng.random(len(vp)) ** 1.15            # a little denser toward the skin
+d = u * dep
+vol = vp - vn * d[:,None]
+vol, vn, vq, d = vol[keep][:NV], vn[keep][:NV], vq[keep][:NV], d[keep][:NV]
+print('volume', len(vol), 'surface', len(sp))
+zmin, zmax = P[:,2].min(), P[:,2].max(); S = 7.9 / (zmax - zmin)
+def js(p): return np.stack([p[:,0] * S, (p[:,2] - zmin) * S - 3.9, -p[:,1] * S], 1)
+def jn(n): return np.stack([n[:,0], n[:,2], -n[:,1]], 1)
+head = P[Q[:,2] > 1.52]; hc = js(head.mean(0, keepdims=True))[0]
+print('scale', S, 'head centre js', hc.round(3), 'head top', ((head[:,2].max()-zmin)*S-3.9).round(3))
+sh = P[(Q[:,2] > 1.33) & (Q[:,2] < 1.39) & (np.abs(Q[:,0]) > 0.17)]
+print('shoulder y js', ((sh[:,2].mean()-zmin)*S-3.9).round(3), 'x', (np.abs(sh[:,0]).mean()*S).round(3))
+def pack(p, n, prt, depth):
+    k = len(p); o = rng.permutation(k)
+    p, n, prt, depth = js(p)[o], jn(n)[o], prt[o], depth[o] * S
+    rec = np.zeros(k, dtype=[('p','<i2',3),('n','i1',3),('d','u1'),('t','u1'),('x','u1')])
+    rec['p'] = np.clip(np.round(p * 7000), -32767, 32767); rec['n'] = np.clip(np.round(n * 127), -127, 127)
+    rec['d'] = np.clip(np.round(depth / 0.6 * 255), 0, 255); rec['t'] = prt
+    return rec.tobytes()
+out = struct.pack('<4sII', b'HALO', len(vol), len(sp)) + pack(vol, vn, part(vq), d) + pack(sp, sn, part(sq), np.zeros(len(sp)))
+open('/Users/jarredmartin/vault/assets/hero/figure.bin', 'wb').write(out)
+print('bytes', len(out))
+# preview render of the smoothed, posed surface for checking
+me = bpy.data.meshes.new('chk'); me.from_pydata(P.tolist(), [], T.tolist()); me.shade_smooth()
+ob = bpy.data.objects.new('chk', me); bpy.context.scene.collection.objects.link(ob); O.hide_render = True
+sc = bpy.context.scene; cam = bpy.data.cameras.new('c'); cam.type='ORTHO'; cam.ortho_scale=2.0
+co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co
+sc.render.engine='BLENDER_WORKBENCH'; sc.render.resolution_x=500; sc.render.resolution_y=600
+co.location=(0,-5,1.45); cam.ortho_scale=0.7; co.rotation_euler=(1.5708,0,0)
+sc.render.filepath='/private/tmp/claude-501/-Users-jarredmartin/e3516425-3d7c-4d3e-90da-1d28bdb7d051/scratchpad/final_front.png'; bpy.ops.render.render(write_still=True)

@@ -13,3 +13,8 @@ specs/
 skills-lock.json
 .taste-skill/
 .impeccable/review/
+
+# Blender working files (rebuild with blender/pose_man.py)
+blender/basemesh/
+blender/man_posed.blend
+*.blend1

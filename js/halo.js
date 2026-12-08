@@ -1,7 +1,8 @@
 /* Vault — hero figure: a luminous human made of fine particles.
- * Three.js (MIT) + custom GLSL. No model file: the body is a signed distance field built from
- * ellipsoids and tapered capsules (head, torso, arms slightly out, legs together, feet pointing down),
- * and tens of thousands of points are sampled on and just inside its surface. On the GPU every point
+ * Three.js (MIT) + custom GLSL. The body comes from Blender: Blender Studio's realistic male base mesh (CC0),
+ * posed with a small rig (blender/man_posed.blend) and sampled by blender/export_points.py into
+ * assets/hero/figure.bin (points inside the body and on its skin, with normals). If that file can't load,
+ * a rougher signed-distance-field body below is used instead. On the GPU every point
  * breathes with noise, slowly dissolves outward and re-forms; a second layer drifts off the skin and fades;
  * fine dust, thin orbital rings and a soft bloom finish the look.
  *
@@ -13,18 +14,20 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 8) <= 4;
 const TUNE = Object.assign({
-  body: small ? 26000 : 64000,   // particles in the figure
+  body: small ? 34000 : 88000,   // particles in the figure
   drift: small ? 2600 : 6500,    // particles leaving the skin
   rim: small ? 9000 : 22000,     // particles on the skin itself, lit only where the body turns away (the outline)
   dust: small ? 500 : 1100,      // room dust
-  size: 1.35,                    // point size in CSS px
-  alpha: 0.55,
+  size: 1.6,                     // point size in CSS px
+  alpha: 0.5,
   rimAlpha: 1.3,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
   bloom: 0.9, bloomRadius: 0.45, bloomThreshold: 0.16,
+  grain: 0.06, flicker: 0.018,   // film treatment
   fill: 0.76                     // figure height as a share of the hero height
 }, window.HALO_TUNE || {});
 
@@ -116,7 +119,7 @@ function grid() {
   return (GRID = new Float32Array(cells));
 }
 function sampleBody(n, shellOnly, skin = 0.03) {
-  const pos = new Float32Array(n * 3), rnd = new Float32Array(n * 4), bri = new Float32Array(n), nor = shellOnly ? new Float32Array(n * 3) : null;
+  const pos = new Float32Array(n * 3), rnd = new Float32Array(n * 4), bri = new Float32Array(n), prt = new Float32Array(n), nor = shellOnly ? new Float32Array(n * 3) : null;
   const G = grid(), nc = G.length / 3;
   let i = 0, guard = 0;
   while (i < n && guard++ < n * 60) {
@@ -137,10 +140,11 @@ function sampleBody(n, shellOnly, skin = 0.03) {
     // brightest in the head and chest, softer in the limbs
     const coreGlow = Math.exp(-(x * x) / 0.45) * Math.min(1, Math.max(0, (y + 0.6) / 2.2));
     bri[i] = (part === 0 ? 0.95 : part === 1 ? 0.52 + 0.26 * coreGlow : part === 2 ? 0.66 : 0.6 + 0.08 * Math.max(0, Math.min(1, (y + 1.2) / 2))) * (0.7 + Math.random() * 0.3);
+    prt[i] = part;
     if (nor) { const nn = normalAt(x, y, z); nor[i * 3] = nn[0]; nor[i * 3 + 1] = nn[1]; nor[i * 3 + 2] = nn[2]; }
     i++;
   }
-  return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), nor: nor && nor.subarray(0, i * 3), count: i };
+  return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3), count: i };
 }
 
 // ---------- shaders ----------
@@ -174,28 +178,43 @@ vec3 curl3(vec3 p){ return vec3(snoise(p), snoise(p+vec3(19.1,7.3,3.7)), snoise(
 
 // shared pose motion: breathing chest, arms drifting a little at the shoulders
 const POSE = /* glsl */`
-vec3 pose(vec3 p, float t){
-  float chest = smoothstep(1.1, 2.0, p.y) * (1.0 - smoothstep(2.85, 3.2, p.y));
+uniform float uShoulder;
+vec3 pose(vec3 p, float t, float part){
+  // breathing: the chest swells a touch
+  float chest = smoothstep(uShoulder - 1.3, uShoulder - 0.6, p.y) * (1.0 - smoothstep(uShoulder + 0.05, uShoulder + 0.5, p.y)) * step(part, 1.5) * step(0.5, part);
   float br = sin(t * 0.85);
-  p.xz *= 1.0 + chest * 0.022 * br;
+  p.xz *= 1.0 + chest * 0.02 * br;
   p.y += chest * 0.012 * br;
-  float arm = smoothstep(0.55, 0.8, abs(p.x)) * step(p.y, 2.75);
-  float sw = sin(t * 0.45 + 0.8) * 0.035;
-  float r = (2.7 - p.y) * sw;          // swing grows toward the hands
-  p.x += arm * sign(p.x) * r;
-  p.z += arm * sin(t * 0.37) * (2.7 - p.y) * 0.02;
+  // shoulders lift and settle with the breath
+  float sh = smoothstep(uShoulder - 0.5, uShoulder, p.y) * (1.0 - step(2.5, part)) * smoothstep(0.35, 0.8, abs(p.x));
+  p.y += sh * 0.018 * br;
+  // arms drift a little from the shoulder, more toward the hands
+  float arm = step(1.5, part) * step(part, 2.5);
+  float r = max(0.0, uShoulder - p.y);
+  p.x += arm * sign(p.x) * r * sin(t * 0.45 + 0.8) * 0.03;
+  p.z += arm * r * sin(t * 0.37 + sign(p.x)) * 0.025;
+  // head turns and nods very slightly
+  float hd = step(part, 0.5);
+  float hy = uShoulder + 0.45;
+  p.x += hd * (p.y - hy) * sin(t * 0.21) * 0.035;
+  p.z += hd * (p.y - hy) * sin(t * 0.16 + 1.3) * 0.03;
+  // legs sway a hair, feet most
+  float leg = step(2.5, part);
+  float lw = max(0.0, -0.2 - p.y);
+  p.z += leg * lw * sin(t * 0.31 + sign(p.x) * 1.7) * 0.018;
+  p.x += leg * lw * sin(t * 0.27) * 0.01;
   return p;
 }
 `;
 
 const bodyVert = /* glsl */`
 uniform float uTime, uSize, uPixel, uForm, uAlpha;
-attribute vec4 aRand; attribute float aBright;
+attribute vec4 aRand; attribute float aBright, aPart;
 varying float vA;
 ${NOISE}
 ${POSE}
 void main(){
-  vec3 p = pose(position, uTime);
+  vec3 p = pose(position, uTime, aPart);
   float edge = aRand.w;
   vec3 n = curl3(p * 0.85 + vec3(0.0, uTime * 0.12, 0.0));
   p += n * (0.006 + 0.032 * edge * edge);
@@ -218,12 +237,12 @@ void main(){
 // so the silhouette reads as a fine luminous contour that follows the figure as it turns
 const rimVert = /* glsl */`
 uniform float uTime, uSize, uPixel, uForm, uAlpha, uRim;
-attribute vec4 aRand; attribute float aBright; attribute vec3 aNormal;
+attribute vec4 aRand; attribute float aBright, aPart; attribute vec3 aNormal;
 varying float vA;
 ${NOISE}
 ${POSE}
 void main(){
-  vec3 p = pose(position, uTime);
+  vec3 p = pose(position, uTime, aPart);
   vec3 n = curl3(p * 1.4 + vec3(0.0, uTime * 0.1, 0.0));
   p += n * 0.006;
   float life = fract(uTime * (0.03 + 0.04 * aRand.x) + aRand.y);
@@ -240,13 +259,13 @@ void main(){
 `;
 const driftVert = /* glsl */`
 uniform float uTime, uSize, uPixel, uForm, uAlpha;
-attribute vec4 aRand; attribute float aBright; attribute vec3 aNormal;
+attribute vec4 aRand; attribute float aBright, aPart; attribute vec3 aNormal;
 varying float vA;
 ${NOISE}
 ${POSE}
 void main(){
   float life = fract(uTime * (0.045 + 0.06 * aRand.x) + aRand.y);
-  vec3 base = pose(position, uTime);
+  vec3 base = pose(position, uTime, aPart);
   vec3 n = curl3(base * 0.6 + vec3(0.0, uTime * 0.1, aRand.z * 4.0));
   vec3 p = base + aNormal * (0.04 + life * (0.5 + 0.9 * aRand.z)) + vec3(0.0, life * 0.55, 0.0) + n * life * 0.35;
   vA = sin(3.14159 * life) * aBright * uAlpha * 0.9 * uForm;
@@ -290,8 +309,25 @@ void main(){
 }
 `;
 
+// film: fine grain that changes every frame, an almost invisible flicker, and gently held-back highlights
+const filmFrag = /* glsl */`
+uniform sampler2D tDiffuse; uniform float uTime, uGrain, uFlicker; varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  c = c / (1.0 + 0.18 * c);                                   // soft shoulder on the whites
+  c *= 1.0 + uFlicker * (h(vec2(floor(uTime * 12.0), 3.1)) - 0.5);
+  float fr = floor(uTime * 24.0);
+  float g = h(gl_FragCoord.xy + fr * 17.0) + h(gl_FragCoord.xy * 1.37 - fr * 5.0) - 1.0;
+  float lum = dot(c, vec3(0.299, 0.587, 0.114));
+  c += g * uGrain * (0.35 + 0.65 * (1.0 - lum)) * 0.5;          // grain sits mostly in the shadows
+  c = max(c, vec3(0.0));
+  gl_FragColor = vec4(c, 1.0);
+}
+`;
+
 // ---------- scene ----------
-let renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -312,30 +348,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
   const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
-  const U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha } });
-
-  const b = sampleBody(TUNE.body, false);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(b.pos, 3));
-  g.setAttribute('aRand', new THREE.BufferAttribute(b.rnd, 4));
-  g.setAttribute('aBright', new THREE.BufferAttribute(b.bri, 1));
-  figure.add(pts(g, bodyVert, U()));
-
-  const d = sampleBody(TUNE.drift, true);
-  const gd = new THREE.BufferGeometry();
-  gd.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
-  gd.setAttribute('aRand', new THREE.BufferAttribute(d.rnd, 4));
-  gd.setAttribute('aBright', new THREE.BufferAttribute(d.bri, 1));
-  gd.setAttribute('aNormal', new THREE.BufferAttribute(d.nor, 3));
-  figure.add(pts(gd, driftVert, U()));
-
-  const rm = sampleBody(TUNE.rim, true, 0.008);
-  const gr = new THREE.BufferGeometry();
-  gr.setAttribute('position', new THREE.BufferAttribute(rm.pos, 3));
-  gr.setAttribute('aRand', new THREE.BufferAttribute(rm.rnd, 4));
-  gr.setAttribute('aBright', new THREE.BufferAttribute(rm.bri, 1));
-  gr.setAttribute('aNormal', new THREE.BufferAttribute(rm.nor, 3));
-  figure.add(pts(gr, rimVert, Object.assign(U(), { uRim: { value: TUNE.rimAlpha } })));
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha }, uShoulder: shoulder });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -355,7 +368,7 @@ function build() {
   const rings = new THREE.Group(); rings.position.set(0, 2.15, -2.2); rings.renderOrder = -1; scene.add(rings);
   RADII.forEach((r, i) => rings.add(ring(r, 0.12 - i * 0.017)));
   // a small halo ring around the head; it lives in the figure group so it floats with the body
-  const halo = ring(0.78, 0.2, 160); halo.position.set(0.03, 3.6, -0.7); figure.add(halo);
+  const halo = ring(0.8, 0.2, 160); halo.position.set(0.01, 3.42, -0.7); figure.add(halo); figure.userData.halo = halo;
   // a few tiny lights resting on the rings
   { const n = 14, arr = new Float32Array(n * 3), rr = new Float32Array(n * 4);
     for (let k = 0; k < n; k++) { const r = RADII[k % RADII.length], a = Math.random() * Math.PI * 2; arr[k * 3] = Math.cos(a) * r * 1.03; arr[k * 3 + 1] = Math.sin(a) * r; rr.set([Math.random(), Math.random(), Math.random(), 0.6 + Math.random() * 0.4], k * 4); }
@@ -374,7 +387,81 @@ function build() {
   composer.addPass(new RenderPass(scene, camera));
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), TUNE.bloom, TUNE.bloomRadius, TUNE.bloomThreshold);
   composer.addPass(bloom);
+  film = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: TUNE.grain }, uFlicker: { value: TUNE.flicker } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: filmFrag });
+  composer.addPass(film);
   composer.addPass(new OutputPass());
+  loadFigure();
+}
+
+// ---------- the body ----------
+function layer(src, vert, extra) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(src.pos, 3));
+  g.setAttribute('aRand', new THREE.BufferAttribute(src.rnd, 4));
+  g.setAttribute('aBright', new THREE.BufferAttribute(src.bri, 1));
+  g.setAttribute('aPart', new THREE.BufferAttribute(src.prt, 1));
+  if (src.nor) g.setAttribute('aNormal', new THREE.BufferAttribute(src.nor, 3));
+  const m = pts(g, vert, Object.assign(U(), extra || {}));
+  m.renderOrder = 1; figure.add(m);
+}
+function addBody(body, drift, rim) {
+  layer(body, bodyVert); layer(drift, driftVert); layer(rim, rimVert, { uRim: { value: TUNE.rimAlpha } });
+  if (formStart == null) formStart = performance.now() + 120;
+  if (reduced) draw(9);
+}
+// how bright a point is: strongest in the head and chest, fading and loosening down the legs
+function shade(x, y, part) {
+  // a smooth fall of light from the head down to the feet (y runs about -3.9 at the soles to 4.0 at the crown)
+  const k = Math.min(1, Math.max(0, (y + 3.9) / 7.9));
+  let b = 0.16 + 0.84 * Math.pow(k, 1.35);
+  if (part === 0) b = Math.max(b, 0.92);
+  if (part === 1) b *= 0.86 + 0.3 * Math.exp(-(x * x) / 0.35);   // brighter down the middle of the chest
+  if (part === 2) b *= 0.82;
+  return b * (0.72 + Math.random() * 0.28);
+}
+// figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, pad
+function readFigure(buf) {
+  const dv = new DataView(buf);
+  if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'HALO') throw new Error('figure.bin');
+  const nv = dv.getUint32(4, true), ns = dv.getUint32(8, true);
+  const take = (start, count, want, withNormal, keepFn) => {
+    const pos = new Float32Array(want * 3), rnd = new Float32Array(want * 4), bri = new Float32Array(want), prt = new Float32Array(want), nor = withNormal ? new Float32Array(want * 3) : null;
+    let i = 0;
+    for (let k = 0; k < count && i < want; k++) {
+      const o = 12 + (start + k) * 12;
+      const x = dv.getInt16(o, true) / 7000, y = dv.getInt16(o + 2, true) / 7000, z = dv.getInt16(o + 4, true) / 7000;
+      const depth = dv.getUint8(o + 9) * 0.6 / 255, part = dv.getUint8(o + 10);
+      const low = Math.min(1, Math.max(0, (0.6 - y) / 4.4));
+      if (keepFn && Math.random() > keepFn(y, part, low)) continue;
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      if (nor) { nor[i * 3] = dv.getInt8(o + 6) / 127; nor[i * 3 + 1] = dv.getInt8(o + 7) / 127; nor[i * 3 + 2] = dv.getInt8(o + 8) / 127; }
+      rnd[i * 4] = Math.random(); rnd[i * 4 + 1] = Math.random(); rnd[i * 4 + 2] = Math.random();
+      // how loosely the point holds on: near the skin, and more so down the legs where the figure breaks up
+      rnd[i * 4 + 3] = Math.min(1, Math.max(0, 1 - depth / 0.09) * (part >= 2 ? 0.7 : 0.55) + low * 0.45);
+      bri[i] = shade(x, y, part); prt[i] = part;
+      i++;
+    }
+    return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3) };
+  };
+  // thinner toward the feet and the fingertips
+  const thin = (y, part, low) => (1 - 0.7 * low * low) * (part === 2 && y < 0.2 ? 0.8 : 1);
+  const body = take(0, nv, TUNE.body, false, thin);
+  const rim = take(nv, ns, TUNE.rim, true, thin);
+  const drift = take(nv + TUNE.rim + 1, ns - TUNE.rim - 1, TUNE.drift, true, null);
+  return { body, drift, rim };
+}
+function loadFigure() {
+  const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.2.0'), import.meta.url);
+  fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(buf => { const f = readFigure(buf); addBody(f.body, f.drift, f.rim); })
+    .catch(() => {
+      // fall back to the built-in body
+      shoulder.value = 2.7;
+      figure.userData.halo.position.set(0.03, 3.6, -0.7);
+      addBody(sampleBody(TUNE.body, false), sampleBody(TUNE.drift, true), sampleBody(TUNE.rim, true, 0.008));
+    });
 }
 
 function frame(w, h) {
@@ -396,7 +483,7 @@ function resize() {
   renderer.setSize(w, h, false); composer.setSize(w, h);
   bloom.resolution.set(w / 2, h / 2);
   // bigger screens spread the same dots over more pixels: grow them a little so the figure stays as luminous
-  const k = Math.min(1.5, Math.max(0.85, h / 820));
+  const k = sizeK = Math.min(1.5, Math.max(0.85, h / 820));
   mats.forEach(m => { if (m.uniforms.uSize) m.uniforms.uSize.value = TUNE.size * k; });
   frame(w, h);
   if (reduced) draw(9);
@@ -405,6 +492,7 @@ function draw(t) {
   const form = reduced ? 1 : (formStart == null ? 0 : Math.min(1, (performance.now() - formStart) / 2600));
   const eased = 1 - Math.pow(1 - form, 3);
   mats.forEach(m => { if (m.uniforms.uTime) m.uniforms.uTime.value = t; if (m.uniforms.uForm) m.uniforms.uForm.value = eased; });
+  if (film) film.uniforms.uTime.value = t;
   // weightless float: slow rise and fall, a little sway and turn
   figure.position.y = Math.sin(t * 0.42) * 0.11;
   figure.position.x = Math.sin(t * 0.23) * 0.045;
@@ -435,12 +523,11 @@ function attach(el) {
   stage.appendChild(canvas);
   ro.observe(stage); io.observe(stage);
   running = true;
-  if (formStart == null) formStart = performance.now() + 250;
   resize();
   if (reduced) draw(9); else kick();
   requestAnimationFrame(() => stage && stage.classList.add('on'));
 }
 
-window.Halo = { attach, TUNE, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
+window.Halo = { attach, TUNE, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
 attach(document.querySelector('.halo-stage'));
 window.dispatchEvent(new Event('halo-ready'));
