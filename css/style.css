@@ -1095,7 +1095,7 @@ h1, h2, .display { letter-spacing: .02em; line-height: 1.2; font-weight: 400; }
 h1 { font-size: calc(var(--t-xl) * .72); }
 h2 { font-size: calc(var(--t-lg) * .88); }
 h3 { letter-spacing: .01em; }
-.tabs a { font-family: var(--display); font-weight: 400; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; }
+.tabs a { font-family: var(--display); font-weight: 400; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
 button, .btn, .primary { font-family: var(--display); font-weight: 400; letter-spacing: .08em; text-transform: uppercase; font-size: .74rem; }
 .scoreline .big .n { font-size: clamp(1.8rem, 4.2vw, 2.6rem); letter-spacing: 0; }
 .invite-code { font-size: 1.7rem; font-weight: 400; }

@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Montserrat:wght@300..700&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=3.4.1">
+  <link rel="stylesheet" href="css/style.css?v=3.4.2">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -39,10 +39,10 @@
     #boot .bt-mark { width: clamp(210px, 40vw, 540px); height: auto; overflow: visible; filter: drop-shadow(0 0 18px rgba(255, 255, 255, .22)); }
     #boot .bt-mark .wm-l { transform-box: fill-box; transform-origin: 50% 100%; }
     #boot .bt-sub { position: absolute; left: 0; right: 0; bottom: 7%; text-align: center; margin: 0;
-      font: 400 clamp(9px, .9vw, 12px)/1 Michroma, Montserrat, system-ui, sans-serif; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #d8d8da;
+      font: 400 clamp(11px, .9vw, 13px)/1 Michroma, Montserrat, system-ui, sans-serif; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #d8d8da;
       opacity: 0; animation: bt-in 1.4s .9s cubic-bezier(.22, 1, .36, 1) forwards; }
     @keyframes bt-in { from { opacity: 0; letter-spacing: .7em; } to { opacity: 1; } }
-    #boot .bt-tr, #boot .bt-br { position: absolute; margin: 0; white-space: pre; font: 400 9.5px/2.1 Michroma, ui-monospace, Menlo, monospace; letter-spacing: .14em; color: #c9cacd; }
+    #boot .bt-tr, #boot .bt-br { position: absolute; margin: 0; white-space: pre; font: 400 11px/2 Michroma, ui-monospace, Menlo, monospace; letter-spacing: .14em; color: #c9cacd; }
     #boot .bt-tr { top: 5.5%; } #boot .bt-br { bottom: 16%; }
     #boot.out { clip-path: inset(0 calc(100% - var(--sx, 50%)) 0 var(--sx, 50%)); }
     #boot.out .bt-word { opacity: 0; transform: translateY(-50%) scale(.96); }
@@ -59,7 +59,7 @@
     <p class="bt-tr"></p>
     <p class="bt-br"></p>
   </div>
-  <script src="js/boot.js?v=3.4.1"></script>
+  <script src="js/boot.js?v=3.4.2"></script>
   <header class="site-header">
     <div class="wrap header-inner">
       <a href="#/" class="brand" data-nav="league" aria-label="Vault home">
@@ -87,16 +87,16 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/core.js?v=3.4.1"></script>
-  <script src="js/storage.js?v=3.4.1"></script>
-  <script src="js/camera.js?v=3.4.1"></script>
-  <script src="js/content.js?v=3.4.1"></script>
-  <script src="js/league.js?v=3.4.1"></script>
+  <script src="js/core.js?v=3.4.2"></script>
+  <script src="js/storage.js?v=3.4.2"></script>
+  <script src="js/camera.js?v=3.4.2"></script>
+  <script src="js/content.js?v=3.4.2"></script>
+  <script src="js/league.js?v=3.4.2"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="js/stage.js?v=3.4.1"></script>
-  <script src="js/cloud.js?v=3.4.1"></script>
-  <script src="js/app.js?v=3.4.1"></script>
+  <script src="js/stage.js?v=3.4.2"></script>
+  <script src="js/cloud.js?v=3.4.2"></script>
+  <script src="js/app.js?v=3.4.2"></script>
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
-  <script type="module" src="js/halo.js?v=3.4.1"></script>
+  <script type="module" src="js/halo.js?v=3.4.2"></script>
 </body>
 </html>
