@@ -1,7 +1,7 @@
 /* Vault — loading screen.
  * A sphere split by a vertical data spine: the right half dark and cratered with a bright limb, the left half
  * breaking into drifting cells. Glitching blocks on the spine, data streaks, moons, orbit arcs, a live clock and
- * a progress readout; VAULT decodes into place. When the site is ready it closes into the spine and reveals it.
+ * a progress readout; the VAULT wordmark rises in letter by letter. When the site is ready it closes into the spine and reveals it.
  * Plain canvas 2D, runs before everything else. Signals: window 'halo-figure' (hero figure loaded) or page load
  * when there is no hero. Dispatches 'boot-done' when it is gone.
  */
@@ -228,13 +228,20 @@
   }
 
   // ---------- the word ----------
-  const TARGET = 'VAULT', GLYPHS = '/\\|_-=+#*01234567890ABCDEFHKLMNPRSTXZ';
-  const letters = TARGET.split('').map((c, i) => { const s = document.createElement('span'); s.textContent = reduced ? c : GLYPHS[(Math.random() * GLYPHS.length) | 0]; word.appendChild(s); return { el: s, c, done: reduced, at: 1.0 + i * 0.2 }; });
-  function decode(t) {
-    for (const l of letters) {
-      if (l.done) continue;
-      if (t > l.at) { l.el.textContent = l.c; l.done = true; l.el.classList.add('set'); }
-      else if (t > 0.45 && Math.floor(t * 20) !== l.tick) { l.tick = Math.floor(t * 20); l.el.textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0]; }
+  // each letter rises out of a soft blur in turn; then a slow band of light passes across the mark
+  const letters = [...word.querySelectorAll('.wm-l')];
+  const grad = word.querySelector('linearGradient');
+  function reveal(t) {
+    letters.forEach((el, i) => {
+      const r = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.9 - i * 0.13) / 0.75));
+      const e = 1 - Math.pow(1 - r, 3);
+      el.style.opacity = e;
+      el.style.transform = `translateY(${(1 - e) * 14}px)`;
+      el.style.filter = r < 1 ? `blur(${(1 - e) * 5}px)` : '';
+    });
+    if (grad) {
+      const x = ((t - 2.0) % 4.2) / 4.2 * 1300 - 350;      // every ~4s
+      grad.setAttribute('x1', x); grad.setAttribute('x2', x + 220);
     }
   }
 
@@ -279,8 +286,8 @@
     moon(sx, H * 0.085 + Math.sin(t * 0.5) * 3, R * 0.065, t * 0.3);
     moon(sx, cy - R * 0.36 + Math.sin(t * 0.4 + 1) * 4, R * 0.07, t * 0.25 + 2);
     moon(sx, cy + R * 1.18, R * 0.075, t * 0.2 + 4);
-    if (!reduced) decode(t);
-    if (!leaving) word.style.opacity = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.45) / 0.7));
+    reveal(t);
+    if (!leaving) word.style.opacity = 1;
     labels(prog);
     if (!leaving && ready && prog >= 1 && clock * 1000 > SHOW) leave();
     if (!reduced || !leaving) raf = requestAnimationFrame(frame);

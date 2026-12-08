@@ -1082,3 +1082,9 @@ body.hero-home:not(.scrolled) .site-header .brand-text { font: 400 1rem/1 var(--
 /* the new hero keeps its full-screen height at every width (the old stacked-film rule doesn't apply) */
 .hstill.halo-hero { height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; padding-top: 0; }
 @media (max-width: 760px) { .hstill.halo-hero { height: calc(100svh - 64px); } }
+
+/* v3.4 wordmark: an original wide geometric VAULT (Λ without a crossbar), drawn as SVG in index.html */
+.brand-text { display: flex; align-items: center; }
+.brand-mark-wm { height: 13px; width: auto; display: block; fill: currentColor; }
+body.hero-home:not(.scrolled) .site-header .brand-text .brand-mark-wm { height: 12px; }
+@media (max-width: 760px) { .brand-mark-wm { height: 11px; } }
