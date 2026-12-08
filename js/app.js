@@ -1739,11 +1739,15 @@
       return `<form data-form="cf-stakes" class="cf-step wide">${dots}
         <h2 class="cf-q display">What's on the table?</h2>
         <p class="cf-note">Pick a punishment, a reward, both, or neither.</p>
-        <div class="stake-opts">${opt('p', 'Punishment', ICON.ruin, 'The bottom pays')}${opt('r', 'Reward', ICON.sovereign, 'The top collects')}${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
-        ${c.pick.p ? `<fieldset class="stake-detail" data-stagger><legend>Who gets punished</legend>${tierRow('p', League.PUNISH_TIERS, c.punish.tier)}
-          <label class="line-field">The punishment<input name="ptext" maxlength="120" placeholder="e.g. Cooks Sunday dinner for the table" value="${esc(c.punish.text)}" required></label></fieldset>` : ''}
-        ${c.pick.r ? `<fieldset class="stake-detail" data-stagger><legend>Who gets rewarded</legend>${tierRow('r', League.REWARD_TIERS, c.reward.tier)}
-          <label class="line-field">The reward<input name="rtext" maxlength="120" placeholder="e.g. Picks the next restaurant" value="${esc(c.reward.text)}" required></label></fieldset>` : ''}
+        <div class="stake-rows">
+          <div class="stake-row ${c.pick.p ? 'open' : ''}">${opt('p', 'Punishment', ICON.ruin, 'The bottom pays')}
+            ${c.pick.p ? `<fieldset class="stake-detail" data-stagger><legend>Who gets punished</legend>${tierRow('p', League.PUNISH_TIERS, c.punish.tier)}
+            <label class="line-field">The punishment<input name="ptext" maxlength="120" placeholder="e.g. Cooks Sunday dinner for the table" value="${esc(c.punish.text)}" required></label></fieldset>` : ''}</div>
+          <div class="stake-row ${c.pick.r ? 'open' : ''}">${opt('r', 'Reward', ICON.sovereign, 'The top collects')}
+            ${c.pick.r ? `<fieldset class="stake-detail" data-stagger><legend>Who gets rewarded</legend>${tierRow('r', League.REWARD_TIERS, c.reward.tier)}
+            <label class="line-field">The reward<input name="rtext" maxlength="120" placeholder="e.g. Picks the next restaurant" value="${esc(c.reward.text)}" required></label></fieldset>` : ''}</div>
+          <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
+        </div>
         <p class="hint">Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}. Chips are never real money.</p>
         <button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Finalize</button></form>`;
     }
@@ -2356,6 +2360,7 @@
     }
     if (el.name === 'title' && el.closest('form[data-form="redeem"]') && ui.sheet) ui.sheet.draft.title = el.value;
     if (el.id === 'cf-name' && ui.cf) ui.cf.name = el.value;
+    if (ui.cf && el.closest('form[data-form="cf-stakes"]')) { if (el.name === 'ptext') ui.cf.punish.text = el.value; if (el.name === 'rtext') ui.cf.reward.text = el.value; }
     if (el.id === 'cf-dur-n' && ui.cf) {
       const c = ui.cf, [lo, hi] = DUR[c.unit]; c.n = Number(el.value);
       el.style.setProperty('--p', (c.n - lo) / (hi - lo || 1) * 100 + '%');
