@@ -180,7 +180,38 @@ vec3 curl3(vec3 p){ return vec3(snoise(p), snoise(p+vec3(19.1,7.3,3.7)), snoise(
 // shared pose motion: breathing chest, arms drifting a little at the shoulders
 const POSE = /* glsl */`
 uniform float uShoulder;
+uniform float uReach; uniform vec3 uReachDir, uReachDir2;
+vec3 rotAxis(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
 vec3 pose(vec3 p, float t, float part){
+  // his right arm (screen left when he faces us) can come up into an underhand offer: the upper arm
+  // swings a little forward from the shoulder, the elbow bends and the forearm reaches out.
+  // uReachDir = upper-arm goal, uReachDir2 = forearm goal, both in body space; uReach = how far along
+  float rArm = step(1.5, part) * step(part, 2.5) * step(p.x, -0.1);
+  if (rArm > 0.5 && uReach > 0.001) {
+    vec3 piv = vec3(-0.82, uShoulder - 0.06, -0.08);
+    vec3 a = normalize(vec3(-0.106, -0.99, 0.087));
+    vec3 q = p - piv;
+    float along = dot(q, a);
+    float w = smoothstep(0.05, 0.5, length(q));
+    // shoulder
+    vec3 b1 = normalize(uReachDir);
+    vec3 k1 = cross(a, b1); float s1 = length(k1);
+    float full1 = atan(s1, dot(a, b1)) * uReach;
+    if (s1 > 1e-4) k1 /= s1; else k1 = vec3(1.0, 0.0, 0.0);
+    vec3 q1 = rotAxis(q, k1, full1 * w);
+    // elbow (about 1.45 down the arm)
+    vec3 e1 = rotAxis(a * 1.45, k1, full1);
+    vec3 d1 = rotAxis(a, k1, full1);
+    vec3 b2 = normalize(uReachDir2);
+    vec3 k2 = cross(d1, b2); float s2 = length(k2);
+    if (s2 > 1e-4) {
+      k2 /= s2;
+      float fore = smoothstep(1.2, 1.65, along);
+      float ang2 = atan(s2, dot(d1, b2)) * uReach * fore;
+      q1 = e1 + rotAxis(q1 - e1, k2, ang2);
+    }
+    p = piv + q1;
+  }
   // breathing: the chest swells a touch
   float chest = smoothstep(uShoulder - 1.3, uShoulder - 0.6, p.y) * (1.0 - smoothstep(uShoulder + 0.05, uShoulder + 0.5, p.y)) * step(part, 1.5) * step(0.5, part);
   float br = sin(t * 0.85);
@@ -373,7 +404,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let reachU = { value: 0 }, reachDir = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, reachDir2 = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -394,7 +425,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
   const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
-  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder });
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder, uReach: reachU, uReachDir: reachDir, uReachDir2: reachDir2 });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -630,21 +661,21 @@ function loadFigure() {
 // yaw = how far the figure is turned, a = point brightness. Chapter 0 is the plain hero framing.
 const SHOTS = {
   wide: [
-    { vh: 7.95 / TUNE.fill, fy: 0.06, sx: 0,     sy: 0.465, yaw: 0,     a: 1 },
-    { vh: 6.0,              fy: 1.55, sx: 0.2,   sy: 0.5,   yaw: -1.05, a: 1 },
-    { vh: 3.7,              fy: 3.05, sx: 0.2,   sy: 0.5,   yaw: -0.42, a: 0.95 },
-    { vh: 6.6,              fy: 1.1,  sx: -0.21, sy: 0.5,   yaw: 0.9,   a: 1 },
-    { vh: 9.2,              fy: 0.1,  sx: 0.21,  sy: 0.48,  yaw: 0.32,  a: 1 },
+    { vh: 7.95 / TUNE.fill, fy: 0.06, sx: 0,     sy: 0.465, yaw: 0,     a: 1, r: 0 },
+    { vh: 6.0,              fy: 1.55, sx: 0.2,   sy: 0.5,   yaw: -1.05, a: 1, r: 0 },
+    { vh: 3.7,              fy: 3.05, sx: 0.2,   sy: 0.5,   yaw: -0.42, a: 0.95, r: 0 },
+    { vh: 6.6,              fy: 1.1,  sx: -0.21, sy: 0.5,   yaw: 0.9,   a: 1, r: 0 },
+    { vh: 9.4,              fy: 0.3,  sx: 0.22,  sy: 0.5,   yaw: -0.3,  a: 1, r: 1 },
   ],
   tall: [
-    { vh: 7.95 / 0.54, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6 },
-    { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: -1.05, a: 0.88 },
-    { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: -0.42, a: 0.8 },
-    { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.9,   a: 0.88 },
-    { vh: 12.5,        fy: 0.06, sx: 0,     sy: 0.31, yaw: 0.32,  a: 0.72 },
+    { vh: 7.95 / 0.54, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6, r: 0 },
+    { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: -1.05, a: 0.88, r: 0 },
+    { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: -0.42, a: 0.8, r: 0 },
+    { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.9,   a: 0.88, r: 0 },
+    { vh: 12.5,        fy: 0.06, sx: 0,     sy: 0.31, yaw: -0.25, a: 0.72, r: 1 },
   ],
 };
-const KEYS = ['vh', 'fy', 'sx', 'sy', 'yaw', 'a'];
+const KEYS = ['vh', 'fy', 'sx', 'sy', 'yaw', 'a', 'r'];
 let view = { aspect: 1, portrait: false }, cam = null, lastT = null;
 // hold on each chapter, then move: most of the scroll between two chapters is the camera travelling,
 // with a short rest at each end so a chapter can be read
@@ -664,10 +695,21 @@ function place(c, sway = 0) {
   const fov = camera.fov * Math.PI / 180;
   const D = c.vh / (2 * Math.tan(fov / 2));
   const x = -c.sx * c.vh * view.aspect;
-  const y = c.fy - (0.5 - c.sy) * c.vh;
+  let y = c.fy - (0.5 - c.sy) * c.vh;
+  // never let the head (top ~4.0, plus its float) slide under the header: keep it a little below
+  y = Math.max(y, 4.2 - c.vh * (0.5 - hdrK - 0.03));
   camera.position.set(x, y, D);
   camera.lookAt(x, y, 0);
   figure.rotation.y = yaw;
+  // the reach: aim his right arm at the Start button (left of him on wide screens, below on phones),
+  // given in world space and turned into body space against the current yaw
+  reachU.value = c.r;
+  // upper arm: down, a little out and forward; forearm: out toward the button, palm-up height
+  const up = view.portrait ? [-0.22, -0.9, 0.36] : [-0.32, -0.88, 0.34];
+  const fo = view.portrait ? [-0.38, -0.22, 0.9] : [-0.72, -0.12, 0.68];
+  const cy = Math.cos(-yaw), sn = Math.sin(-yaw);
+  const toBody = (v, out) => out.set(v[0] * cy + v[2] * sn, v[1], -v[0] * sn + v[2] * cy);
+  toBody(up, reachDir.value); toBody(fo, reachDir2.value);
   alphaK = c.a;
   // dots keep their screen size, so up close they'd scatter: grow them a little as the camera pushes in
   const base = (view.portrait ? SHOTS.tall : SHOTS.wide)[0].vh;
@@ -687,6 +729,8 @@ function place(c, sway = 0) {
 }
 function frame(w, h) {
   view = { aspect: w / h, portrait: w / h < 1.0 };
+  const hdr = document.querySelector('.site-header, header');
+  hdrK = Math.min(0.2, ((hdr ? hdr.getBoundingClientRect().height : 64) + 4) / h);
   lineMats.forEach(m => { m.uniforms.uOp.value = m.userData.op * (view.portrait ? 0.8 : 1); });
   camera.aspect = w / h;
   camera.updateProjectionMatrix();

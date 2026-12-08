@@ -372,8 +372,7 @@
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
     const label = solo ? 'Place my first bet' : 'Start a league';
-    const plus = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>';
-    const act = `<button class="halo-btn" ${cta}>${label}${plus}</button>
+    const act = `<button class="halo-btn" ${cta}>${label}</button>
         <p class="halo-note">Played with chips. No real money, ever.</p>`;
     // the figure itself is drawn by js/halo.js into .halo-stage (kept alive across re-renders)
     const hero = (inner) => `<section class="hstill halo-hero" aria-label="Vault">
