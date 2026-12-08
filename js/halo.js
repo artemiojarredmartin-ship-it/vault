@@ -180,77 +180,12 @@ vec3 curl3(vec3 p){ return vec3(snoise(p), snoise(p+vec3(19.1,7.3,3.7)), snoise(
 // shared pose motion: breathing chest, arms drifting a little at the shoulders
 const POSE = /* glsl */`
 uniform float uShoulder;
-uniform float uReach, uRoll; uniform vec3 uReachDir, uReachDir2, uLeftDir, uLeftDir2;
-vec3 rotAxis(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
-// swing an arm from the shoulder (upper arm to b1), bend it at the elbow (forearm to b2) and twist
-// the forearm about its own axis (roll, for palms up). Everything scales with R (0 = hanging at rest).
-vec3 limb(vec3 p, vec3 piv, vec3 a, vec3 b1, vec3 b2, float roll, float R) {
-  a = normalize(a); b1 = normalize(b1); b2 = normalize(b2);
-  vec3 q = p - piv;
-  float along = dot(q, a);
-  float w = smoothstep(0.05, 0.5, length(q));
-  vec3 k1 = cross(a, b1); float s1 = length(k1);
-  float full1 = atan(s1, dot(a, b1)) * R;
-  if (s1 > 1e-4) k1 /= s1; else k1 = vec3(1.0, 0.0, 0.0);
-  vec3 q1 = rotAxis(q, k1, full1 * w);
-  vec3 e1 = rotAxis(a * 1.45, k1, full1);
-  vec3 d1 = rotAxis(a, k1, full1);
-  float fore = smoothstep(1.2, 1.65, along);
-  vec3 k2 = cross(d1, b2); float s2 = length(k2);
-  vec3 d2 = d1;
-  if (s2 > 1e-4) {
-    k2 /= s2;
-    float full2 = atan(s2, dot(d1, b2)) * R;
-    q1 = e1 + rotAxis(q1 - e1, k2, full2 * fore);
-    d2 = rotAxis(d1, k2, full2);
-  }
-  // forearm twist, growing toward the wrist
-  float tw = smoothstep(1.5, 2.7, along);
-  q1 = e1 + rotAxis(q1 - e1, normalize(d2), roll * R * tw);
-  return piv + q1;
-}
+// uReach: 0 = the standing pose, 1 = the offer pose posed in Blender (aPos2/aNor2, blender/rigpose.py OFFER)
+uniform float uReach;
+attribute vec3 aPos2; attribute vec3 aNor2;
+vec3 src() { float m = uReach * uReach * (3.0 - 2.0 * uReach); return mix(position, aPos2, m); }
+vec3 srcN(vec3 n) { float m = uReach * uReach * (3.0 - 2.0 * uReach); return normalize(mix(n, aNor2, m)); }
 vec3 pose(vec3 p, float t, float part){
-  // the offer: both arms open out like the reference, near-straight, palms turned up.
-  // his right arm (screen left when he faces us) reaches out in front toward the Start button,
-  // the left one opens out and down to the side. Goals come in body space from halo.js; uReach = how far along
-  if (uReach > 0.001) {
-    float isArm = step(1.5, part) * step(part, 2.5);
-    if (isArm > 0.5 && p.x < -0.1) p = limb(p, vec3(-0.82, uShoulder - 0.06, -0.08), vec3(-0.106, -0.99, 0.087), uReachDir, uReachDir2, uRoll, uReach);
-    else if (isArm > 0.5 && p.x > 0.1) p = limb(p, vec3(0.82, uShoulder - 0.06, -0.08), vec3(0.106, -0.99, 0.087), uLeftDir, uLeftDir2, -uRoll, uReach);
-  }
-  // floating stance that goes with the offer (same uReach): legs hang loose with soft knees, the left
-  // one drawn back, toes pointing down; the left arm drifts out relaxed; the upper body leans a little
-  // toward the offered hand and the head tips toward it. Innermost joints first, all in rest space.
-  if (uReach > 0.001) {
-    float R = uReach;
-    vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, 1.0);
-    float isLeg = step(2.5, part);
-    if (isLeg > 0.5) {
-      float sd = sign(p.x);                         // +1 left leg (free), -1 right leg
-      float freeL = step(0.0, sd);
-      // feet: point the toes down from the ankle
-      vec3 ank = vec3(p.x, -3.35, freeL > 0.5 ? -0.45 : -0.2);
-      float fw = smoothstep(-3.3, -3.5, p.y);
-      p = ank + rotAxis(p - ank, X, 0.6 * R * fw);
-      // knees: the shin swings back, more on the free leg
-      vec3 kn = vec3(p.x, -1.95, freeL > 0.5 ? -0.45 : -0.15);
-      float kw = smoothstep(-1.7, -2.15, p.y);
-      p = kn + rotAxis(p - kn, X, mix(0.4, 0.95, freeL) * R * kw);
-      // hips: the thigh comes forward a touch and the free leg opens slightly
-      vec3 hp = vec3(0.36 * sd, 0.05, -0.02);
-      float hw = smoothstep(0.2, -0.6, p.y);
-      p = hp + rotAxis(p - hp, X, -mix(0.05, 0.38, freeL) * R * hw);
-      p = hp + rotAxis(p - hp, Z, (0.16 - 0.04 * sd) * R * hw);   // both legs drift to his left so the body floats on a slight diagonal
-    }
-    // head tips down and toward the offered hand
-    float hd = step(part, 0.5);
-    vec3 nk = vec3(0.0, 3.0, 0.0);
-    p = mix(p, nk + rotAxis(rotAxis(p - nk, X, 0.14 * R), Z, 0.09 * R), hd);
-    // upper body leans toward the hand and a little forward, from the pelvis
-    float ub = smoothstep(0.2, 1.4, p.y);
-    vec3 pv = vec3(0.0, 0.1, 0.0);
-    p = mix(p, pv + rotAxis(rotAxis(p - pv, X, 0.05 * R), Z, 0.06 * R), ub);
-  }
   // breathing: the chest swells a touch
   float chest = smoothstep(uShoulder - 1.3, uShoulder - 0.6, p.y) * (1.0 - smoothstep(uShoulder + 0.05, uShoulder + 0.5, p.y)) * step(part, 1.5) * step(0.5, part);
   float br = sin(t * 0.85);
@@ -285,7 +220,7 @@ varying float vA;
 ${NOISE}
 ${POSE}
 void main(){
-  vec3 p = pose(position, uTime, aPart);
+  vec3 p = pose(src(), uTime, aPart);
   float edge = aRand.w;
   vec3 n = curl3(p * 0.85 + vec3(0.0, uTime * 0.12, 0.0));
   p += n * (0.006 + 0.032 * edge * edge);
@@ -313,13 +248,13 @@ varying float vA;
 ${NOISE}
 ${POSE}
 void main(){
-  vec3 p = pose(position, uTime, aPart);
+  vec3 p = pose(src(), uTime, aPart);
   vec3 n = curl3(p * 1.4 + vec3(0.0, uTime * 0.1, 0.0));
   p += n * 0.006;
   float life = fract(uTime * (0.03 + 0.04 * aRand.x) + aRand.y);
   float dis = smoothstep(0.9, 1.0, life);
   p += n * (1.0 - uForm) * 2.6 * (0.4 + aRand.z);
-  vec3 nv = normalize(normalMatrix * aNormal);
+  vec3 nv = normalize(normalMatrix * srcN(aNormal));
   float edge = 1.0 - abs(nv.z);
   float rim = pow(edge, 2.6);
   vA = rim * uRim * (0.55 + 0.45 * aBright) * (1.0 - dis) * uForm;
@@ -336,9 +271,9 @@ ${NOISE}
 ${POSE}
 void main(){
   float life = fract(uTime * (0.045 + 0.06 * aRand.x) + aRand.y);
-  vec3 base = pose(position, uTime, aPart);
+  vec3 base = pose(src(), uTime, aPart);
   vec3 n = curl3(base * 0.6 + vec3(0.0, uTime * 0.1, aRand.z * 4.0));
-  vec3 p = base + aNormal * (0.04 + life * (0.5 + 0.9 * aRand.z)) + vec3(0.0, life * 0.55, 0.0) + n * life * 0.35;
+  vec3 p = base + srcN(aNormal) * (0.04 + life * (0.5 + 0.9 * aRand.z)) + vec3(0.0, life * 0.55, 0.0) + n * life * 0.35;
   vA = sin(3.14159 * life) * aBright * uAlpha * 0.9 * uForm;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
@@ -443,7 +378,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let reachU = { value: 0 }, reachDir = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, reachDir2 = { value: new THREE.Vector3(-0.106, -0.99, 0.087) }, leftDir = { value: new THREE.Vector3(0.106, -0.99, 0.087) }, leftDir2 = { value: new THREE.Vector3(0.106, -0.99, 0.087) }, rollU = { value: 1.3 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let reachU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -464,7 +399,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
   const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
-  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder, uReach: reachU, uReachDir: reachDir, uReachDir2: reachDir2, uLeftDir: leftDir, uLeftDir2: leftDir2, uRoll: rollU });
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder, uReach: reachU });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -628,6 +563,9 @@ function layer(src, vert, extra) {
   g.setAttribute('aBright', new THREE.BufferAttribute(src.bri, 1));
   g.setAttribute('aPart', new THREE.BufferAttribute(src.prt, 1));
   if (src.nor) g.setAttribute('aNormal', new THREE.BufferAttribute(src.nor, 3));
+  // the offer pose: where each point goes (falls back to staying put)
+  g.setAttribute('aPos2', new THREE.BufferAttribute(src.pos2 || src.pos, 3));
+  g.setAttribute('aNor2', new THREE.BufferAttribute(src.nor2 || src.nor || new Float32Array(src.pos.length), 3));
   const m = pts(g, vert, Object.assign(U(), extra || {}));
   m.renderOrder = 1; figure.add(m);
 }
@@ -653,12 +591,13 @@ function shade(x, y, part, chord) {
   return b * even * (0.75 + Math.random() * 0.25);
 }
 // figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, uint8 body thickness (*0.4/255 m)
-function readFigure(buf) {
+function readFigure(buf, offer) {
   const dv = new DataView(buf);
+  const ov = offer && offer.byteLength > 8 && String.fromCharCode(...new Uint8Array(offer, 0, 4)) === 'HOFR' ? new DataView(offer) : null;
   if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'HALO') throw new Error('figure.bin');
   const nv = dv.getUint32(4, true), ns = dv.getUint32(8, true);
   const take = (start, count, want, withNormal, keepFn) => {
-    const pos = new Float32Array(want * 3), rnd = new Float32Array(want * 4), bri = new Float32Array(want), prt = new Float32Array(want), nor = withNormal ? new Float32Array(want * 3) : null;
+    const pos2 = ov ? new Float32Array(want * 3) : null, nor2 = ov ? new Float32Array(want * 3) : null, pos = new Float32Array(want * 3), rnd = new Float32Array(want * 4), bri = new Float32Array(want), prt = new Float32Array(want), nor = withNormal ? new Float32Array(want * 3) : null;
     let i = 0;
     for (let k = 0; k < count && i < want; k++) {
       const o = 12 + (start + k) * 12;
@@ -667,6 +606,11 @@ function readFigure(buf) {
       const low = Math.min(1, Math.max(0, (0.6 - y) / 4.4));
       if (keepFn && Math.random() > keepFn(y, part, low)) continue;
       pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      if (ov) {
+        const q = 8 + (start + k) * 9;
+        pos2[i * 3] = ov.getInt16(q, true) / 7000; pos2[i * 3 + 1] = ov.getInt16(q + 2, true) / 7000; pos2[i * 3 + 2] = ov.getInt16(q + 4, true) / 7000;
+        nor2[i * 3] = ov.getInt8(q + 6) / 127; nor2[i * 3 + 1] = ov.getInt8(q + 7) / 127; nor2[i * 3 + 2] = ov.getInt8(q + 8) / 127;
+      }
       if (nor) { nor[i * 3] = dv.getInt8(o + 6) / 127; nor[i * 3 + 1] = dv.getInt8(o + 7) / 127; nor[i * 3 + 2] = dv.getInt8(o + 8) / 127; }
       rnd[i * 4] = Math.random(); rnd[i * 4 + 1] = Math.random(); rnd[i * 4 + 2] = Math.random();
       // how loosely the point holds on: near the skin, and more so down the legs where the figure breaks up
@@ -674,7 +618,7 @@ function readFigure(buf) {
       bri[i] = shade(x, y, part, chord); prt[i] = part;
       i++;
     }
-    return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3) };
+    return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3), pos2: pos2 && pos2.subarray(0, i * 3), nor2: nor2 && nor2.subarray(0, i * 3) };
   };
   // thinner toward the feet and the fingertips
   const thin = (y, part, low) => (1 - 0.35 * low * low) * (part === 2 && y < 0.2 ? 0.9 : 1);
@@ -684,9 +628,11 @@ function readFigure(buf) {
   return { body, drift, rim };
 }
 function loadFigure() {
-  const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.3.4'), import.meta.url);
+  const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url);
+  const offerUrl = new URL('../assets/hero/figure_offer.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url);
+  const offer = fetch(offerUrl).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then(buf => { const f = readFigure(buf); addBody(f.body, f.drift, f.rim); })
+    .then(buf => offer.then(ob => { const f = readFigure(buf, ob); addBody(f.body, f.drift, f.rim); }))
     .catch(() => {
       // fall back to the built-in body
       shoulder.value = 2.7;
@@ -704,14 +650,14 @@ const SHOTS = {
     { vh: 6.0,              fy: 1.55, sx: 0.2,   sy: 0.5,   yaw: -1.05, a: 1, r: 0 },
     { vh: 3.7,              fy: 3.05, sx: 0.2,   sy: 0.5,   yaw: -0.42, a: 0.95, r: 0 },
     { vh: 6.6,              fy: 1.1,  sx: -0.21, sy: 0.5,   yaw: 0.9,   a: 1, r: 0 },
-    { vh: 9.4,              fy: 0.3,  sx: 0.22,  sy: 0.5,   yaw: -0.3,  a: 1, r: 1 },
+    { vh: 9.4,              fy: 0.3,  sx: 0.22,  sy: 0.5,   yaw: 0.34,  a: 1, r: 1 },
   ],
   tall: [
     { vh: 7.95 / 0.54, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6, r: 0 },
     { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: -1.05, a: 0.88, r: 0 },
     { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: -0.42, a: 0.8, r: 0 },
     { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.9,   a: 0.88, r: 0 },
-    { vh: 15.5,        fy: 0.3,  sx: 0,     sy: 0.3,  yaw: -0.25, a: 0.66, r: 1 },
+    { vh: 15.5,        fy: 0.3,  sx: 0,     sy: 0.3,  yaw: 0.3,   a: 0.66, r: 1 },
   ],
 };
 const KEYS = ['vh', 'fy', 'sx', 'sy', 'yaw', 'a', 'r'];
@@ -740,18 +686,8 @@ function place(c, sway = 0) {
   camera.position.set(x, y, D);
   camera.lookAt(x, y, 0);
   figure.rotation.y = yaw;
-  // the reach: aim his right arm at the Start button (left of him on wide screens, below on phones),
-  // given in world space and turned into body space against the current yaw
+  // the last chapter blends the figure into the offer pose
   reachU.value = c.r;
-  // right arm (toward the button): out in front, a little below the shoulder, nearly straight;
-  // left arm: open out and down to the side. Upper arm / forearm goals, in world space.
-  const up = view.portrait ? [-0.62, -0.45, 0.64] : [-0.82, -0.34, 0.46];
-  const fo = view.portrait ? [-0.7, -0.2, 0.68] : [-0.86, -0.12, 0.5];
-  const lu = [0.55, -0.8, 0.22], lf = [0.66, -0.6, 0.42];
-  const cy = Math.cos(-yaw), sn = Math.sin(-yaw);
-  const toBody = (v, out) => out.set(v[0] * cy + v[2] * sn, v[1], -v[0] * sn + v[2] * cy);
-  toBody(lu, leftDir.value); toBody(lf, leftDir2.value);
-  toBody(up, reachDir.value); toBody(fo, reachDir2.value);
   alphaK = c.a;
   // dots keep their screen size, so up close they'd scatter: grow them a little as the camera pushes in
   const base = (view.portrait ? SHOTS.tall : SHOTS.wide)[0].vh;
@@ -839,6 +775,6 @@ function attach(el) {
   requestAnimationFrame(() => stage && stage.classList.add('on'));
 }
 
-window.Halo = { attach, TUNE, get roll() { return rollU; }, get lineMats() { return lineMats; }, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
+window.Halo = { attach, TUNE, get reach() { return reachU; }, get lineMats() { return lineMats; }, get film() { return film; }, get bloom() { return bloom; }, get mats() { return mats; }, get renderer() { return renderer; } };
 attach(document.querySelector('.halo-stage'));
 window.dispatchEvent(new Event('halo-ready'));

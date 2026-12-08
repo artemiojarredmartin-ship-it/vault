@@ -1,5 +1,7 @@
 # Samples the posed man (man_posed.blend) into particles for js/halo.js -> assets/hero/figure.bin
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np, struct, math
+import rigpose
 from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 rng = np.random.default_rng(7)
@@ -21,6 +23,10 @@ def grab():
     E = np.empty(len(me.edges)*2, np.int32); me.edges.foreach_get('vertices', E); E = E.reshape(-1,2)
     ev.to_mesh_clear(); return V, T, E
 P, T, E = grab()
+# second pose (the offer, for the last chapter of the scroll story): same mesh, so the same samples map across
+rigpose.apply(bpy.data.objects['rig'], rigpose.OFFER)
+PB, TB, _ = grab()
+assert (TB == T).all()
 armmod.show_viewport = False; bpy.context.view_layer.update()
 Q, T2, _ = grab()
 assert len(Q) == len(P) and (T2 == T).all()
@@ -31,6 +37,7 @@ deg = np.bincount(E.ravel(), minlength=len(P)).astype(np.float64)[:,None]
 def lap(X):
     S = np.zeros_like(X); np.add.at(S, E[:,0], X[E[:,1]]); np.add.at(S, E[:,1], X[E[:,0]])
     return S / np.maximum(deg, 1) - X
+P0 = P.copy()
 for _ in range(60):
     P = P + 0.6 * w * lap(P); P = P - 0.62 * w * lap(P)
 # then iron the face flat: diffuse each head vertex's distance from the head centre over the surface
@@ -54,19 +61,28 @@ rf = (basis(Dn) @ coef)[:,None]
 r = r + (rf - r) * w
 print('DBG fit rms', float(np.sqrt(((rr - fit)**2)[keepm].mean())))
 P = c + Dn * r
+PB = PB + (P - P0)      # same smoothing offsets on the offer pose (the head only turns a few degrees)
 # vertex normals
 A, B, C = P[T[:,0]], P[T[:,1]], P[T[:,2]]
 FN = np.cross(B - A, C - A); area = np.linalg.norm(FN, axis=1) * 0.5
 VN = np.zeros_like(P); [np.add.at(VN, T[:,k], FN) for k in range(3)]
 VN /= np.linalg.norm(VN, axis=1, keepdims=True) + 1e-12
 bvh = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(t) for t in T])
+FNB = np.cross(PB[T[:,1]] - PB[T[:,0]], PB[T[:,2]] - PB[T[:,0]])
+VNB = np.zeros_like(PB); [np.add.at(VNB, T[:,k], FNB) for k in range(3)]
+VNB /= np.linalg.norm(VNB, axis=1, keepdims=True) + 1e-12
+bvhB = BVHTree.FromPolygons([tuple(p) for p in PB], [tuple(t) for t in T])
+def onB(tri, b):
+    p = (PB[T[tri]] * b[:,:,None]).sum(1)
+    nn = (VNB[T[tri]] * b[:,:,None]).sum(1); nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
+    return p, nn
 def surf(n):
     tri = rng.choice(len(T), n, p=area / area.sum())
     r1, r2 = rng.random(n), rng.random(n); s = np.sqrt(r1)
     b = np.stack([1 - s, s * (1 - r2), s * r2], 1)
     p = (P[T[tri]] * b[:,:,None]).sum(1); q = (Q[T[tri]] * b[:,:,None]).sum(1)
     nn = (VN[T[tri]] * b[:,:,None]).sum(1); nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
-    return p, nn, q
+    return p, nn, q, tri, b
 def part(q):
     x, z = np.abs(q[:,0]), q[:,2]
     pr = np.ones(len(q), np.uint8)
@@ -75,8 +91,10 @@ def part(q):
     pr[(z > 1.43) & (x < 0.13)] = 0
     return pr
 NS, NV = 34000, 90000
-sp, sn, sq = surf(NS)
-vp, vn, vq = surf(int(NV * 1.15))
+sp, sn, sq, stri, sb = surf(NS)
+vp, vn, vq, vtri, vb = surf(int(NV * 1.15))
+spB, snB = onB(stri, sb)
+vpB, vnB = onB(vtri, vb)
 dep = np.zeros(len(vp)); keep = np.zeros(len(vp), bool)
 for i in range(len(vp)):
     o = Vector(vp[i] - vn[i] * 1e-4); hit = bvh.ray_cast(o, Vector(-vn[i]), 0.5)
@@ -84,6 +102,13 @@ for i in range(len(vp)):
 u = rng.random(len(vp)) ** 1.15            # a little denser toward the skin
 d = u * dep
 vol = vp - vn * d[:,None]
+# the same point in the offer pose: same spot on the skin, same fraction of the way through the body
+dB = d.copy()
+for i in np.nonzero(keep)[0]:
+    o = Vector(vpB[i] - vnB[i] * 1e-4); hit = bvhB.ray_cast(o, Vector(-vnB[i]), 0.5)
+    if hit[0] is not None: dB[i] = u[i] * hit[3]
+volB = vpB - vnB * dB[:,None]
+volB, vnB = volB[keep][:NV], vnB[keep][:NV]
 vol, vn, vq, d, chord = vol[keep][:NV], vn[keep][:NV], vq[keep][:NV], d[keep][:NV], dep[keep][:NV]
 print('volume', len(vol), 'surface', len(sp))
 zmin, zmax = P[:,2].min(), P[:,2].max(); S = 7.9 / (zmax - zmin)
@@ -93,8 +118,9 @@ head = P[Q[:,2] > 1.52]; hc = js(head.mean(0, keepdims=True))[0]
 print('scale', S, 'head centre js', hc.round(3), 'head top', ((head[:,2].max()-zmin)*S-3.9).round(3))
 sh = P[(Q[:,2] > 1.33) & (Q[:,2] < 1.39) & (np.abs(Q[:,0]) > 0.17)]
 print('shoulder y js', ((sh[:,2].mean()-zmin)*S-3.9).round(3), 'x', (np.abs(sh[:,0]).mean()*S).round(3))
+orders = []
 def pack(p, n, prt, depth, ch):
-    k = len(p); o = rng.permutation(k)
+    k = len(p); o = rng.permutation(k); orders.append(o)
     p, n, prt, depth, ch = js(p)[o], jn(n)[o], prt[o], depth[o] * S, ch[o]
     rec = np.zeros(k, dtype=[('p','<i2',3),('n','i1',3),('d','u1'),('t','u1'),('x','u1')])
     rec['p'] = np.clip(np.round(p * 7000), -32767, 32767); rec['n'] = np.clip(np.round(n * 127), -127, 127)
@@ -103,6 +129,14 @@ def pack(p, n, prt, depth, ch):
 out = struct.pack('<4sII', b'HALO', len(vol), len(sp)) + pack(vol, vn, part(vq), d, chord) + pack(sp, sn, part(sq), np.zeros(len(sp)), np.zeros(len(sp)))
 open('/Users/jarredmartin/vault/assets/hero/figure.bin', 'wb').write(out)
 print('bytes', len(out))
+# figure_offer.bin: 'HOFR', count, then per point (same order as figure.bin) int16 xyz /7000 + int8 normal /127
+def packB(p, n, o):
+    rec = np.zeros(len(p), dtype=[('p','<i2',3),('n','i1',3)])
+    rec['p'] = np.clip(np.round(js(p)[o] * 7000), -32767, 32767); rec['n'] = np.clip(np.round(jn(n)[o] * 127), -127, 127)
+    return rec.tobytes()
+outB = struct.pack('<4sI', b'HOFR', len(vol) + len(sp)) + packB(volB, vnB, orders[0]) + packB(spB, snB, orders[1])
+open('/Users/jarredmartin/vault/assets/hero/figure_offer.bin', 'wb').write(outB)
+print('offer bytes', len(outB))
 # preview render of the smoothed, posed surface for checking
 me = bpy.data.meshes.new('chk'); me.from_pydata(P.tolist(), [], T.tolist()); me.shade_smooth()
 ob = bpy.data.objects.new('chk', me); bpy.context.scene.collection.objects.link(ob); O.hide_render = True
