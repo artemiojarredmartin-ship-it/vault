@@ -1439,3 +1439,4 @@ body[data-tab="create"] .site-header { background: #0b0b0d; }
 .stake-row.set { align-items: stretch; }
 .stake-row.set .stake-opt { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .stk-glow, .stk-grain { animation: none; } }
+.stk-dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }

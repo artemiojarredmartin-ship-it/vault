@@ -196,7 +196,7 @@
     return bets.concat(reds).sort((a, b) => a.item.deadline - b.item.deadline);
   }
   window.addEventListener('hashchange', () => applyRoute());
-  window.addEventListener('stack-ready', () => { if (ui.tab === 'create' && window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf) { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); } } });
+  window.addEventListener('stack-ready', () => { if (ui.tab === 'create' && window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf) { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); stackTexts(); } } });
 
   // ---------- render ----------
   function render() {
@@ -1385,7 +1385,7 @@
   async function afterRender() {
     mountIntro();
     if (window.Halo) window.Halo.attach(app.querySelector('.halo-stage'));
-    if (window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf && ui.tab === 'create') { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); } }
+    if (window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf && ui.tab === 'create') { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); stackTexts(); } }
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
@@ -1666,6 +1666,15 @@
   // to the form panel.
   // how harsh the chosen habits are: each slot counts its level (Light 0 … Elite 1), empty slots count 0
   function cfSeverity(c) { return c.count ? Math.min(1, c.habits.reduce((a, h) => a + (h.level - 1) / 3, 0) / c.count) : 0; }
+  // what each layer's peaks are made from: that step's answer (typing in it reshapes them live)
+  function stackTexts() {
+    const c = ui.cf; if (!c || !window.Stack || ui.tab !== 'create') return;
+    const reached = Math.max(c.step, c.reached || 0);
+    const live = (i) => i <= reached;
+    const stakes = [c.pick.p && `${c.punish.tier} ${c.punish.text}`, c.pick.r && `${c.reward.tier} ${c.reward.text}`, c.pick.none && 'pride'].filter(Boolean).join(' ');
+    [c.name, live(1) ? durLabel(c.n, c.unit) : '', live(2) ? 'x'.repeat(c.count * 2) + c.count : '', live(3) ? stakes : '', c.habits.map(h => h.title).join(' ')]
+      .forEach((t, i) => window.Stack.text(i, t || ''));
+  }
   const CF_STEPS = [['Title', 'name'], ['Campaign', 'dur'], ['Commitment', 'count'], ['Stakes', 'stakes'], ['Habits', 'habits']];
   function createView() {
     const c = ui.cf || (ui.cf = cf0());
@@ -1681,7 +1690,7 @@
     return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league" style="--sev:${cfSeverity(c).toFixed(3)}">
       <div class="stk-bg" aria-hidden="true"><i class="stk-grid"></i><i class="stk-glow"></i><i class="stk-grain"></i></div>
       <div class="stk-stage" aria-hidden="true"></div>
-      <svg class="stk-lead" aria-hidden="true"><path/><circle class="stk-ring" r="8"/><circle class="stk-dot" r="2.6"/><rect class="stk-end" width="6" height="6"/></svg>
+      <canvas class="stk-dust" aria-hidden="true"></canvas><svg class="stk-lead" aria-hidden="true"><circle class="stk-ring" r="8"/><circle class="stk-dot" r="2.6"/></svg>
       <div class="stk-top" aria-hidden="true"><i></i><span>League setup <b>|</b> New table</span><i></i></div>
       <p class="stk-tag" aria-hidden="true">Campaign dynamic</p>
       <ol class="stk-labs" aria-label="Your league so far">${labs}</ol>
@@ -2379,6 +2388,7 @@
     if (el.name === 'title' && el.closest('form[data-form="redeem"]') && ui.sheet) ui.sheet.draft.title = el.value;
     if (el.id === 'cf-name' && ui.cf) ui.cf.name = el.value;
     if (ui.cf && el.closest('form[data-form="cf-stakes"]')) { if (el.name === 'ptext') ui.cf.punish.text = el.value; if (el.name === 'rtext') ui.cf.reward.text = el.value; }
+    if (ui.tab === 'create' && el.closest('.stk')) queueMicrotask(stackTexts);
     if (el.id === 'cf-dur-n' && ui.cf) {
       const c = ui.cf, [lo, hi] = DUR[c.unit]; c.n = Number(el.value);
       el.style.setProperty('--p', (c.n - lo) / (hi - lo || 1) * 100 + '%');

@@ -57,7 +57,9 @@
     const n = small ? 34 : 52;
     for (let i = 0; i < n; i++) {
       // denser across the sphere's height
-      const t = rnd(), y = rnd() < 0.7 ? cy + (t * 2 - 1) * R * 1.25 : t * H;
+      const t = rnd();
+      // never down in the bottom band, where the tagline and the progress label sit
+      const y = Math.min(H * 0.78, rnd() < 0.7 ? cy + (t * 2 - 1) * R * 1.25 : t * H);
       BLOCKS.push({ y, w: 0, h: 0, dx: 0, kind: 0, on: true, next: 0 });
       reroll(BLOCKS[i], 0);
     }
@@ -73,7 +75,7 @@
     ROWS.length = 0;
     const n = small ? 22 : 38;
     for (let i = 0; i < n; i++) {
-      const y = rnd() < 0.65 ? cy + rr(-1.15, 1.15) * R : rr(0.05, 0.95) * H;
+      const y = Math.min(H * 0.8, rnd() < 0.65 ? cy + rr(-1.15, 1.15) * R : rr(0.05, 0.95) * H);
       ROWS.push({ y: Math.round(y) + 0.5, side: rnd() < 0.55 ? -1 : 1, type: rnd() * 3 | 0, len: 0, target: rr(0.1, 0.9), sp: rr(0.6, 2.2), next: 0, a: rr(0.18, 0.5) });
     }
   }
@@ -92,7 +94,7 @@
     root.style.setProperty('--wy', cy + 'px');
     seed = 97; makeBlocks(); makeRows();
     lblTop.style.left = (rx + 14) + 'px'; lblBot.style.left = (rx + 14) + 'px';
-    if (rx + 70 > W) { lblTop.style.left = (rx - 52) + 'px'; lblBot.style.left = (rx - 52) + 'px'; }
+    if (rx + 96 > W) { lblTop.style.left = (rx - 84) + 'px'; lblBot.style.left = (rx - 52) + 'px'; }
   }
 
   // ---------- drawing ----------
@@ -249,8 +251,9 @@
   const pad = n => String(n).padStart(2, '0');
   let lastLbl = '';
   function labels(prog) {
-    const d = new Date();
-    const s = `// ${pad(d.getHours())}\n// ${pad(d.getMinutes())}\n// ${pad(d.getSeconds())}|${String(Math.round(prog * 100)).padStart(3, '0')}\n100\n//`;
+    // top right: today's date
+    const d = new Date(), M = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'], D = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const s = `// ${D[d.getDay()]}\n// ${pad(d.getDate())} ${M[d.getMonth()]}\n// ${d.getFullYear()}|${String(Math.round(prog * 100)).padStart(3, '0')}\n100\n//`;
     if (s === lastLbl) return; lastLbl = s;
     const [a, b] = s.split('|'); lblTop.textContent = a; lblBot.textContent = b;
   }

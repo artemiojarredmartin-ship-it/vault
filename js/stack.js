@@ -1,6 +1,6 @@
 /* Vault — the create-league stack. A tall wireframe box with one undulating wire plane per create step
  * (name, season, habit count, stakes, habits), drawn like a scientific cross-section: cream lines that run
- * red where a plane sags, a cluster of wire spheres, falling streaks, a fine grid on the box walls.
+ * red where a plane sags, peaks that rise from each answer, falling streaks, a fine grid on the box walls.
  * The active step's plane is lit and moving; finished ones settle; later ones wait, dim and flat.
  * Every frame it also places the HTML around it: the step labels beside each plane (.stk-lab) and the
  * leader line (.stk-lead) from the active plane to the form (.stk-panel).
@@ -41,8 +41,22 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 *
 
 // the plane's surface: a bowl that sags in the middle, roughened by noise, rippling while lit
 const SURF = /* glsl */`
-uniform float uTime, uAmp, uSeed, uLit, uIntro, uSev;
+uniform float uTime, uAmp, uSeed, uLit, uIntro, uSev, uKick;
+uniform vec4 uSpk[6];   // spikes: centre xz, height, width (all in plane units)
 ${NOISE}
+// mountains of rough peaks rising out of the plane, one per spike; a fresh keystroke makes them shiver
+float spikes(vec2 q, float tt){
+  float s = 0.0;
+  for (int i = 0; i < 6; i++){
+    vec4 k = uSpk[i];
+    if (k.z <= 0.001) continue;
+    vec2 d = q - k.xy; float r = length(d) / k.w;
+    float body = exp(-r * r * 2.2);
+    float jag = vn(d * 17.0 + float(i) * 7.1 + tt * 0.15) * 0.6 + vn(d * 41.0 - float(i) * 3.3) * 0.4;
+    s += k.z * body * (0.62 + 0.6 * jag) * (1.0 + 0.22 * uKick * sin(tt * 26.0 + float(i) * 2.1));
+  }
+  return s;
+}
 float surf(vec2 q, out float sag){
   float r2 = dot(q, q);
   float bowl = 1.0 - smoothstep(0.0, 2.0, r2);
@@ -58,13 +72,15 @@ float surf(vec2 q, out float sag){
 function planeMat(seed) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uSev: SEV, uTime: { value: 0 }, uAmp: { value: 0.2 }, uSeed: { value: seed }, uLit: { value: 0 }, uIntro: { value: 0 },
+    uniforms: { uSev: SEV, uKick: { value: 0 }, uSpk: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0.2)) }, uTime: { value: 0 }, uAmp: { value: 0.2 }, uSeed: { value: seed }, uLit: { value: 0 }, uIntro: { value: 0 },
       uOp: { value: 0.15 }, uRed: { value: 0.1 }, uCream: { value: CREAM }, uHot: { value: HOT } },
     vertexShader: /* glsl */`${SURF}
-      varying float vSag, vEdge;
+      varying float vSag, vEdge, vPeak;
       void main(){
         vec2 q = position.xz; float sag;
         float y = surf(q, sag);
+        float sp = spikes(q, uTime);
+        y += sp; vPeak = clamp(sp * 1.1, 0.0, 1.0);
         vSag = clamp(sag / max(0.05, uAmp * (1.0 + 0.3 * uSev) * 1.25), 0.0, 1.0);
         vEdge = 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y)));
         float k = uIntro;
@@ -74,14 +90,14 @@ function planeMat(seed) {
       }`,
     fragmentShader: /* glsl */`
       uniform float uOp, uRed, uIntro, uSev; uniform vec3 uCream, uHot;
-      varying float vSag, vEdge;
+      varying float vSag, vEdge, vPeak;
       void main(){
         // the red spreads from the deepest sag toward the rim, and deepens to blood as severity climbs
         float hot = smoothstep(0.12 - 0.3 * uSev, 0.85 - 0.45 * uSev, vSag) * min(1.0, uRed + 0.6 * uSev);
         vec3 hotC = mix(uHot, vec3(0.62, 0.0, 0.03), uSev * smoothstep(0.3, 1.0, vSag));
         vec3 cream = mix(uCream, vec3(0.95, 0.42, 0.32), 0.45 * uSev);
-        vec3 c = mix(cream, hotC, hot);
-        float a = uOp * sqrt(uIntro) * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev);
+        vec3 c = mix(mix(cream, hotC, hot), vec3(1.0, 0.97, 0.92), vPeak * 0.65);   // the peaks run white like the reference
+        float a = uOp * sqrt(uIntro) * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev) * (1.0 + 0.7 * vPeak);
         gl_FragColor = vec4(c, a);
       }`
   });
@@ -109,19 +125,6 @@ function wallGrid() {
   for (let x = -hw; x <= hw + 1e-6; x += st) v.push(x, -hh, -hd, x, hh, -hd, x, -hh, hd, x, hh, hd, x, hh, -hd, x, hh, hd);
   for (let z = -hd; z <= hd + 1e-6; z += st) v.push(-hw, -hh, z, -hw, hh, z, hw, -hh, z, hw, hh, z, -hw, hh, z, hw, hh, z);
   return lines(v, 0.022);
-}
-function spheres() {
-  const v = [], rnd = mulberry(7);
-  for (let i = 0; i < (small ? 26 : 42); i++) {
-    const r = 0.22 + rnd() * 0.3;
-    const g = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(r, 1));
-    const cx = (rnd() * 2 - 1) * (W / 2 - r - 0.1), cz = (rnd() * 2 - 1) * (D / 2 - r - 0.1);
-    const cy = 0.7 + (rnd() * 2 - 1) * 0.55 + (rnd() < 0.35 ? -1.5 : 0);
-    const p = g.attributes.position.array;
-    for (let k = 0; k < p.length; k += 3) v.push(p[k] + cx, p[k + 1] + cy, p[k + 2] + cz);
-    g.dispose();
-  }
-  return lines(v, 0.07);
 }
 // thin streaks falling through the stack
 function streaks() {
@@ -193,14 +196,14 @@ function build() {
   e1.userData.shell = e2.userData.shell = wg.userData.shell = true;
   shell = new THREE.Group(); shell.add(e1, e2, wg); scene.add(shell);
   dots = seedDots(); scene.add(dots);
-  const sp = spheres(), fall = streaks();
-  extras.push(e1, e2, wg, sp, fall);
-  scene.add(sp, fall);
+  const fall = streaks();
+  extras.push(e1, e2, wg, fall);
+  scene.add(fall);
   const geo = gridGeo();
   for (let i = 0; i < N; i++) {
     const m = planeMat(i * 3.7 + 1.3), l = new THREE.LineSegments(geo, m);
     l.position.y = PY[i]; l.renderOrder = 2; scene.add(l);
-    planes.push({ l, m, s: { op: 0.15, amp: 0.2, red: 0.1, lit: 0 } });
+    planes.push({ l, m, s: { op: 0.15, amp: 0.2, red: 0.1, lit: 0 }, spk: Array.from({ length: 6 }, () => ({ x: 0, z: 0, h: 0, w: 0.2 })), goal: [], text: '', kick: 0 });
   }
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -226,7 +229,7 @@ function frame() {
   const fit = view.mobile ? 0.56 : 0.66;
   const dist = (H * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / fit;
   camera.userData.dist = dist;
-  const sx = view.mobile ? 0.55 : (w > 1100 ? 0.29 : 0.27), sy = view.mobile ? 0.53 : 0.53;
+  const sx = view.mobile ? 0.53 : (w > 1100 ? 0.33 : 0.3), sy = view.mobile ? 0.53 : 0.53;
   camera.setViewOffset(w, h, (0.5 - sx) * w, (0.5 - sy) * h, w, h);
   camera.updateProjectionMatrix();
 }
@@ -272,13 +275,37 @@ function overlay(dt) {
     tip = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
     d += ` L${tip.x.toFixed(1)} ${tip.y.toFixed(1)}`; left -= segs[i];
   }
-  const path = lead.querySelector('path');
-  path.setAttribute('d', k > 0 ? d : '');
-  // pixels drift along the line toward the form
-  path.style.strokeDashoffset = reduced ? 0 : (-tt * 14).toFixed(1);
   lead.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', P.x.toFixed(1)); c.setAttribute('cy', P.y.toFixed(1)); c.style.opacity = leadGo ? 1 : 0; });
-  const end = lead.querySelector('.stk-end');
-  if (end) { end.setAttribute('x', (tip.x - 2.5).toFixed(1)); end.setAttribute('y', (tip.y - 2.5).toFixed(1)); end.style.opacity = k > 0 ? 1 : 0; }
+  dust(sect, pts, segs, k, tt);
+}
+// the leader drawn like the hero figure: a loose stream of soft points drifting toward the form
+const DUST = (() => { const r = mulberry(11), g = () => (r() + r() + r() - 1.5) / 1.5; return Array.from({ length: small ? 170 : 260 }, () => ({ u: r(), off: g() * 2.4, s: 0.6 + r() * 1.3, a: 0.2 + r() * 0.65, sp: 0.018 + r() * 0.05, tw: r() * 6.28 })); })();
+function dust(sect, pts, segs, k, tt) {
+  const cv = sect.querySelector('.stk-dust'); if (!cv) return;
+  const W2 = sect.clientWidth, H2 = sect.clientHeight, pr = Math.min(devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(W2 * pr) || cv.height !== Math.round(H2 * pr)) { cv.width = Math.round(W2 * pr); cv.height = Math.round(H2 * pr); }
+  const c = cv.getContext('2d');
+  c.setTransform(pr, 0, 0, pr, 0, 0); c.clearRect(0, 0, W2, H2);
+  const total = segs.reduce((a, b) => a + b, 0), shown = total * k;
+  if (shown <= 0) return;
+  const at = (L) => {
+    for (let i = 0; i < segs.length; i++) {
+      if (L <= segs[i] || i === segs.length - 1) { const f = Math.min(1, L / (segs[i] || 1)), a = pts[i], b = pts[i + 1], dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1; return { x: a.x + dx * f, y: a.y + dy * f, nx: -dy / n, ny: dx / n }; }
+      L -= segs[i];
+    }
+  };
+  c.globalCompositeOperation = 'lighter';
+  for (const d of DUST) {
+    const L = ((d.u + (reduced ? 0 : tt * d.sp)) % 1) * total;
+    if (L > shown) continue;
+    const q = at(L), sway = d.off * (1 + 0.5 * Math.sin(tt * 1.1 + d.tw));
+    const x = q.x + q.nx * sway, y = q.y + q.ny * sway;
+    const a = d.a * (0.65 + 0.35 * Math.sin(tt * 2.3 + d.tw * 3)) * (L > shown - 24 ? (shown - L) / 24 : 1);
+    if (d.s > 1.5) { c.fillStyle = `rgba(243,234,210,${(a * 0.16).toFixed(3)})`; c.beginPath(); c.arc(x, y, d.s * 2.2, 0, 6.283); c.fill(); }
+    c.fillStyle = `rgba(246,240,226,${(a * 0.8).toFixed(3)})`;
+    c.fillRect(x - d.s / 2, y - d.s / 2, d.s, d.s);
+  }
+  c.globalCompositeOperation = 'source-over';
 }
 function draw(t) {
   const dt = lastT == null ? 0.016 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
@@ -287,6 +314,10 @@ function draw(t) {
   planes.forEach((p, i) => {
     const g = target(i), u = p.m.uniforms;
     for (const key in g) p.s[key] += (g[key] - p.s[key]) * k;
+    // spikes ease toward the shape the text asks for; a keystroke's shiver dies away
+    const ks = reduced ? 1 : 1 - Math.exp(-dt * 5);
+    p.spk.forEach((c, j) => { const g = p.goal[j] || { x: c.x, z: c.z, h: 0, w: c.w }; c.x = g.x; c.z = g.z; c.w = g.w; c.h += (g.h - c.h) * ks; u.uSpk.value[j].set(c.x, c.z, c.h, c.w); });
+    p.kick *= Math.exp(-dt * 3.5); u.uKick.value = p.kick;
     u.uTime.value = t; u.uOp.value = p.s.op; u.uAmp.value = p.s.amp; u.uRed.value = p.s.red; u.uLit.value = p.s.lit;
     // planes drop in one after another when the page opens
     // every plane opens at once, after the last seed dot has appeared
@@ -349,8 +380,28 @@ function step(n) {
   if (reduced && running) draw(0);
 }
 function severity(x) { sevGoal = Math.max(0, Math.min(1, Number(x) || 0)); if (reduced && running) draw(0); }
+// spikes for plane i from that step's answer. Where they stand is fixed per plane (so every layer has its own
+// skyline and typing doesn't shuffle it); each 3 characters raise one more peak, and their heights come from the
+// characters themselves, so different words make different mountains.
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function text(i, str) {
+  const p = planes[i]; if (!p) return;
+  str = String(str || '');
+  if (str === p.text) return;
+  if (p.text !== '' || str !== '') p.kick = 1;
+  p.text = str;
+  const place = mulberry(1013 * (i + 1) + 77), n = Math.min(6, Math.ceil(str.length / 3));
+  const lenK = 0.55 + 0.45 * Math.min(1, str.length / 16);
+  p.goal = Array.from({ length: 6 }, (_, j) => {
+    const x = (place() * 2 - 1) * 0.62, z = (place() * 2 - 1) * 0.62, w = 0.1 + place() * 0.17 + (j === 0 ? 0.08 : 0);
+    if (j >= n) return { x, z, w, h: 0 };
+    const r = mulberry(hashStr(str.slice(j * 3, j * 3 + 3) + '|' + i + '|' + j));
+    return { x, z, w, h: (0.45 + r() * 1.25) * lenK * (j === 0 ? 1.2 : 1) };
+  });
+  if (reduced && running) draw(0);
+}
 // re-entering the page replays the build-up
 function replay() { introT = null; leadK = 0; }
 
-window.Stack = { attach, step, replay, severity, get planes() { return planes; }, get bloom() { return bloom; } };
+window.Stack = { attach, step, replay, severity, text, get planes() { return planes; }, get bloom() { return bloom; } };
 window.dispatchEvent(new Event('stack-ready'));
