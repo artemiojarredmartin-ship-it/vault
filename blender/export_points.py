@@ -84,7 +84,7 @@ for i in range(len(vp)):
 u = rng.random(len(vp)) ** 1.15            # a little denser toward the skin
 d = u * dep
 vol = vp - vn * d[:,None]
-vol, vn, vq, d = vol[keep][:NV], vn[keep][:NV], vq[keep][:NV], d[keep][:NV]
+vol, vn, vq, d, chord = vol[keep][:NV], vn[keep][:NV], vq[keep][:NV], d[keep][:NV], dep[keep][:NV]
 print('volume', len(vol), 'surface', len(sp))
 zmin, zmax = P[:,2].min(), P[:,2].max(); S = 7.9 / (zmax - zmin)
 def js(p): return np.stack([p[:,0] * S, (p[:,2] - zmin) * S - 3.9, -p[:,1] * S], 1)
@@ -93,14 +93,14 @@ head = P[Q[:,2] > 1.52]; hc = js(head.mean(0, keepdims=True))[0]
 print('scale', S, 'head centre js', hc.round(3), 'head top', ((head[:,2].max()-zmin)*S-3.9).round(3))
 sh = P[(Q[:,2] > 1.33) & (Q[:,2] < 1.39) & (np.abs(Q[:,0]) > 0.17)]
 print('shoulder y js', ((sh[:,2].mean()-zmin)*S-3.9).round(3), 'x', (np.abs(sh[:,0]).mean()*S).round(3))
-def pack(p, n, prt, depth):
+def pack(p, n, prt, depth, ch):
     k = len(p); o = rng.permutation(k)
-    p, n, prt, depth = js(p)[o], jn(n)[o], prt[o], depth[o] * S
+    p, n, prt, depth, ch = js(p)[o], jn(n)[o], prt[o], depth[o] * S, ch[o]
     rec = np.zeros(k, dtype=[('p','<i2',3),('n','i1',3),('d','u1'),('t','u1'),('x','u1')])
     rec['p'] = np.clip(np.round(p * 7000), -32767, 32767); rec['n'] = np.clip(np.round(n * 127), -127, 127)
-    rec['d'] = np.clip(np.round(depth / 0.6 * 255), 0, 255); rec['t'] = prt
+    rec['d'] = np.clip(np.round(depth / 0.6 * 255), 0, 255); rec['t'] = prt; rec['x'] = np.clip(np.round(ch / 0.4 * 255), 0, 255)   # body thickness through this point (m)
     return rec.tobytes()
-out = struct.pack('<4sII', b'HALO', len(vol), len(sp)) + pack(vol, vn, part(vq), d) + pack(sp, sn, part(sq), np.zeros(len(sp)))
+out = struct.pack('<4sII', b'HALO', len(vol), len(sp)) + pack(vol, vn, part(vq), d, chord) + pack(sp, sn, part(sq), np.zeros(len(sp)), np.zeros(len(sp)))
 open('/Users/jarredmartin/vault/assets/hero/figure.bin', 'wb').write(out)
 print('bytes', len(out))
 # preview render of the smoothed, posed surface for checking
@@ -109,5 +109,5 @@ ob = bpy.data.objects.new('chk', me); bpy.context.scene.collection.objects.link(
 sc = bpy.context.scene; cam = bpy.data.cameras.new('c'); cam.type='ORTHO'; cam.ortho_scale=2.0
 co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co
 sc.render.engine='BLENDER_WORKBENCH'; sc.render.resolution_x=500; sc.render.resolution_y=600
-co.location=(0,-5,1.45); cam.ortho_scale=0.7; co.rotation_euler=(1.5708,0,0)
+co.location=(0,-5,0.88); cam.ortho_scale=2.0; co.rotation_euler=(1.5708,0,0)
 sc.render.filepath='/private/tmp/claude-501/-Users-jarredmartin/e3516425-3d7c-4d3e-90da-1d28bdb7d051/scratchpad/final_front.png'; bpy.ops.render.render(write_still=True)

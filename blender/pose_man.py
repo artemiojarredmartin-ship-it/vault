@@ -10,6 +10,22 @@ import bpy, mathutils
 from mathutils import Vector, Matrix
 import common
 O = common.load()
+# athletic build: broader shoulders and upper back, a slightly narrower waist (a gentle V), arms moved out to match
+SH = 0.024
+def sm(a, b, x):
+    t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
+for v in O.data.vertices:
+    x, z = v.co.x, v.co.z; ax = abs(x); sgn = 1 if x >= 0 else -1
+    arm = ax > 0.2 and 0.6 < z < 1.36
+    if arm:
+        v.co.x += sgn * SH
+        continue
+    up = SH * sm(1.0, 1.3, z) * (1 - sm(1.45, 1.53, z)) * sm(0.04, 0.17, ax)
+    waist = 0.035 * sm(0.9, 1.02, z) * (1 - sm(1.08, 1.2, z))
+    v.co.x = sgn * (ax + up) * (1 - waist)
+    # a touch more chest
+    if 1.18 < z < 1.42 and v.co.y < 0:
+        v.co.y -= 0.008 * sm(1.18, 1.3, z) * (1 - sm(1.36, 1.42, z)) * (1 - sm(0.05, 0.2, ax))
 O.modifiers[0].levels = 2; O.modifiers[0].render_levels = 2
 # featureless head: heavy smoothing above the chin
 vg = O.vertex_groups.new(name='smoothhead')
@@ -27,10 +43,11 @@ def B(name, h, t, parent=None, connect=False):
 B('spine', (0,0.02,0.92), (0,0.03,1.15)); B('chest', (0,0.03,1.15), (0,0.03,1.40), 'spine', True)
 B('neck', (0,0.03,1.40), (0,0.0,1.52), 'chest', True); B('head', (0,0,1.52), (0,0,1.70), 'neck', True)
 for s, n in ((1,'L'), (-1,'R')):
-    B('clav.'+n, (0.03*s,0.02,1.38), (0.15*s,0.05,1.38), 'chest')
-    B('uarm.'+n, (0.17*s,0.05,1.36), (0.28*s,0.03,1.06), 'clav.'+n)
-    B('farm.'+n, (0.28*s,0.03,1.06), (0.38*s,-0.03,0.85), 'uarm.'+n, True)
-    B('hand.'+n, (0.38*s,-0.03,0.85), (0.41*s,-0.05,0.72), 'farm.'+n, True)
+    k = SH
+    B('clav.'+n, (0.03*s,0.02,1.38), ((0.15+k)*s,0.05,1.38), 'chest')
+    B('uarm.'+n, ((0.17+k)*s,0.05,1.36), ((0.28+k)*s,0.03,1.06), 'clav.'+n)
+    B('farm.'+n, ((0.28+k)*s,0.03,1.06), ((0.38+k)*s,-0.03,0.85), 'uarm.'+n, True)
+    B('hand.'+n, ((0.38+k)*s,-0.03,0.85), ((0.41+k)*s,-0.05,0.72), 'farm.'+n, True)
     B('thigh.'+n, (0.09*s,0.0,0.92), (0.11*s,-0.01,0.48), 'spine')
     B('shin.'+n, (0.11*s,-0.01,0.48), (0.15*s,0.04,0.10), 'thigh.'+n, True)
     B('foot.'+n, (0.15*s,0.04,0.10), (0.16*s,-0.10,0.02), 'shin.'+n, True)

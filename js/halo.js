@@ -25,8 +25,9 @@ const TUNE = Object.assign({
   dust: small ? 500 : 1100,      // room dust
   size: 1.9,                     // point size in CSS px
   alpha: 0.5,
-  rimAlpha: 1.3,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
-  bloom: 1.0, bloomRadius: 0.55, bloomThreshold: 0.2,
+  core: 0.7,                     // extra light at the chest
+  rimAlpha: 1.1,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
+  bloom: 0.95, bloomRadius: 0.55, bloomThreshold: 0.2,
   grain: 0.12, flicker: 0.018,   // film treatment
   fill: 0.76                     // figure height as a share of the hero height
 }, window.HALO_TUNE || {});
@@ -570,16 +571,18 @@ function addBody(body, drift, rim) {
   if (reduced && !window.__booting) draw(9);
 }
 // how bright a point is: strongest in the head and chest, fading and loosening down the legs
-function shade(x, y, part) {
-  // a smooth fall of light from the head down to the feet (y runs about -3.9 at the soles to 4.0 at the crown)
+function shade(x, y, part, chord) {
+  // even light everywhere: thick parts (chest, hips) stack many more points along the view, so each point there
+  // is dimmer, which makes the glow read evenly from head to feet; the core keeps a little extra
+  const even = part === 0 ? 0.62 : chord > 0 ? Math.pow(Math.min(1, 0.075 / chord), 0.6) : 1;   // the head glows evenly
   const k = Math.min(1, Math.max(0, (y + 3.9) / 7.9));
-  let b = 0.55 + 0.45 * Math.pow(k, 1.2);
-  if (part === 0) b = Math.max(b, 0.92);
-  if (part === 1) b *= 0.86 + 0.3 * Math.exp(-(x * x) / 0.35);   // brighter down the middle of the chest
-  if (part === 2) b *= 0.92;
-  return b * (0.72 + Math.random() * 0.28);
+  let b = 0.78 + 0.22 * k;
+  const core = Math.exp(-(x * x) / 0.3) * Math.exp(-Math.pow((y - 1.6) / 1.6, 2));   // the chest and solar plexus
+  b *= 1 + TUNE.core * core;
+  if (part === 0) b *= 1.08;
+  return b * even * (0.75 + Math.random() * 0.25);
 }
-// figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, pad
+// figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, uint8 body thickness (*0.4/255 m)
 function readFigure(buf) {
   const dv = new DataView(buf);
   if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'HALO') throw new Error('figure.bin');
@@ -590,7 +593,7 @@ function readFigure(buf) {
     for (let k = 0; k < count && i < want; k++) {
       const o = 12 + (start + k) * 12;
       const x = dv.getInt16(o, true) / 7000, y = dv.getInt16(o + 2, true) / 7000, z = dv.getInt16(o + 4, true) / 7000;
-      const depth = dv.getUint8(o + 9) * 0.6 / 255, part = dv.getUint8(o + 10);
+      const depth = dv.getUint8(o + 9) * 0.6 / 255, part = dv.getUint8(o + 10), chord = dv.getUint8(o + 11) * 0.4 / 255;
       const low = Math.min(1, Math.max(0, (0.6 - y) / 4.4));
       if (keepFn && Math.random() > keepFn(y, part, low)) continue;
       pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
@@ -598,7 +601,7 @@ function readFigure(buf) {
       rnd[i * 4] = Math.random(); rnd[i * 4 + 1] = Math.random(); rnd[i * 4 + 2] = Math.random();
       // how loosely the point holds on: near the skin, and more so down the legs where the figure breaks up
       rnd[i * 4 + 3] = Math.min(1, Math.max(0, 1 - depth / 0.09) * (part >= 2 ? 0.7 : 0.55) + low * 0.45);
-      bri[i] = shade(x, y, part); prt[i] = part;
+      bri[i] = shade(x, y, part, chord); prt[i] = part;
       i++;
     }
     return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3) };
@@ -611,7 +614,7 @@ function readFigure(buf) {
   return { body, drift, rim };
 }
 function loadFigure() {
-  const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.2.0'), import.meta.url);
+  const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.3.4'), import.meta.url);
   fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(buf => { const f = readFigure(buf); addBody(f.body, f.drift, f.rim); })
     .catch(() => {
