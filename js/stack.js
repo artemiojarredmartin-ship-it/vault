@@ -262,6 +262,8 @@ window.addEventListener('scroll', () => { if (reduced && running) overlay(0); },
 
 function attach(el) {
   if (el && el === stage && canvas && el.contains(canvas)) return;
+  // a re-render inside the page (any click) swaps in a new stage element: carry on without fading back in
+  const swap = !!(stage && running && el);
   if (stage) { ro.unobserve(stage); io.unobserve(stage); }
   stage = el || null; sect = stage ? stage.closest('.stk') : null;
   if (!stage) { running = false; introT = null; return; }
@@ -271,8 +273,9 @@ function attach(el) {
   ro.observe(stage); io.observe(stage);
   running = true;
   frame();
+  if (swap) { stage.style.transition = 'none'; stage.classList.add('on'); place((performance.now() - t0) / 1000); camera.updateMatrixWorld(); overlay(0); }
   if (reduced) draw(0); else kick();
-  requestAnimationFrame(() => stage && stage.classList.add('on'));
+  if (!swap) requestAnimationFrame(() => stage && stage.classList.add('on'));
 }
 function step(n) {
   n = Math.max(0, Math.min(N - 1, n | 0));
