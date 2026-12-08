@@ -1618,7 +1618,7 @@
     if (!Cloud.available()) return head + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server. Check your connection and reload.</p></div>`;
     const ls = (Cloud.profile() && cloud.leagues) || [];
     const list = ls.length ? `<div class="lg-list">${ls.map(leagueCard).join('')}</div>`
-      : `<div class="panel empty-state"><div class="es-mark">${ICON.gilded}</div><h2 class="display">No tables yet.</h2><p class="muted">Start your own league, or ask a friend for their invite code.</p></div>`;
+      : `<div class="panel empty-state"><div class="es-mark">${ICON.gilded}</div><h2 class="display">No campaigns yet.</h2><p class="muted">Start your own league, or ask a friend for their invite code.</p></div>`;
     return head + list + `<div class="lg-actions"><a class="btn primary gilt add-league" href="#/leagues/new">${ICON.plus}<span>Add league</span></a>
       <form data-form="cloud-code" class="code-inline"><label class="sr-only" for="join-code">Invite code</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>`;
   }

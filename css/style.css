@@ -1,3 +1,7 @@
+/* v3.7.9 Vault Sans: our own all-caps face drawn like the VAULT wordmark (tools/make_font.py) */
+@font-face { font-family: "Vault Sans"; src: url("../assets/fonts/vault-sans-300.woff2?v=1") format("woff2"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "Vault Sans"; src: url("../assets/fonts/vault-sans-400.woff2?v=1") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Vault Sans"; src: url("../assets/fonts/vault-sans-700.woff2?v=1") format("woff2"); font-weight: 700; font-display: swap; }
 /* Vault v2 — "Instrument".
    One world: a machined titanium instrument that keeps a league's score.
    Matte black ground, brushed-metal controls, engraved wide type, real proof photos.
@@ -39,9 +43,9 @@
   --soon: #e0b866;
 
   /* type */
-  --font: "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --display: "Michroma", "Montserrat", system-ui, sans-serif;
-  --mono: "Michroma", ui-monospace, "SF Mono", Menlo, monospace;
+  --font: "Vault Sans", "Michroma", system-ui, sans-serif;
+  --display: "Vault Sans", "Michroma", system-ui, sans-serif;
+  --mono: "Vault Sans", "Michroma", ui-monospace, monospace;
   --t-xs: .78rem;
   --t-sm: .875rem;
   --t-base: 1rem;
