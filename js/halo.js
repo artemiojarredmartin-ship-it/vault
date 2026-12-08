@@ -186,6 +186,10 @@ uniform float uShoulder;
 uniform float uReach;
 attribute vec3 aPos2; attribute vec3 aNor2;
 vec3 src() { float m = uReach * uReach * (3.0 - 2.0 * uReach); return mix(position, aPos2, m); }
+// in the offer pose the legs come together and stack up, so they're dimmed there
+float legDim(float part) { float m = uReach * uReach * (3.0 - 2.0 * uReach); return 1.0 - 0.35 * m * step(2.5, part); }
+// arms are thin, so the outline and the few points across them read brighter than the torso: hold them back
+float armDim(float part) { return 1.0 - 0.3 * step(1.5, part) * step(part, 2.5); }
 vec3 srcN(vec3 n) { float m = uReach * uReach * (3.0 - 2.0 * uReach); return normalize(mix(n, aNor2, m)); }
 vec3 pose(vec3 p, float t, float part){
   // breathing: the chest swells a touch
@@ -235,7 +239,7 @@ void main(){
   // entrance: start scattered, gather into the body
   p += n * (1.0 - uForm) * 2.6 * (0.4 + aRand.z);
   float born = smoothstep(0.0, 0.06, life);
-  vA = aBright * uAlpha * (1.0 - dis) * mix(1.0, born, 0.6) * (0.25 + 0.75 * uForm);
+  vA = aBright * uAlpha * (1.0 - dis) * mix(1.0, born, 0.6) * (0.25 + 0.75 * uForm) * legDim(aPart) * armDim(aPart);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize * uPixel * (0.55 + 0.9 * aRand.z) * (1.0 - 0.35 * edge);
@@ -259,7 +263,7 @@ void main(){
   vec3 nv = normalize(normalMatrix * srcN(aNormal));
   float edge = 1.0 - abs(nv.z);
   float rim = pow(edge, 2.6);
-  vA = rim * uRim * (0.55 + 0.45 * aBright) * (1.0 - dis) * uForm;
+  vA = rim * uRim * (0.55 + 0.45 * aBright) * (1.0 - dis) * uForm * legDim(aPart) * armDim(aPart);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize * uPixel * (0.5 + 0.5 * aRand.z);
@@ -276,7 +280,7 @@ void main(){
   vec3 base = pose(src(), uTime, aPart);
   vec3 n = curl3(base * 0.6 + vec3(0.0, uTime * 0.1, aRand.z * 4.0));
   vec3 p = base + srcN(aNormal) * (0.04 + life * (0.5 + 0.9 * aRand.z)) + vec3(0.0, life * 0.55, 0.0) + n * life * 0.35;
-  vA = sin(3.14159 * life) * aBright * uAlpha * 0.9 * uForm;
+  vA = sin(3.14159 * life) * aBright * uAlpha * 0.9 * uForm * legDim(aPart) * armDim(aPart);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize * uPixel * (0.4 + 0.6 * aRand.w);
