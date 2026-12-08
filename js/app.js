@@ -196,6 +196,7 @@
     return bets.concat(reds).sort((a, b) => a.item.deadline - b.item.deadline);
   }
   window.addEventListener('hashchange', () => applyRoute());
+  window.addEventListener('stack-ready', () => { if (ui.tab === 'create' && window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf) window.Stack.step(ui.cf.step); } });
 
   // ---------- render ----------
   function render() {
@@ -1384,6 +1385,7 @@
   async function afterRender() {
     mountIntro();
     if (window.Halo) window.Halo.attach(app.querySelector('.halo-stage'));
+    if (window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf && ui.tab === 'create') window.Stack.step(ui.cf.step); }
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
@@ -1659,11 +1661,32 @@
   // ---------- create flow ----------
   const DUR = { days: [1, 90], weeks: [1, 26], months: [1, 12] };
   function cf0() { return { step: 0, name: '', unit: 'weeks', n: 4, count: 3, pick: { p: false, r: false, none: false }, punish: { tier: 'mark', text: '' }, reward: { tier: 'sovereign', text: '' }, habits: [], openCat: null, confirmNone: false }; }
+  // The create page is a cross-section: a wireframe stack (js/stack.js) with one plane per step. Labels sit
+  // beside the planes (finished ones are buttons that jump back), and a leader line runs from the lit plane
+  // to the form panel.
+  const CF_STEPS = [['Name', 'name'], ['Season', 'dur'], ['Commitment', 'count'], ['Stakes', 'stakes'], ['Habits', 'habits']];
   function createView() {
     const c = ui.cf || (ui.cf = cf0());
-    return `<section class="cf" aria-label="Start a league">
-      <aside class="cf-stack" aria-label="Your league so far">${summaryStack(c)}</aside>
-      <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
+    const pad = (i) => String(i).padStart(2, '0');
+    const stakes = c.pick.none && !c.pick.p && !c.pick.r ? 'For pride' : [c.pick.p && League.PUNISH_TIERS[c.punish.tier].label, c.pick.r && League.REWARD_TIERS[c.reward.tier].label].filter(Boolean).join(' · ');
+    const val = [c.step > 0 && esc(c.name), c.step > 1 && durLabel(c.n, c.unit), c.step > 2 && `${plural(c.count, 'habit')} each`, c.step > 3 && stakes, c.step > 4 || (c.step === 4 && c.habits.length) ? `${c.habits.length} / ${c.count}` : ''];
+    const labs = CF_STEPS.map(([k, key], i) => {
+      const st = i < c.step ? 'done' : i === c.step ? 'on' : '';
+      const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
+      return `<li class="stk-lab ${st}" data-i="${i}">${i < c.step ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Change ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
+    }).join('');
+    return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league">
+      <div class="stk-stage" aria-hidden="true"></div>
+      <svg class="stk-lead" aria-hidden="true"><path/><circle class="stk-ring" r="8"/><circle class="stk-dot" r="2.6"/><rect class="stk-end" width="6" height="6"/></svg>
+      <div class="stk-top" aria-hidden="true"><i></i><span>League setup <b>|</b> New table</span><i></i></div>
+      <p class="stk-tag" aria-hidden="true">Season dynamic</p>
+      <ol class="stk-labs" aria-label="Your league so far">${labs}</ol>
+      <div class="stk-panel">
+        <p class="stk-kick"><span>${pad(c.step + 1)}</span><span class="stk-of">/ ${pad(CF_STEPS.length)}</span><span class="stk-kn">${CF_STEPS[c.step][0]}</span></p>
+        <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
+      </div>
+      <div class="stk-legend" aria-hidden="true"><span>Open</span><i></i><span>Locked in</span></div>
+      <p class="stk-foot" aria-hidden="true">League analysis ${c.step + 1}</p>
       ${c.confirmNone ? noneModal() : ''}${c.openCat ? catPanel(c, 'cf') : ''}
     </section>`;
   }
@@ -1683,7 +1706,7 @@
     return out.join('');
   }
   function cfStep(c) {
-    const dots = `<div class="cf-dots" aria-hidden="true">${[0, 1, 2, 3, 4].map(i => `<i class="${i < c.step ? 'done' : i === c.step ? 'on' : ''}"></i>`).join('')}</div>`;
+    const dots = '';
     if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
         <label class="cf-q display" for="cf-name">Name your league</label>
         <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Grind House" value="${esc(c.name)}">
@@ -1985,6 +2008,36 @@
     cloud.seen[d.league.id] = new Set(proofs.map(e => e.id));
   }
 
+  // the Start button grows into the next page: its outline expands to fill the screen, the page swaps
+  // underneath, then the cover lifts while the stack builds itself
+  function growInto(btn, hash) {
+    if (Stage.reduced() || !btn) { go(hash); return; }
+    const r = btn.getBoundingClientRect();
+    const g = document.createElement('div');
+    g.className = 'grow'; g.setAttribute('aria-hidden', 'true');
+    g.innerHTML = `<span class="grow-l">${esc(btn.textContent.trim())}</span><i class="grow-x"></i><i class="grow-y"></i>`;
+    const W = innerWidth, H = innerHeight;
+    const inset = (t, rt, b, l) => `inset(${t}px ${rt}px ${b}px ${l}px)`;
+    g.style.clipPath = inset(r.top, W - r.right, H - r.bottom, r.left);
+    g.style.setProperty('--gx', (r.left + r.width / 2) + 'px'); g.style.setProperty('--gy', (r.top + r.height / 2) + 'px');
+    document.body.appendChild(g);
+    const a = g.animate([
+      { clipPath: inset(r.top, W - r.right, H - r.bottom, r.left) },
+      { clipPath: inset(r.top, 0, H - r.bottom, 0), offset: .45 },
+      { clipPath: inset(0, 0, 0, 0) }
+    ], { duration: 1000, easing: 'cubic-bezier(.76, 0, .24, 1)', fill: 'forwards' });
+    g.querySelector('.grow-l').animate([{ opacity: 1, letterSpacing: '.14em' }, { opacity: 0, letterSpacing: '.6em' }], { duration: 700, delay: 250, easing: 'ease-out', fill: 'forwards' });
+    a.finished.then(() => {
+      const lift = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.documentElement.classList.remove('no-vt');
+        if (window.Stack) window.Stack.replay();
+        g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).finished.then(() => g.remove());
+      }));
+      document.documentElement.classList.add('no-vt');
+      if (location.hash === hash) { go(hash); lift(); } else { addEventListener('hashchange', lift, { once: true }); go(hash); }
+    });
+  }
+
   // finalize a create step: the answer dissolves here and resolves into the summary stack
   function cfAdvance(fromEl, sel, next, mutate) {
     const c = ui.cf;
@@ -2084,7 +2137,7 @@
         form.elements['t' + slot].value = btn.dataset.g; rebalance(form); if (form.dataset.form === 'cloud-create') updateTicket(form); Sfx.chip(); break;
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
-      case 'hero-start': go('#/leagues/new'); break;
+      case 'hero-start': growInto(btn, '#/leagues/new'); break;
       case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to < c.step) { c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
       case 'cf-unit': { const c = ui.cf; c.unit = btn.dataset.u; const [lo, hi] = DUR[c.unit]; c.n = Math.min(hi, Math.max(lo, c.n)); ui.noStagger = true; render(); break; }
       case 'cf-count': { const c = ui.cf; c.count = Math.min(15, Math.max(1, c.count + Number(btn.dataset.d))); ui.noStagger = true; render(); Sfx.chip(); break; }

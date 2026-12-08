@@ -1,0 +1,287 @@
+/* Vault — the create-league stack. A tall wireframe box with one undulating wire plane per create step
+ * (name, season, habit count, stakes, habits), drawn like a scientific cross-section: cream lines that run
+ * red where a plane sags, a cluster of wire spheres, falling streaks, a fine grid on the box walls.
+ * The active step's plane is lit and moving; finished ones settle; later ones wait, dim and flat.
+ * Every frame it also places the HTML around it: the step labels beside each plane (.stk-lab) and the
+ * leader line (.stk-lead) from the active plane to the form (.stk-panel).
+ *
+ * window.Stack.attach(el)   put the canvas in el (.stk-stage, call after each render; null pauses)
+ * window.Stack.step(n)      light plane n
+ * Reduced motion: still frames. No WebGL: the section gets .stk-flat and CSS lays the labels out as a list.
+ */
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small = Math.min(screen.width, screen.height) < 700;
+const N = 5;
+const W = 4, D = 4, H = 9;                       // the box
+const PY = [3.05, 1.55, 0.1, -1.4, -2.95];       // plane heights, top to bottom = step order
+const GRID = small ? 44 : 64;                    // lines per side of a plane
+const CREAM = new THREE.Color('#f3ead2'), HOT = new THREE.Color('#ff3b2f');
+
+let renderer, scene, camera, composer, bloom, canvas, stage, sect, ok = true;
+let running = false, visible = true, raf = 0, lastT = null, introT = null;
+const t0 = performance.now();
+let cur = 0, leadK = 0, view = { w: 1, h: 1, mobile: false };
+const planes = [], extras = [];
+const tmp = new THREE.Vector3();
+
+const NOISE = /* glsl */`
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), u.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), u.x), u.y); }`;
+
+// the plane's surface: a bowl that sags in the middle, roughened by noise, rippling while lit
+const SURF = /* glsl */`
+uniform float uTime, uAmp, uSeed, uLit, uIntro;
+${NOISE}
+float surf(vec2 q, out float sag){
+  float r2 = dot(q, q);
+  float bowl = 1.0 - smoothstep(0.0, 2.0, r2);
+  float n = vn(q * 1.5 + vec2(uSeed, uTime * 0.05)) * 0.65 + vn(q * 3.3 - vec2(uTime * 0.07, uSeed * 1.7)) * 0.35;
+  sag = uAmp * bowl * (0.45 + 1.0 * n);
+  float wave = sin(q.x * 3.1 + uTime * 0.8 + uSeed) * sin(q.y * 2.7 - uTime * 0.6) * 0.07 * uLit * bowl;
+  return -sag + wave + (n - 0.5) * 0.22 * uAmp;
+}`;
+
+function planeMat(seed) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uAmp: { value: 0.2 }, uSeed: { value: seed }, uLit: { value: 0 }, uIntro: { value: 0 },
+      uOp: { value: 0.15 }, uRed: { value: 0.1 }, uCream: { value: CREAM }, uHot: { value: HOT } },
+    vertexShader: /* glsl */`${SURF}
+      varying float vSag, vEdge;
+      void main(){
+        vec2 q = position.xz; float sag;
+        float y = surf(q, sag);
+        vSag = clamp(sag / max(0.05, uAmp * 1.25), 0.0, 1.0);
+        vEdge = 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y)));
+        float k = uIntro;
+        vec3 p = vec3(q.x * ${(W / 2 * 0.94).toFixed(3)} * (0.6 + 0.4 * k), y * k + (1.0 - k) * 1.6, q.y * ${(D / 2 * 0.94).toFixed(3)} * (0.6 + 0.4 * k));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uOp, uRed, uIntro; uniform vec3 uCream, uHot;
+      varying float vSag, vEdge;
+      void main(){
+        float hot = smoothstep(0.12, 0.85, vSag) * uRed;
+        vec3 c = mix(uCream, uHot, hot);
+        float a = uOp * uIntro * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot);
+        gl_FragColor = vec4(c, a);
+      }`
+  });
+}
+function gridGeo() {
+  const v = [], s = 2 / GRID;
+  for (let i = 0; i <= GRID; i++) {
+    const a = -1 + i * s;
+    for (let j = 0; j < GRID; j++) {
+      const b0 = -1 + j * s, b1 = b0 + s;
+      v.push(b0, 0, a, b1, 0, a, a, 0, b0, a, 0, b1);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g;
+}
+function lines(verts, op, color = 0xffffff) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const m = new THREE.LineBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending });
+  const l = new THREE.LineSegments(g, m); l.userData.op = op; return l;
+}
+// fine grid on the box walls (the dense mesh in the reference)
+function wallGrid() {
+  const v = [], hw = W / 2 * 0.985, hd = D / 2 * 0.985, hh = H / 2 * 0.985, st = 0.16;
+  for (let y = -hh; y <= hh; y += st) v.push(-hw, y, -hd, hw, y, -hd, hw, y, -hd, hw, y, hd, hw, y, hd, -hw, y, hd, -hw, y, hd, -hw, y, -hd);
+  for (let x = -hw; x <= hw + 1e-6; x += st) v.push(x, -hh, -hd, x, hh, -hd, x, -hh, hd, x, hh, hd, x, hh, -hd, x, hh, hd);
+  for (let z = -hd; z <= hd + 1e-6; z += st) v.push(-hw, -hh, z, -hw, hh, z, hw, -hh, z, hw, hh, z, -hw, hh, z, hw, hh, z);
+  return lines(v, 0.035);
+}
+function spheres() {
+  const v = [], rnd = mulberry(7);
+  for (let i = 0; i < (small ? 26 : 42); i++) {
+    const r = 0.22 + rnd() * 0.3;
+    const g = new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(r, 1));
+    const cx = (rnd() * 2 - 1) * (W / 2 - r - 0.1), cz = (rnd() * 2 - 1) * (D / 2 - r - 0.1);
+    const cy = 0.7 + (rnd() * 2 - 1) * 0.55 + (rnd() < 0.35 ? -1.5 : 0);
+    const p = g.attributes.position.array;
+    for (let k = 0; k < p.length; k += 3) v.push(p[k] + cx, p[k + 1] + cy, p[k + 2] + cz);
+    g.dispose();
+  }
+  return lines(v, 0.07);
+}
+// thin streaks falling through the stack
+function streaks() {
+  const n = small ? 120 : 220, pos = [], seed = [], rnd = mulberry(3);
+  for (let i = 0; i < n; i++) {
+    const x = (rnd() * 2 - 1) * W / 2 * 0.9, z = (rnd() * 2 - 1) * D / 2 * 0.9, y0 = rnd() * H, sp = 0.25 + rnd() * 0.7, len = 0.25 + rnd() * 0.9;
+    pos.push(x, 0, z, x, 1, z); seed.push(y0, sp, len, y0, sp, len);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aS', new THREE.Float32BufferAttribute(seed, 3));
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uOp: { value: 0.16 } },
+    vertexShader: /* glsl */`uniform float uTime; attribute vec3 aS; varying float vA;
+      void main(){ float head = ${(H / 2).toFixed(2)} - mod(aS.x + uTime * aS.y, ${H.toFixed(2)});
+        float y = head + position.y * aS.z;
+        vA = (1.0 - position.y) * smoothstep(${(-H / 2).toFixed(2)}, ${(-H / 2 + 1).toFixed(2)}, y) * (1.0 - smoothstep(${(H / 2 - 1).toFixed(2)}, ${(H / 2).toFixed(2)}, y));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, y, position.z, 1.0); }`,
+    fragmentShader: /* glsl */`uniform float uOp; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.95, 0.93, 0.88), uOp * vA); }`
+  });
+  return new THREE.LineSegments(g, m);
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function build() {
+  canvas = document.createElement('canvas');
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
+  catch (e) { ok = false; return; }
+  renderer.setPixelRatio(small ? Math.min(devicePixelRatio || 1, 2) : Math.min(devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x000000, 0);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(26, 1, 0.1, 200);
+  // the box: two frames (the outer one a touch larger and fainter) and the fine wall grid
+  const box = new THREE.BoxGeometry(W, H, D);
+  const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }));
+  const e2 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W * 1.07, H * 1.035, D * 1.07)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
+  e1.userData.op = 0.42; e2.userData.op = 0.16;
+  extras.push(e1, e2, wallGrid(), spheres());
+  const fall = streaks(); extras.push(fall);
+  extras.forEach(o => scene.add(o));
+  const geo = gridGeo();
+  for (let i = 0; i < N; i++) {
+    const m = planeMat(i * 3.7 + 1.3), l = new THREE.LineSegments(geo, m);
+    l.position.y = PY[i]; l.renderOrder = 2; scene.add(l);
+    planes.push({ l, m, s: { op: 0.15, amp: 0.2, red: 0.1, lit: 0 } });
+  }
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 0.35);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+
+// what each plane should look like for the current step
+function target(i) {
+  if (i === cur) return { op: 0.62, amp: 0.85 + i * 0.12, red: 1, lit: 1 };
+  if (i < cur) return { op: 0.36, amp: 0.55 + i * 0.1, red: 0.8, lit: 0.25 };
+  return { op: 0.2, amp: 0.32 + i * 0.06, red: 0.45, lit: 0 };
+}
+
+function frame() {
+  const r = stage.getBoundingClientRect();
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  view = { w, h, mobile: w < 760 };
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  camera.aspect = w / h;
+  // fit the box's height into a share of the stage, then slide it to its spot on screen
+  const fit = view.mobile ? 0.8 : 0.8;
+  const dist = (H * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / fit;
+  camera.userData.dist = dist;
+  const sx = view.mobile ? 0.6 : (w > 1100 ? 0.36 : 0.33), sy = view.mobile ? 0.55 : 0.52;
+  camera.setViewOffset(w, h, (0.5 - sx) * w, (0.5 - sy) * h, w, h);
+  camera.updateProjectionMatrix();
+}
+function place(t) {
+  const a = 0.6 + Math.sin(t * 0.11) * 0.06, e = 0.3 + Math.sin(t * 0.07) * 0.025, d = camera.userData.dist || 30;
+  camera.position.set(Math.sin(a) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d);
+  camera.lookAt(0, -0.1, 0);
+}
+function toScreen(x, y, z) {
+  tmp.set(x, y, z).project(camera);
+  return { x: (tmp.x * 0.5 + 0.5) * view.w, y: (-tmp.y * 0.5 + 0.5) * view.h };
+}
+// labels beside each plane and the leader line from the lit plane to the form
+function overlay(dt) {
+  if (!sect) return;
+  const sr = sect.getBoundingClientRect(), gr = stage.getBoundingClientRect();
+  const ox = gr.left - sr.left, oy = gr.top - sr.top;
+  sect.querySelectorAll('.stk-lab').forEach(el => {
+    const i = Number(el.dataset.i), p = toScreen(-W / 2, PY[i] - 0.1, D / 2);
+    el.style.left = (ox + p.x) + 'px'; el.style.top = (oy + p.y) + 'px';
+  });
+  const lead = sect.querySelector('.stk-lead'), panel = sect.querySelector('.stk-panel');
+  if (!lead || !panel) return;
+  const pr = panel.getBoundingClientRect();
+  const P = toScreen(W / 2, PY[cur] - 0.05, D * 0.12); P.x += ox; P.y += oy;
+  let A, mid;
+  if (!view.mobile) {
+    A = { x: pr.left - sr.left, y: pr.top - sr.top + 30 };
+    const bx = P.x + Math.max(24, (A.x - P.x) * 0.38);
+    mid = `L${bx.toFixed(1)} ${P.y.toFixed(1)} L${(A.x - 28).toFixed(1)} ${A.y.toFixed(1)}`;
+  } else {
+    A = { x: pr.left - sr.left + pr.width * 0.78, y: pr.top - sr.top };
+    mid = `L${(P.x + 22).toFixed(1)} ${P.y.toFixed(1)} L${A.x.toFixed(1)} ${(A.y - 26).toFixed(1)}`;
+  }
+  const path = lead.querySelector('path');
+  path.setAttribute('d', `M${P.x.toFixed(1)} ${P.y.toFixed(1)} ${mid} L${A.x.toFixed(1)} ${A.y.toFixed(1)}`);
+  leadK = reduced ? 1 : Math.min(1, leadK + dt / 0.75);
+  const len = path.getTotalLength(), k = 1 - Math.pow(1 - leadK, 3);
+  path.style.strokeDasharray = `${(len * k).toFixed(1)} ${len.toFixed(1)}`;
+  lead.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', P.x.toFixed(1)); c.setAttribute('cy', P.y.toFixed(1)); });
+  const end = lead.querySelector('.stk-end');
+  if (end) { end.setAttribute('x', (A.x - 3).toFixed(1)); end.setAttribute('y', (A.y - 3).toFixed(1)); end.style.opacity = k > 0.97 ? 1 : 0; }
+}
+function draw(t) {
+  const dt = lastT == null ? 0.016 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+  if (introT == null) introT = t;
+  const k = reduced ? 1 : 1 - Math.exp(-dt * 3.2);
+  planes.forEach((p, i) => {
+    const g = target(i), u = p.m.uniforms;
+    for (const key in g) p.s[key] += (g[key] - p.s[key]) * k;
+    u.uTime.value = t; u.uOp.value = p.s.op; u.uAmp.value = p.s.amp; u.uRed.value = p.s.red; u.uLit.value = p.s.lit;
+    // planes drop in one after another when the page opens
+    const it = reduced ? 1 : Math.min(1, Math.max(0, (t - introT - 0.25 - i * 0.16) / 1.1));
+    u.uIntro.value = 1 - Math.pow(1 - it, 3);
+  });
+  const ex = reduced ? 1 : Math.min(1, Math.max(0, (t - introT) / 1.2));
+  extras.forEach(o => {
+    if (o.material.uniforms) { o.material.uniforms.uTime.value = t; o.material.uniforms.uOp.value = 0.16 * ex; }
+    else o.material.opacity = o.userData.op * ex;
+  });
+  place(reduced ? 0 : t);
+  camera.updateMatrixWorld();
+  composer.render();
+  overlay(dt);
+}
+function loop() {
+  raf = 0;
+  if (!running || !visible || document.hidden) return;
+  draw((performance.now() - t0) / 1000);
+  raf = requestAnimationFrame(loop);
+}
+function kick() { if (!raf && running && visible && !document.hidden && !reduced) raf = requestAnimationFrame(loop); }
+
+const ro = new ResizeObserver(() => { if (stage && renderer) { frame(); if (reduced) draw(0); } });
+const io = new IntersectionObserver((es) => { visible = es[0] ? es[0].isIntersecting : true; kick(); });
+document.addEventListener('visibilitychange', kick);
+window.addEventListener('scroll', () => { if (reduced && running) overlay(0); }, { passive: true });
+
+function attach(el) {
+  if (el && el === stage && canvas && el.contains(canvas)) return;
+  if (stage) { ro.unobserve(stage); io.unobserve(stage); }
+  stage = el || null; sect = stage ? stage.closest('.stk') : null;
+  if (!stage) { running = false; introT = null; return; }
+  if (!renderer && ok) build();
+  if (!ok) { if (sect) sect.classList.add('stk-flat'); return; }
+  stage.appendChild(canvas);
+  ro.observe(stage); io.observe(stage);
+  running = true;
+  frame();
+  if (reduced) draw(0); else kick();
+  requestAnimationFrame(() => stage && stage.classList.add('on'));
+}
+function step(n) {
+  n = Math.max(0, Math.min(N - 1, n | 0));
+  if (n !== cur) leadK = 0;
+  cur = n;
+  if (reduced && running) draw(0);
+}
+// re-entering the page replays the build-up
+function replay() { introT = null; leadK = 0; }
+
+window.Stack = { attach, step, replay, get planes() { return planes; }, get bloom() { return bloom; } };
+window.dispatchEvent(new Event('stack-ready'));

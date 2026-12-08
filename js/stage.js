@@ -26,7 +26,7 @@
 
   // ---------- page transitions ----------
   function transition(fn) {
-    if (reduced() || !document.startViewTransition) { fn(); return; }
+    if (reduced() || !document.startViewTransition || document.documentElement.classList.contains('no-vt')) { fn(); return; }
     try { document.startViewTransition(() => { fn(); }); } catch (e) { fn(); }
   }
 
