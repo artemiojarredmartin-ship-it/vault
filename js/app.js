@@ -355,24 +355,56 @@
   }
 
   // Home hero: the intro's final frame, so the fade-in is seamless
-  function heroStill() {
+  // Home hero. With story on, the hero sits sticky in a tall section and the figure is filmed from a
+  // new angle at every scroll step while each chapter explains a bit more (js/story.js + js/halo.js);
+  // the start button comes at the end. Without it (signed-in pages) it's the single still hero.
+  const STORY = [
+    { k: 'The league', t: 'Start a league<br>with your friends.', p: 'Everyone picks the habits they keep putting off: gym, sleep, study, screen time. Send one link and the table is set.',
+      d: [['Players', '2+'], ['Season', 'Up to 1 year'], ['Habits', 'Up to 15']] },
+    { k: 'The proof', t: 'Prove it with<br>a live photo.', p: 'Each day you get a random challenge, like holding up three fingers. Two minutes, camera only. Friends can call a proof rigged.',
+      d: [['Window', '2 min'], ['Uploads', 'None'], ['Judges', 'Friends']] },
+    { k: 'The chips', t: 'Ten chips a day,<br>head to head.', p: 'Every day you face one player. Clear your habits while they miss and you take their ten. Both clear, both gain. Both miss, the vault keeps them.',
+      d: [['Stake', '10 a day'], ['Rival', 'New daily'], ['Money', 'None']] },
+    { k: 'The stakes', t: 'Last place<br>pays up.', p: 'Your group votes on the stakes before the season starts. Last place cooks Sunday dinner. Nothing dangerous, nothing over $10.', end: true },
+  ];
+  function heroStill(opts) {
+    const story = !!(opts && opts.story);
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
     const label = solo ? 'Place my first bet' : 'Start a league';
+    const plus = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg>';
+    const act = `<button class="halo-btn" ${cta}>${label}${plus}</button>
+        <p class="halo-note">Played with chips. No real money, ever.</p>`;
     // the figure itself is drawn by js/halo.js into .halo-stage (kept alive across re-renders)
-    return `<section class="hstill halo-hero" aria-label="Vault">
+    const hero = (inner) => `<section class="hstill halo-hero" aria-label="Vault">
       <div class="halo-stage" aria-hidden="true"></div>
       <div class="halo-lines" aria-hidden="true"><i class="hl-v"></i><i class="hl-top"></i><i class="hl-mid"></i></div>
       <div class="halo-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div class="halo-copy">
+      <div class="halo-copy hs-0">
         <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
         <p class="halo-sub">Put chips on the habits you mean to keep, prove each one with a live photo, and let your friends keep you honest.</p>
       </div>
-      <div class="halo-act">
-        <button class="halo-btn" ${cta}>${label}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg></button>
-        <p class="halo-note">Played with chips. No real money, ever.</p>
-      </div>
+      ${inner}
     </section>`;
+    if (!story) return hero(`<div class="halo-act">${act}</div>`);
+    const n = STORY.length + 1, pad = (i) => String(i).padStart(2, '0');
+    const chapters = STORY.map((c, i) => {
+      const side = i === 2 ? 'right' : 'left';   // text sits opposite the figure (shots in js/halo.js)
+      const lines = c.t.split('<br>').map((l, j) => `<span class="hs-ln" style="--j:${j}"><span>${l}</span></span>`).join('');
+      const rows = (c.d || []).map(([a, b], j) => `<div class="hs-row" style="--j:${j}"><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+      return `<article class="hs-ch hs-${side}" data-i="${i + 1}">
+        <p class="hs-kick"><span>${pad(i + 1)}</span>${c.k}</p>
+        <h2 class="hs-title">${lines}</h2>
+        <p class="hs-body">${c.p}</p>
+        ${rows ? `<dl class="hs-data">${rows}</dl>` : ''}
+        ${c.end ? `<div class="hs-act">${act}</div>` : ''}
+      </article>`;
+    }).join('');
+    const rail = Array.from({ length: n }, (_, i) => `<button type="button" data-story-go="${i}" aria-label="Chapter ${i + 1}"><span>${pad(i)}</span></button>`).join('');
+    return `<div class="halo-scroll" data-n="${n}" data-ch="0" style="--n:${n}">${hero(`
+      <div class="hs-cue" aria-hidden="true"><span>Scroll</span><i></i></div>
+      <nav class="hs-rail" aria-label="Story chapters">${rail}<i class="hs-rail-bar"></i></nav>
+      ${chapters}`)}</div>`;
   }
 
   // ---------- setup flow (new users) ----------
@@ -1009,7 +1041,7 @@
 
   function realSignup() {
     const first = !state.settings.profile;
-    return `${heroStill()}${first ? liveDemo() + seasonStrip() : ''}<section class="land" aria-label="Start a league">${createCard(false)}</section>`;
+    return `${heroStill({ story: true })}${first ? liveDemo() + seasonStrip() : ''}<section class="land" aria-label="Start a league">${createCard(false)}</section>`;
   }
 
   // A friend opened an invite link: show the league first, ask only what joining needs.
@@ -1566,7 +1598,7 @@
   // ---------- home ----------
   function home() {
     cloudBoot();
-    return `${heroStill()}${liveDemo()}${seasonStrip()}
+    return `${heroStill({ story: true })}${liveDemo()}${seasonStrip()}
       <section class="land closing" aria-labelledby="close-h">
         <div class="closing-in"><h2 id="close-h" class="display">Pull up a chair.</h2>
           <p>Name it, set the stakes, send the link. Your table is ready in under a minute.</p>

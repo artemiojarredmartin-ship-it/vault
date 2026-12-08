@@ -1105,3 +1105,84 @@ button, .btn, .primary { font-family: var(--display); font-weight: 400; letter-s
 
 /* keep the hero copy readable where it crosses the glowing figure */
 .halo-title, .halo-sub, .halo-note { text-shadow: 0 0 22px rgba(8, 8, 10, .85), 0 0 6px rgba(8, 8, 10, .6); }
+
+/* v3.5 scroll story: the hero stays pinned while you scroll through it; js/story.js sets data-ch,
+   js/halo.js moves the camera. Each chapter's text rises in line by line; leaving is quicker. */
+.halo-scroll { position: relative; width: 100vw; margin-left: calc(50% - 50vw); margin-top: -2rem; height: calc(var(--n, 1) * 100svh); }
+.halo-scroll > .hstill.halo-hero { position: sticky; top: 0; width: 100%; margin: 0; }
+.halo-scroll .halo-copy > * { transition: opacity .5s var(--ease), transform .6s var(--ease), filter .5s var(--ease); }
+.halo-scroll:not([data-ch="0"]) .halo-copy > * { opacity: 0; transform: translateY(-14px); filter: blur(6px); pointer-events: none; }
+.halo-scroll .halo-frame i, .halo-scroll .hl-mid { transition: opacity .6s var(--ease); }
+.halo-scroll:not([data-ch="0"]) .halo-frame i, .halo-scroll:not([data-ch="0"]) .hl-mid { opacity: 0; }
+
+.hs-cue { position: absolute; z-index: 3; right: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); bottom: 12.5%; display: grid; justify-items: center; gap: .7rem;
+  font: 400 .7rem/1 var(--display); letter-spacing: .22em; text-transform: uppercase; color: #9a9a9a; transition: opacity .5s var(--ease); animation: halo-in 1.4s var(--ease) 1.9s both; }
+.hs-cue i { position: relative; width: 1px; height: 46px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+.hs-cue i::after { content: ""; position: absolute; left: 0; top: 0; width: 1px; height: 40%; background: #fff; animation: hs-drip 2.2s cubic-bezier(.6, 0, .3, 1) infinite; }
+@keyframes hs-drip { from { transform: translateY(-100%); } to { transform: translateY(260%); } }
+.halo-scroll:not([data-ch="0"]) .hs-cue { opacity: 0; }
+
+.hs-rail { position: absolute; z-index: 3; left: clamp(1rem, 2.4vw, 2.4rem); top: 50%; transform: translateY(-50%); display: grid; gap: .25rem; animation: halo-fade 1.4s var(--ease) 1.9s both; }
+.hs-rail button { all: unset; cursor: pointer; display: flex; align-items: center; gap: .55rem; min-height: 28px; padding: 0 .3rem; font: 400 .69rem/1 var(--display); letter-spacing: .14em; color: #5c5c5c; transition: color .4s var(--ease); }
+.hs-rail button::before { content: ""; width: 10px; height: 1px; background: currentColor; transition: width .6s var(--ease), background .4s; }
+.hs-rail button:hover { color: #bdbdbd; }
+.hs-rail button:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+.hs-rail-bar { display: none; }
+.halo-scroll[data-ch="0"] [data-story-go="0"], .halo-scroll[data-ch="1"] [data-story-go="1"], .halo-scroll[data-ch="2"] [data-story-go="2"],
+.halo-scroll[data-ch="3"] [data-story-go="3"], .halo-scroll[data-ch="4"] [data-story-go="4"] { color: #f2f2f2; }
+.halo-scroll[data-ch="0"] [data-story-go="0"]::before, .halo-scroll[data-ch="1"] [data-story-go="1"]::before, .halo-scroll[data-ch="2"] [data-story-go="2"]::before,
+.halo-scroll[data-ch="3"] [data-story-go="3"]::before, .halo-scroll[data-ch="4"] [data-story-go="4"]::before { width: 26px; }
+
+.hs-ch { position: absolute; z-index: 3; top: 50%; transform: translateY(-50%); width: min(470px, 38vw); pointer-events: none; visibility: hidden; transition: visibility 0s linear .5s; }
+.hs-left { left: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); }
+.hs-right { right: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); }
+.hs-kick { display: flex; align-items: center; gap: .8rem; margin: 0 0 1.3rem; font: 400 .7rem/1 var(--display); letter-spacing: .2em; text-transform: uppercase; color: #8d8d8d; }
+.hs-kick span { color: #f2f2f2; }
+.hs-kick::after { content: ""; flex: 0 0 34px; height: 1px; background: rgba(255, 255, 255, .3); order: 1; }
+.hs-kick span { order: 0; } .hs-kick { flex-direction: row; }
+.hs-title { margin: 0 0 1.2rem; font: 400 clamp(1.45rem, 2.5vw, 2.45rem)/1.28 var(--display); letter-spacing: .03em; text-transform: uppercase; color: #efefef; }
+.hs-ln { display: block; overflow: hidden; padding-bottom: .06em; }
+.hs-ln > span { display: block; }
+.hs-body { margin: 0; max-width: 42ch; font-size: clamp(.86rem, .98vw, .98rem); line-height: 1.6; color: #9a9a9a; }
+.hs-data { margin: 1.6rem 0 0; display: grid; }
+.hs-row { position: relative; display: flex; justify-content: space-between; gap: 1rem; padding: .78rem 0; font: 400 .72rem/1.2 var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.hs-row::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(255, 255, 255, .16); transform-origin: left; }
+.hs-row dt { color: #777; } .hs-row dd { margin: 0; color: #e6e6e6; text-align: right; }
+.hs-act { margin-top: 1.8rem; display: grid; justify-items: start; gap: .7rem; }
+.hs-title, .hs-body, .hs-kick, .hs-row { text-shadow: 0 0 22px rgba(8, 8, 10, .85), 0 0 6px rgba(8, 8, 10, .6); }
+
+/* hidden state (and how it leaves: quick, together) */
+.hs-ch .hs-kick, .hs-ch .hs-body, .hs-ch .hs-act { opacity: 0; transform: translateY(10px); filter: blur(6px); transition: opacity .35s var(--ease), transform .45s var(--ease), filter .35s var(--ease); }
+.hs-ch .hs-ln > span { transform: translateY(108%); transition: transform .45s var(--ease); }
+.hs-ch .hs-row { opacity: 0; transition: opacity .3s var(--ease); }
+.hs-ch .hs-row::before { transform: scaleX(0); transition: transform .4s var(--ease); }
+/* shown: kicker, then the title line by line, then the text, then the data rows drawing their rules */
+.halo-scroll[data-ch="1"] [data-i="1"], .halo-scroll[data-ch="2"] [data-i="2"], .halo-scroll[data-ch="3"] [data-i="3"], .halo-scroll[data-ch="4"] [data-i="4"] { visibility: visible; pointer-events: auto; transition: visibility 0s; }
+.halo-scroll[data-ch="1"] [data-i="1"] :is(.hs-kick, .hs-body, .hs-act), .halo-scroll[data-ch="2"] [data-i="2"] :is(.hs-kick, .hs-body, .hs-act),
+.halo-scroll[data-ch="3"] [data-i="3"] :is(.hs-kick, .hs-body, .hs-act), .halo-scroll[data-ch="4"] [data-i="4"] :is(.hs-kick, .hs-body, .hs-act) {
+  opacity: 1; transform: none; filter: none; transition: opacity .9s var(--ease) var(--dl, 0s), transform 1.1s var(--ease) var(--dl, 0s), filter .9s var(--ease) var(--dl, 0s); }
+.hs-ch .hs-kick { --dl: .1s; } .hs-ch .hs-body { --dl: .55s; } .hs-ch .hs-act { --dl: .8s; }
+.halo-scroll[data-ch="1"] [data-i="1"] .hs-ln > span, .halo-scroll[data-ch="2"] [data-i="2"] .hs-ln > span,
+.halo-scroll[data-ch="3"] [data-i="3"] .hs-ln > span, .halo-scroll[data-ch="4"] [data-i="4"] .hs-ln > span { transform: none; transition: transform 1.1s cubic-bezier(.16, 1, .3, 1) calc(.2s + var(--j) * .09s); }
+.halo-scroll[data-ch="1"] [data-i="1"] .hs-row, .halo-scroll[data-ch="2"] [data-i="2"] .hs-row,
+.halo-scroll[data-ch="3"] [data-i="3"] .hs-row, .halo-scroll[data-ch="4"] [data-i="4"] .hs-row { opacity: 1; transition: opacity .8s var(--ease) calc(.75s + var(--j) * .1s); }
+.halo-scroll[data-ch="1"] [data-i="1"] .hs-row::before, .halo-scroll[data-ch="2"] [data-i="2"] .hs-row::before,
+.halo-scroll[data-ch="3"] [data-i="3"] .hs-row::before, .halo-scroll[data-ch="4"] [data-i="4"] .hs-row::before { transform: none; transition: transform 1.1s cubic-bezier(.16, 1, .3, 1) calc(.65s + var(--j) * .1s); }
+
+@media (max-width: 760px) {
+  .halo-scroll { height: calc(var(--n, 1) * 100svh); }
+  .hs-rail { display: none; }
+  .hs-cue { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(3% + .6rem); }
+  .hs-ch { top: auto; bottom: calc(3% + 1.3rem); transform: none; left: calc(4vw + 1.1rem); right: calc(4vw + 1.1rem); width: auto; }
+  .hs-kick { margin-bottom: .9rem; }
+  .hs-title { font-size: clamp(1.4rem, 6.6vw, 1.9rem); margin-bottom: .8rem; }
+  .hs-body { font-size: .86rem; line-height: 1.5; }
+  .hs-data { grid-template-columns: repeat(3, 1fr); gap: .8rem; margin-top: 1.1rem; }
+  .hs-row { flex-direction: column; justify-content: flex-start; gap: .35rem; padding: .65rem 0 0; font-size: .69rem; }
+  .hs-row dd { text-align: left; }
+  .hs-act { margin-top: 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hs-ch *, .hs-ch .hs-ln > span, .hs-ch .hs-row::before, .halo-scroll .halo-copy > * { transition-duration: .01s !important; transition-delay: 0s !important; transform: none !important; filter: none !important; }
+  .hs-cue i::after { animation: none; }
+}

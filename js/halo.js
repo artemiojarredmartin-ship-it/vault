@@ -620,27 +620,78 @@ function loadFigure() {
     .catch(() => {
       // fall back to the built-in body
       shoulder.value = 2.7;
-      figure.userData.halo.position.set(0.03, 3.6, -0.7);
+      figure.userData.halo.position.set(0.03, 3.6, -0.7); figure.userData.halo.userData.base = null;
       addBody(sampleBody(TUNE.body, false), sampleBody(TUNE.drift, true), sampleBody(TUNE.rim, true, 0.008));
     });
 }
 
+// Scroll story camera. Each chapter is a framing: vh = world height in view, fy = the figure height
+// to look at, sx/sy = where that point sits on screen (sx from the centre, -.5..5; sy from the top),
+// yaw = how far the figure is turned, a = point brightness. Chapter 0 is the plain hero framing.
+const SHOTS = {
+  wide: [
+    { vh: 7.95 / TUNE.fill, fy: 0.06, sx: 0,     sy: 0.465, yaw: 0,     a: 1 },
+    { vh: 6.0,              fy: 1.55, sx: 0.2,   sy: 0.5,   yaw: -1.05, a: 1 },
+    { vh: 3.7,              fy: 3.05, sx: 0.2,   sy: 0.5,   yaw: -0.42, a: 0.95 },
+    { vh: 6.6,              fy: 1.1,  sx: -0.21, sy: 0.5,   yaw: 0.9,   a: 1 },
+    { vh: 9.2,              fy: 0.1,  sx: 0.21,  sy: 0.48,  yaw: 0.32,  a: 1 },
+  ],
+  tall: [
+    { vh: 7.95 / 0.54, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6 },
+    { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: -1.05, a: 0.88 },
+    { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: -0.42, a: 0.8 },
+    { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.9,   a: 0.88 },
+    { vh: 12.5,        fy: 0.06, sx: 0,     sy: 0.31, yaw: 0.32,  a: 0.72 },
+  ],
+};
+const KEYS = ['vh', 'fy', 'sx', 'sy', 'yaw', 'a'];
+let view = { aspect: 1, portrait: false }, cam = null, lastT = null;
+// hold on each chapter, then move: most of the scroll between two chapters is the camera travelling,
+// with a short rest at each end so a chapter can be read
+function shotAt(p) {
+  const list = view.portrait ? SHOTS.tall : SHOTS.wide;
+  const n = Math.min(list.length, window.__storyN || 1);
+  p = Math.min(n - 1, Math.max(0, p || 0));
+  const i = Math.min(n - 2, Math.floor(p)), f = p - Math.max(0, i);
+  if (n < 2) return list[0];
+  const u = Math.min(1, Math.max(0, (f - 0.12) / 0.76)), e = u * u * (3 - 2 * u);
+  const A = list[i], B = list[i + 1], o = {};
+  KEYS.forEach(k => { o[k] = A[k] + (B[k] - A[k]) * e; });
+  return o;
+}
+function place(c, sway = 0) {
+  const yaw = c.yaw + sway;
+  const fov = camera.fov * Math.PI / 180;
+  const D = c.vh / (2 * Math.tan(fov / 2));
+  const x = -c.sx * c.vh * view.aspect;
+  const y = c.fy - (0.5 - c.sy) * c.vh;
+  camera.position.set(x, y, D);
+  camera.lookAt(x, y, 0);
+  figure.rotation.y = yaw;
+  alphaK = c.a;
+  // dots keep their screen size, so up close they'd scatter: grow them a little as the camera pushes in
+  const base = (view.portrait ? SHOTS.tall : SHOTS.wide)[0].vh;
+  const zk = Math.min(1.8, Math.max(1, Math.pow(base / c.vh, 0.45)));
+  mats.forEach(m => {
+    if (m.uniforms.uAlpha) m.uniforms.uAlpha.value = TUNE.alpha * alphaK;
+    if (m.uniforms.uSize) m.uniforms.uSize.value = TUNE.size * sizeK * zk;
+  });
+  const halo = figure.userData.halo;
+  if (halo) {
+    // keep the head ring behind the head and facing the camera however far the figure turns
+    const b = halo.userData.base || (halo.userData.base = halo.position.clone());
+    // world offset (0, 0, b.z) from the head = local Ry(-yaw) * (0, 0, b.z)
+    halo.position.set(b.x - b.z * Math.sin(yaw), b.y, b.z * Math.cos(yaw));
+    halo.rotation.y = -yaw;
+  }
+}
 function frame(w, h) {
-  // figure ~7.9 units tall; fit it to TUNE.fill of the hero height, centred a little above the middle
-  // on tall phone screens the copy takes the lower half, so the figure is smaller and sits higher
-  const portrait = w / h < 1.0;
-  const H = 7.95 / (portrait ? 0.54 : TUNE.fill), fov = camera.fov * Math.PI / 180;
-  const D = H / (2 * Math.tan(fov / 2));
-  lineMats.forEach(m => { m.uniforms.uOp.value = m.userData.op * (portrait ? 0.8 : 1); });
-  // a smaller figure packs the same points into less space: dim each point so it doesn't blow out
-  alphaK = portrait ? 0.6 : 1;
-  mats.forEach(m => { if (m.uniforms.uAlpha) m.uniforms.uAlpha.value = TUNE.alpha * alphaK; });
-  const ft = portrait ? 0.33 : 0.465;                 // where the figure's middle sits, from the top
-  const cy = 0.06 - (0.5 - ft) * H;
+  view = { aspect: w / h, portrait: w / h < 1.0 };
+  lineMats.forEach(m => { m.uniforms.uOp.value = m.userData.op * (view.portrait ? 0.8 : 1); });
   camera.aspect = w / h;
-  camera.position.set(0, cy, D);
-  camera.lookAt(0, cy, 0);
   camera.updateProjectionMatrix();
+  cam = shotAt(window.__storyP);  // jump straight to the right framing on resize, no glide
+  place(cam);
 }
 function resize() {
   if (!stage || !renderer) return;
@@ -663,7 +714,12 @@ function draw(t) {
   // weightless float: slow rise and fall, a little sway and turn
   figure.position.y = Math.sin(t * 0.42) * 0.11;
   figure.position.x = Math.sin(t * 0.23) * 0.045;
-  figure.rotation.y = Math.sin(t * 0.17) * 0.16;
+  // follow the scroll story: ease the camera toward the shot for the current scroll position
+  const goal = shotAt(window.__storyP);
+  const dt = lastT == null ? 0 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
+  if (!cam || reduced) cam = goal;
+  else { const k = 1 - Math.exp(-dt * 3.4); KEYS.forEach(key => { cam[key] += (goal[key] - cam[key]) * k; }); }
+  place(cam, Math.sin(t * 0.17) * 0.16);
   figure.rotation.z = Math.sin(t * 0.29) * 0.012;
   const rings = figure.userData.rings; if (rings) rings.rotation.z = t * 0.012;
   composer.render();
