@@ -1,7 +1,7 @@
 /* Vault service worker: makes the app installable and usable offline.
  * Network first (so updates show up right away), cache as the offline fallback.
  * Bump VERSION with the ?v= tags in index.html. */
-const VERSION = '3.6.7';
+const VERSION = '3.6.8';
 const CACHE = 'vault-' + VERSION;
 const SHELL = [
   './', './index.html', './manifest.webmanifest',
@@ -26,8 +26,12 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // fonts etc. go straight to the network
+  // pages always ask GitHub for the newest copy (GitHub lets browsers keep pages for 10 minutes otherwise);
+  // everything else carries a ?v= version tag, so a new deploy changes those URLs anyway
+  const net = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html') || url.pathname.endsWith('sw.js')
+    ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req);
   e.respondWith(
-    fetch(req).then(res => {
+    net.then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then(hit => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
