@@ -18,7 +18,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BLOOM_H = 860;
-const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 8) <= 4;
+// phones get a lighter figure; every desktop gets exactly the preview's dot count and sharpness
+const small = Math.min(screen.width, screen.height) < 700;
 const TUNE = Object.assign({
   body: small ? 34000 : 88000,   // particles in the figure
   drift: small ? 2600 : 6500,    // particles leaving the skin
@@ -399,7 +400,7 @@ function build() {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
-  const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
+  const px = small ? Math.min(devicePixelRatio || 1, 1.6) : 2;   // desktops always render at 2x, like a Retina screen, so the dots look as fine as the preview
   U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK * countK }, uShoulder: shoulder, uReach: reachU });
 
   // haze: a soft column of light behind the body
