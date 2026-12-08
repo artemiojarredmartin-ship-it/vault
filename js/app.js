@@ -196,7 +196,7 @@
     return bets.concat(reds).sort((a, b) => a.item.deadline - b.item.deadline);
   }
   window.addEventListener('hashchange', () => applyRoute());
-  window.addEventListener('stack-ready', () => { if (ui.tab === 'create' && window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf) window.Stack.step(ui.cf.step); } });
+  window.addEventListener('stack-ready', () => { if (ui.tab === 'create' && window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf) { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); } } });
 
   // ---------- render ----------
   function render() {
@@ -1385,7 +1385,7 @@
   async function afterRender() {
     mountIntro();
     if (window.Halo) window.Halo.attach(app.querySelector('.halo-stage'));
-    if (window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf && ui.tab === 'create') window.Stack.step(ui.cf.step); }
+    if (window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf && ui.tab === 'create') { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); } }
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
@@ -1664,28 +1664,31 @@
   // The create page is a cross-section: a wireframe stack (js/stack.js) with one plane per step. Labels sit
   // beside the planes (finished ones are buttons that jump back), and a leader line runs from the lit plane
   // to the form panel.
-  const CF_STEPS = [['Name', 'name'], ['Season', 'dur'], ['Commitment', 'count'], ['Stakes', 'stakes'], ['Habits', 'habits']];
+  // how harsh the chosen habits are: each slot counts its level (Light 0 … Elite 1), empty slots count 0
+  function cfSeverity(c) { return c.count ? Math.min(1, c.habits.reduce((a, h) => a + (h.level - 1) / 3, 0) / c.count) : 0; }
+  const CF_STEPS = [['Title', 'name'], ['Campaign', 'dur'], ['Commitment', 'count'], ['Stakes', 'stakes'], ['Habits', 'habits']];
   function createView() {
     const c = ui.cf || (ui.cf = cf0());
     const pad = (i) => String(i).padStart(2, '0');
     const stakes = c.pick.none && !c.pick.p && !c.pick.r ? 'For pride' : [c.pick.p && League.PUNISH_TIERS[c.punish.tier].label, c.pick.r && League.REWARD_TIERS[c.reward.tier].label].filter(Boolean).join(' · ');
-    const val = [c.step > 0 && esc(c.name), c.step > 1 && durLabel(c.n, c.unit), c.step > 2 && `${plural(c.count, 'habit')} each`, c.step > 3 && stakes, c.step > 4 || (c.step === 4 && c.habits.length) ? `${c.habits.length} / ${c.count}` : ''];
+    const reached = Math.max(c.step, c.reached || 0), filled = (i) => i < reached;
+    const val = [filled(0) && esc(c.name), filled(1) && durLabel(c.n, c.unit), filled(2) && `${plural(c.count, 'habit')} each`, filled(3) && stakes, c.habits.length ? `${c.habits.length} / ${c.count}` : ''];
     const labs = CF_STEPS.map(([k, key], i) => {
-      const st = i < c.step ? 'done' : i === c.step ? 'on' : '';
+      const st = i === c.step ? 'on' : i <= reached ? 'done' : '';
       const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
-      return `<li class="stk-lab ${st}" data-i="${i}">${i < c.step ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Change ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
+      return `<li class="stk-lab ${st}" data-i="${i}">${i !== c.step && i <= reached ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Go to ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('');
     return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league">
       <div class="stk-stage" aria-hidden="true"></div>
       <svg class="stk-lead" aria-hidden="true"><path/><circle class="stk-ring" r="8"/><circle class="stk-dot" r="2.6"/><rect class="stk-end" width="6" height="6"/></svg>
       <div class="stk-top" aria-hidden="true"><i></i><span>League setup <b>|</b> New table</span><i></i></div>
-      <p class="stk-tag" aria-hidden="true">Season dynamic</p>
+      <p class="stk-tag" aria-hidden="true">Campaign dynamic</p>
       <ol class="stk-labs" aria-label="Your league so far">${labs}</ol>
       <div class="stk-panel">
         <p class="stk-kick"><span>${pad(c.step + 1)}</span><span class="stk-of">/ ${pad(CF_STEPS.length)}</span><span class="stk-kn">${CF_STEPS[c.step][0]}</span></p>
         <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
       </div>
-      <div class="stk-legend" aria-hidden="true"><span>Open</span><i></i><span>Locked in</span></div>
+      <div class="stk-legend" aria-hidden="true" style="--sev:${cfSeverity(c).toFixed(3)}"><span>Light</span><i><b></b></i><span>Elite</span></div>
       <p class="stk-foot" aria-hidden="true">League analysis ${c.step + 1}</p>
       ${c.confirmNone ? noneModal() : ''}${c.openCat ? catPanel(c, 'cf') : ''}
     </section>`;
@@ -1708,13 +1711,13 @@
   function cfStep(c) {
     const dots = '';
     if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
-        <label class="cf-q display" for="cf-name">Name your league</label>
+        <label class="cf-q display" for="cf-name">Title your league</label>
         <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Grind House" value="${esc(c.name)}">
         <button class="primary gilt cf-go" type="submit">Finalize</button></form>`;
     if (c.step === 1) {
       const [lo, hi] = DUR[c.unit];
       return `<form data-form="cf-dur" class="cf-step">${dots}
-        <h2 class="cf-q display">How long is the season?</h2>
+        <h2 class="cf-q display">How long is the campaign?</h2>
         <div class="seg" role="radiogroup" aria-label="Unit">${['days', 'weeks', 'months'].map(u => `<button type="button" role="radio" aria-checked="${c.unit === u}" class="${c.unit === u ? 'on' : ''}" data-action="cf-unit" data-u="${u}">${u[0].toUpperCase() + u.slice(1)}</button>`).join('')}</div>
         <output class="cf-read display" id="cf-dur-read" for="cf-dur-n">${durLabel(c.n, c.unit)}</output>
         <input type="range" class="gold-range" id="cf-dur-n" name="n" min="${lo}" max="${hi}" step="1" value="${c.n}" style="--p:${(c.n - lo) / (hi - lo || 1) * 100}%" aria-label="Season length in ${c.unit}">
@@ -1750,7 +1753,7 @@
       <h2 class="cf-q display">Choose your ${plural(c.count, 'habit')}</h2>
       ${habitPicker(c, 'cf')}
       ${signed ? '' : `<label class="line-field">What should the table call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
-      <button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Open the table' : `Pick ${c.count - c.habits.length} more`}</button>
+      <button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button>
       ${signed ? '' : '<p class="hint">No email or password. Vault remembers you in this browser.</p>'}</form>`;
   }
   function noneModal() {
@@ -2041,7 +2044,7 @@
   // finalize a create step: the answer dissolves here and resolves into the summary stack
   function cfAdvance(fromEl, sel, next, mutate) {
     const c = ui.cf;
-    Stage.resolve(fromEl, sel, () => { if (mutate) mutate(c); c.step = next; ui.noStagger = true; render(); });
+    Stage.resolve(fromEl, sel, () => { if (mutate) mutate(c); c.step = next; c.reached = Math.max(c.reached || 0, next); ui.noStagger = true; render(); });
     Stage.enter(app.querySelector('.cf-step'), 260);
     Sfx.chip();
     const f = app.querySelector('.cf-step input:not([type=range])'); if (f && next === 0) f.focus();
@@ -2138,7 +2141,7 @@
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
       case 'hero-start': growInto(btn, '#/leagues/new'); break;
-      case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to < c.step) { c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
+      case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
       case 'cf-unit': { const c = ui.cf; c.unit = btn.dataset.u; const [lo, hi] = DUR[c.unit]; c.n = Math.min(hi, Math.max(lo, c.n)); ui.noStagger = true; render(); break; }
       case 'cf-count': { const c = ui.cf; c.count = Math.min(15, Math.max(1, c.count + Number(btn.dataset.d))); ui.noStagger = true; render(); Sfx.chip(); break; }
       case 'cf-pick': {

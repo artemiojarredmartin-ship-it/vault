@@ -22,6 +22,9 @@ const W = 4, D = 4, H = 9;                       // the box
 const PY = [3.05, 1.55, 0.1, -1.4, -2.95];       // plane heights, top to bottom = step order
 const GRID = small ? 44 : 64;                    // lines per side of a plane
 const CREAM = new THREE.Color('#f3ead2'), HOT = new THREE.Color('#ff3b2f');
+// severity of the chosen habits (0 calm … 1 every slot Elite), shared by every material
+const SEV = { value: 0 }; let sevGoal = 0;
+const WHITE = new THREE.Color(0xffffff), EMBER = new THREE.Color('#ff5a4a');
 
 let renderer, scene, camera, composer, bloom, canvas, stage, sect, ok = true;
 let running = false, visible = true, raf = 0, lastT = null, introT = null;
@@ -37,40 +40,46 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 *
 
 // the plane's surface: a bowl that sags in the middle, roughened by noise, rippling while lit
 const SURF = /* glsl */`
-uniform float uTime, uAmp, uSeed, uLit, uIntro;
+uniform float uTime, uAmp, uSeed, uLit, uIntro, uSev;
 ${NOISE}
 float surf(vec2 q, out float sag){
   float r2 = dot(q, q);
   float bowl = 1.0 - smoothstep(0.0, 2.0, r2);
-  float n = vn(q * 1.5 + vec2(uSeed, uTime * 0.05)) * 0.65 + vn(q * 3.3 - vec2(uTime * 0.07, uSeed * 1.7)) * 0.35;
-  sag = uAmp * bowl * (0.45 + 1.0 * n);
-  float wave = sin(q.x * 3.1 + uTime * 0.8 + uSeed) * sin(q.y * 2.7 - uTime * 0.6) * 0.07 * uLit * bowl;
-  return -sag + wave + (n - 0.5) * 0.22 * uAmp;
+  float tt = uTime * (1.0 + 1.6 * uSev);                 // harsher habits: everything churns faster
+  float n = vn(q * 1.5 + vec2(uSeed, tt * 0.05)) * 0.65 + vn(q * 3.3 - vec2(tt * 0.07, uSeed * 1.7)) * 0.35;
+  float ridge = 1.0 - abs(vn(q * 4.2 + vec2(tt * 0.12, -uSeed)) * 2.0 - 1.0);   // sharp creases
+  float amp = uAmp * (1.0 + 0.3 * uSev);
+  sag = amp * bowl * (0.45 + 1.0 * n + 0.3 * uSev * ridge);
+  float wave = sin(q.x * 3.1 + tt * 0.8 + uSeed) * sin(q.y * 2.7 - tt * 0.6) * (0.07 + 0.1 * uSev) * uLit * bowl;
+  return -sag + wave + (n - 0.5) * (0.22 + 0.3 * uSev) * amp;
 }`;
 
 function planeMat(seed) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uAmp: { value: 0.2 }, uSeed: { value: seed }, uLit: { value: 0 }, uIntro: { value: 0 },
+    uniforms: { uSev: SEV, uTime: { value: 0 }, uAmp: { value: 0.2 }, uSeed: { value: seed }, uLit: { value: 0 }, uIntro: { value: 0 },
       uOp: { value: 0.15 }, uRed: { value: 0.1 }, uCream: { value: CREAM }, uHot: { value: HOT } },
     vertexShader: /* glsl */`${SURF}
       varying float vSag, vEdge;
       void main(){
         vec2 q = position.xz; float sag;
         float y = surf(q, sag);
-        vSag = clamp(sag / max(0.05, uAmp * 1.25), 0.0, 1.0);
+        vSag = clamp(sag / max(0.05, uAmp * (1.0 + 0.3 * uSev) * 1.25), 0.0, 1.0);
         vEdge = 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y)));
         float k = uIntro;
         vec3 p = vec3(q.x * ${(W / 2 * 0.94).toFixed(3)} * (0.6 + 0.4 * k), y * k + (1.0 - k) * 1.6, q.y * ${(D / 2 * 0.94).toFixed(3)} * (0.6 + 0.4 * k));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform float uOp, uRed, uIntro; uniform vec3 uCream, uHot;
+      uniform float uOp, uRed, uIntro, uSev; uniform vec3 uCream, uHot;
       varying float vSag, vEdge;
       void main(){
-        float hot = smoothstep(0.12, 0.85, vSag) * uRed;
-        vec3 c = mix(uCream, uHot, hot);
-        float a = uOp * uIntro * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot);
+        // the red spreads from the deepest sag toward the rim, and deepens to blood as severity climbs
+        float hot = smoothstep(0.12 - 0.3 * uSev, 0.85 - 0.45 * uSev, vSag) * min(1.0, uRed + 0.6 * uSev);
+        vec3 hotC = mix(uHot, vec3(0.62, 0.0, 0.03), uSev * smoothstep(0.3, 1.0, vSag));
+        vec3 cream = mix(uCream, vec3(0.95, 0.42, 0.32), 0.45 * uSev);
+        vec3 c = mix(cream, hotC, hot);
+        float a = uOp * uIntro * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev);
         gl_FragColor = vec4(c, a);
       }`
   });
@@ -123,13 +132,13 @@ function streaks() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aS', new THREE.Float32BufferAttribute(seed, 3));
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 }, uOp: { value: 0.16 } },
-    vertexShader: /* glsl */`uniform float uTime; attribute vec3 aS; varying float vA;
-      void main(){ float head = ${(H / 2).toFixed(2)} - mod(aS.x + uTime * aS.y, ${H.toFixed(2)});
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uSev: SEV, uTime: { value: 0 }, uOp: { value: 0.16 } },
+    vertexShader: /* glsl */`uniform float uTime, uSev; attribute vec3 aS; varying float vA;
+      void main(){ float head = ${(H / 2).toFixed(2)} - mod(aS.x + uTime * aS.y * (1.0 + 2.0 * uSev), ${H.toFixed(2)});
         float y = head + position.y * aS.z;
         vA = (1.0 - position.y) * smoothstep(${(-H / 2).toFixed(2)}, ${(-H / 2 + 1).toFixed(2)}, y) * (1.0 - smoothstep(${(H / 2 - 1).toFixed(2)}, ${(H / 2).toFixed(2)}, y));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, y, position.z, 1.0); }`,
-    fragmentShader: /* glsl */`uniform float uOp; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.95, 0.93, 0.88), uOp * vA); }`
+    fragmentShader: /* glsl */`uniform float uOp, uSev; varying float vA; void main(){ gl_FragColor = vec4(mix(vec3(0.95, 0.93, 0.88), vec3(1.0, 0.25, 0.18), uSev), uOp * vA * (1.0 + uSev)); }`
   });
   return new THREE.LineSegments(g, m);
 }
@@ -237,10 +246,12 @@ function draw(t) {
     const it = reduced ? 1 : Math.min(1, Math.max(0, (t - introT - 0.25 - i * 0.16) / 1.1));
     u.uIntro.value = 1 - Math.pow(1 - it, 3);
   });
+  SEV.value += (sevGoal - SEV.value) * (reduced ? 1 : 1 - Math.exp(-dt * 2.2));
+  if (bloom) bloom.strength = 0.22 + 0.16 * SEV.value;
   const ex = reduced ? 1 : Math.min(1, Math.max(0, (t - introT) / 1.2));
   extras.forEach(o => {
     if (o.material.uniforms) { o.material.uniforms.uTime.value = t; o.material.uniforms.uOp.value = 0.16 * ex; }
-    else o.material.opacity = o.userData.op * ex;
+    else { o.material.opacity = o.userData.op * ex; if (o.material.color) o.material.color.copy(WHITE).lerp(EMBER, 0.55 * SEV.value); }
   });
   place(reduced ? 0 : t);
   camera.updateMatrixWorld();
@@ -283,8 +294,9 @@ function step(n) {
   cur = n;
   if (reduced && running) draw(0);
 }
+function severity(x) { sevGoal = Math.max(0, Math.min(1, Number(x) || 0)); if (reduced && running) draw(0); }
 // re-entering the page replays the build-up
 function replay() { introT = null; leadK = 0; }
 
-window.Stack = { attach, step, replay, get planes() { return planes; }, get bloom() { return bloom; } };
+window.Stack = { attach, step, replay, severity, get planes() { return planes; }, get bloom() { return bloom; } };
 window.dispatchEvent(new Event('stack-ready'));

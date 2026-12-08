@@ -1338,4 +1338,42 @@ body[data-tab="create"] .site-header { background: #000; border-color: rgba(255,
 .stk .hp-tile { min-height: 84px; padding: .75rem; gap: .6rem; border-radius: 0; background: rgba(255, 255, 255, .025); }
 .stk .hp-name { font-size: .78rem; }
 .stk .stake-opt:hover, .stk .tier-card:hover, .stk .hp-tile:hover { transform: none; box-shadow: none; border-color: rgba(255, 255, 255, .35); }
-.stk .hp-count { justify-self: start; border-radius: 0; background: transparent; border-color: rgba(255, 255, 255, .14); }
+.stk .hp-count { position: static; justify-self: start; border-radius: 0; background: transparent; border-color: rgba(255, 255, 255, .14); box-shadow: none; padding: .45rem .8rem; }
+
+/* v3.7.2: chosen-habit chips, the category panel (solid, clear), level colours on the severity ramp */
+.stk .hp { display: grid; gap: .9rem; }
+.stk .hp-chosen { justify-content: flex-start; }
+.stk .hp-chosen li { border-radius: 0; background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .2); }
+.stk .lvl { border-radius: 0; font-family: var(--display); font-weight: 400; font-size: .56rem; letter-spacing: .12em; padding: .25rem .45rem; }
+.stk .lvl-1 { color: #d9d2c3; } .stk .lvl-2 { color: #f0b9a0; } .stk .lvl-3 { color: #ff6a3d; } .stk .lvl-4 { color: #ff2a2a; background: rgba(255, 42, 42, .1); }
+.stk .sheet-backdrop { align-items: center; padding: 1rem; background: rgba(0, 0, 0, .9); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 60; }
+.stk .sheet.hp-panel { position: relative; max-width: 680px; max-height: min(86vh, 820px); background: #070707; border: 1px solid rgba(255, 255, 255, .18); border-radius: 0; padding: 0; gap: 0; box-shadow: 0 30px 80px rgba(0, 0, 0, .8); }
+.stk .hp-panel::before, .stk .hp-panel::after { content: ""; position: absolute; width: 14px; height: 14px; border: 1px solid var(--cream); pointer-events: none; }
+.stk .hp-panel::before { left: -1px; top: -1px; border-width: 1px 0 0 1px; } .stk .hp-panel::after { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
+.stk .hp-panel-top { position: sticky; top: 0; z-index: 2; padding: 1.1rem 1.3rem; background: #070707; border-bottom: 1px solid rgba(255, 255, 255, .12); }
+.stk .hp-panel-top h2 { font: 400 1.15rem/1.2 var(--display); letter-spacing: .04em; color: #fff; }
+.stk .hp-panel-top .hp-ico .ico { width: 22px; height: 22px; color: var(--hot); }
+.stk .hp-panel-top .hp-count strong { font-size: .9rem; }
+.stk .hp-panel-top .close { border-radius: 0; border-color: rgba(255, 255, 255, .2); }
+.stk .hp-habits { gap: 0; padding: .4rem 1.3rem; }
+.stk .hp-habit { padding: 1.1rem 0; gap: .7rem; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.stk .hp-habit:last-child { border-bottom: 0; }
+.stk .hp-hname { font: 400 .74rem/1.3 var(--display); letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .75); }
+.stk .hp-vars { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: .4rem; }
+.stk .hp-var { border-radius: 0; min-height: 50px; background: #0e0e0e; border: 1px solid rgba(255, 255, 255, .1); color: #eee; font: 400 .9rem/1.3 var(--font); text-transform: none; letter-spacing: 0; }
+.stk .hp-var .lvl { min-width: 4.6rem; text-align: center; }
+.stk .hp-var:hover:not(:disabled) { border-color: rgba(255, 255, 255, .4); background: #141414; }
+.stk .hp-var.on { border-color: var(--cream); background: #17140f; box-shadow: inset 2px 0 0 var(--hot); }
+.stk .hp-var.on .ico { color: var(--hot); }
+.stk .hp-var:disabled { opacity: .35; }
+.stk .hp-panel > .big-cta { position: sticky; bottom: 0; margin: 0; width: 100%; justify-self: stretch; border-radius: 0; border-width: 1px 0 0; min-height: 54px; background: #070707; }
+.stk .hp-panel > .big-cta:hover { background: #151515; }
+.stk .honor { border-radius: 0; font-family: var(--font); letter-spacing: 0; text-transform: none; }
+/* legend: where the chosen habits sit between Light and Elite */
+.stk-legend i { position: relative; }
+.stk-legend b { position: absolute; top: -4px; left: calc(var(--sev, 0) * 100%); width: 1px; height: 13px; background: #fff; transition: left .8s var(--ease); }
+.stk .sheet-backdrop { padding-top: calc(var(--hdr, 64px) + 1rem); }
+.stk .sheet.hp-panel { max-height: calc(100svh - var(--hdr, 64px) - 2rem); }
+/* every step you've reached is a link back (or forward) to it */
+.stk-lab > button .stk-k { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .25); text-underline-offset: 4px; }
+.stk-lab > button:hover .stk-k { text-decoration-color: var(--hot); }
