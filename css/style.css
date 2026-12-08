@@ -39,9 +39,9 @@
   --soon: #e0b866;
 
   /* type */
-  --font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --display: "Cormorant Garamond", "Playfair Display", Georgia, serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --font: "Montserrat", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Michroma", "Montserrat", system-ui, sans-serif;
+  --mono: "Michroma", ui-monospace, "SF Mono", Menlo, monospace;
   --t-xs: .78rem;
   --t-sm: .875rem;
   --t-base: 1rem;
@@ -1049,10 +1049,10 @@ html { background: var(--ink-0); }
 .halo-frame i:nth-child(4) { right: 0; bottom: 0; border-right-width: 1px; border-bottom-width: 1px; }
 
 .halo-copy { position: absolute; z-index: 3; left: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); bottom: 12.5%; max-width: min(560px, 46vw); }
-.halo-title { font: 300 clamp(2rem, 3.3vw, 3.15rem)/1.12 var(--font); letter-spacing: -.025em; color: #ececec; margin: 0 0 1rem; font-stretch: 100%; }
+.halo-title { font: 400 clamp(1.3rem, 2.15vw, 2.05rem)/1.35 var(--display); letter-spacing: .03em; text-transform: uppercase; color: #ececec; margin: 0 0 1rem; font-stretch: 100%; }
 .halo-sub { font-size: clamp(.84rem, .95vw, .95rem); line-height: 1.55; color: #8f8f8f; max-width: 44ch; margin: 0; }
 .halo-act { position: absolute; z-index: 3; right: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); bottom: 12.5%; display: grid; justify-items: end; gap: .7rem; }
-.halo-btn { display: inline-flex; align-items: center; gap: .65rem; min-height: 46px; padding: .7rem 1.1rem .7rem 1.25rem; border-radius: 2px; font: 400 .95rem/1 var(--font); letter-spacing: .01em;
+.halo-btn { display: inline-flex; align-items: center; gap: .65rem; min-height: 46px; padding: .7rem 1.1rem .7rem 1.25rem; border-radius: 2px; font: 400 .7rem/1 var(--display); letter-spacing: .14em; text-transform: uppercase;
   color: #eeeeee; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .34); box-shadow: none;
   transition: background-color var(--d-ui) var(--ease), border-color var(--d-ui) var(--ease), color var(--d-ui) var(--ease); }
 .halo-btn svg { width: 13px; height: 13px; transition: transform .6s var(--ease); }
@@ -1088,3 +1088,17 @@ body.hero-home:not(.scrolled) .site-header .brand-text { font: 400 1rem/1 var(--
 .brand-mark-wm { height: 13px; width: auto; display: block; fill: currentColor; }
 body.hero-home:not(.scrolled) .site-header .brand-text .brand-mark-wm { height: 12px; }
 @media (max-width: 760px) { .brand-mark-wm { height: 11px; } }
+
+/* v3.4.1 type: Michroma (wide, geometric, close to Astra) for headings, buttons, numbers and codes; Montserrat for reading text */
+html { font-synthesis: none; }
+h1, h2, .display { letter-spacing: .02em; line-height: 1.2; font-weight: 400; }
+h1 { font-size: calc(var(--t-xl) * .72); }
+h2 { font-size: calc(var(--t-lg) * .88); }
+h3 { letter-spacing: .01em; }
+.tabs a { font-family: var(--display); font-weight: 400; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; }
+button, .btn, .primary { font-family: var(--display); font-weight: 400; letter-spacing: .08em; text-transform: uppercase; font-size: .74rem; }
+.scoreline .big .n { font-size: clamp(1.8rem, 4.2vw, 2.6rem); letter-spacing: 0; }
+.invite-code { font-size: 1.7rem; font-weight: 400; }
+.amt, .stake-input-wrap input { font-weight: 400; font-size: calc(var(--t-lg) * .8); letter-spacing: 0; }
+.halo-note, .halo-sub { letter-spacing: .01em; }
+.code-inline input { width: 14rem; letter-spacing: .06em; font-size: .78rem; }

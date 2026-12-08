@@ -680,7 +680,7 @@ const io = new IntersectionObserver((es) => { visible = es[0] ? es[0].isIntersec
 document.addEventListener('visibilitychange', kick);
 
 function attach(el) {
-  if (el === stage && canvas && el.contains(canvas)) return;
+  if (el && el === stage && canvas && el.contains(canvas)) return;
   if (stage) { ro.unobserve(stage); io.unobserve(stage); }
   stage = el || null;
   if (!stage) { running = false; return; }

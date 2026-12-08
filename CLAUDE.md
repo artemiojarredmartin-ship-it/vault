@@ -80,3 +80,4 @@ Settings → Time machine → +6 hours to watch it lock; Vault → Earn it back;
 machine → +31 days to watch decay. Ledger should always say **Balanced**.
 
 Wordmark (v3.4): an original wide geometric VAULT drawn as SVG (Λ without a crossbar, inspired by but not copied from the Astra font); inline in index.html for the loading screen (`.bt-mark`) and the header (`.brand-mark-wm`).
+Type (v3.4.1): Michroma (free, wide geometric, close to Astra) via `--display` and `--mono` for headings, nav, buttons, numbers and codes (uppercase for nav/buttons/hero title); Montserrat via `--font` for reading text. `font-synthesis: none` because Michroma has one weight.
