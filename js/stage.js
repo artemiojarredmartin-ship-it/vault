@@ -25,9 +25,52 @@
   }
 
   // ---------- page transitions ----------
+  // Page change: the screen breaks into fine pixels that settle over it (in a sweep, or spreading from a point),
+  // the page swaps underneath, then the pixels clear away top to bottom behind a soft scan line.
   function transition(fn) {
-    if (reduced() || !document.startViewTransition || document.documentElement.classList.contains('no-vt')) { fn(); return; }
-    try { document.startViewTransition(() => { fn(); }); } catch (e) { fn(); }
+    if (document.documentElement.classList.contains('no-vt')) { fn(); return; }
+    pixelSwap(fn);
+  }
+  let swapping = false;
+  function pixelSwap(fn, opts) {
+    opts = opts || {};
+    if (reduced() || swapping) { const r = fn(); if (r && r.then) r.then(() => opts.after && opts.after()); else if (opts.after) opts.after(); return; }
+    swapping = true;
+    const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), n = W < 700 ? 9 : 12;
+    const C = Math.ceil(W / n), R = Math.ceil(H / n);
+    const cv = document.createElement('canvas'); cv.className = 'px-swap'; cv.width = W * dpr; cv.height = H * dpr; cv.setAttribute('aria-hidden', 'true');
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    document.body.appendChild(cv);
+    const o = opts.from, md = o ? Math.max(Math.hypot(o.x, o.y), Math.hypot(W - o.x, o.y), Math.hypot(o.x, H - o.y), Math.hypot(W - o.x, H - o.y)) : 1;
+    const inKey = new Float32Array(C * R), outKey = new Float32Array(C * R);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const i = r * C + c, j = Math.random() * 0.22;
+      inKey[i] = (o ? Math.hypot(c * n + n / 2 - o.x, r * n + n / 2 - o.y) / md : r / R) * 0.78 + j;
+      outKey[i] = (r / R) * 0.78 + Math.random() * 0.22;
+    }
+    const bg = opts.bg || '#08080a', edge = 'rgba(243,236,222,0.07)';
+    const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    function paint(keys, front, covering, scan) {
+      g.clearRect(0, 0, W, H);
+      for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+        const k = keys[r * C + c], x = c * n, y = r * n;
+        const on = covering ? k < front : k >= front;
+        if (on) { g.fillStyle = bg; g.fillRect(x, y, n, n); }
+        if (Math.abs(k - front) < 0.03) { g.fillStyle = edge; g.fillRect(x + 1, y + 1, n - 2, n - 2); }
+      }
+      if (scan) {
+        const y = Math.max(0, Math.min(H, ((front - 0.11) / 0.78) * H));
+        const gr = g.createLinearGradient(0, y - 26, 0, y + 2); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,248,236,0.09)');
+        g.fillStyle = gr; g.fillRect(0, y - 26, W, 28); g.fillStyle = 'rgba(255,250,240,0.45)'; g.fillRect(0, y, W, 1);
+      }
+    }
+    const run = (ms, step) => new Promise(res => { const t0 = performance.now(); (function f(now) { const p = Math.min(1, (now - t0) / ms); step(smooth(p)); if (p < 1) requestAnimationFrame(f); else res(); })(t0); });
+    run(opts.cover || 300, e => paint(inKey, e * 1.06, true, false))
+      .then(() => { g.fillStyle = bg; g.fillRect(0, 0, W, H); return fn(); })
+      .then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+      .then(() => { if (opts.after) opts.after(); return run(opts.reveal || 620, e => paint(outKey, e * 1.06, false, true)); })
+      .catch(() => {})
+      .finally(() => { cv.remove(); swapping = false; });
   }
 
   // ---------- dissolve and resolve ----------
@@ -101,5 +144,5 @@
     el.animate([{ opacity: 0, transform: 'translateY(14px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 520, delay: delay || 0, easing: EASE, fill: 'backwards' });
   }
 
-  global.Stage = { ambient, transition, resolve, stagger, enter, reduced, EASE };
+  global.Stage = { ambient, transition, pixelSwap, resolve, stagger, enter, reduced, EASE };
 })(window);

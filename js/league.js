@@ -416,14 +416,14 @@
   const SEAT_COLORS = ['#9a2f2a', '#1f6b4f', '#2c5a8c', '#a5762a', '#6b3f5e', '#2f7d7d', '#7a5a3a', '#4f5f2a', '#8a3d52', '#3d4f7a', '#5d7a3a', '#a04a20', '#46606b', '#7d6a2f', '#5a3a6b'];
   const STAKE = 10;
   const PUNISH_TIERS = {
-    mark: { label: 'The Mark', rule: 'Only the fewest chips is punished' },
+    mark: { label: 'The Mark', rule: 'Only the fewest credits is punished' },
     reckoning: { label: 'The Reckoning', rule: 'The bottom third is punished (at least 2)' },
     ruin: { label: 'The Ruin', rule: 'Everyone without a perfect record is punished' }
   };
   const REWARD_TIERS = {
     laurel: { label: 'Laurel', rule: 'The top 3 are rewarded', top: 3 },
     gilded: { label: 'Gilded', rule: 'The top 2 are rewarded', top: 2 },
-    sovereign: { label: 'Sovereign', rule: 'Only the chip leader is rewarded', top: 1 }
+    sovereign: { label: 'Sovereign', rule: 'Only the credit leader is rewarded', top: 1 }
   };
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function seeded(seed) { let a = hashStr(String(seed)); return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

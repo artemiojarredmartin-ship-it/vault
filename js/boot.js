@@ -92,7 +92,7 @@
     lx = Math.round(Math.max(20, cx - R * 1.38)) + 0.5;   // left hairline
     root.style.setProperty('--sx', sx + 'px');
     root.style.setProperty('--wy', cy + 'px');
-    seed = 97; makeBlocks(); makeRows();
+    seed = 97; makeBlocks(); makeRows(); cellKeys = null;
     lblTop.style.left = (rx + 14) + 'px'; lblBot.style.left = (rx + 14) + 'px';
     if (rx + 96 > W) { lblTop.style.left = (rx - 84) + 'px'; lblBot.style.left = (rx - 52) + 'px'; }
   }
@@ -285,7 +285,7 @@
     const timeProg = ease(Math.min(1, clock * 1000 / (SHOW - 450)));
     prog = Math.max(prog, Math.min(timeProg, ready ? 1 : 0.97));
     const intro = reduced ? 1 : 1 - Math.pow(1 - Math.min(1, Math.max(0, t - 0.25) / 2.2), 3);
-    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0a0b'; ctx.fillRect(0, 0, W, H);   // the canvas paints its own ground so it can dissolve to the page
     hairlines(t, prog);
     arcs(t, intro);
     sphere(reduced ? 3 : t, intro);
@@ -297,10 +297,37 @@
     if (!leaving) word.style.opacity = 1;
     labels(prog);
     if (!leaving && ready && prog >= 1 && clock * 1000 > SHOW) leave();
+    if (leaving) dissolve((now - leftAt) / OUT_MS);
+  }
+  // the exit: the screen breaks into fine pixels that clear away top to bottom behind a soft scan line
+  const OUT_MS = 950;
+  let leftAt = 0, cellKeys = null, cellN = 0, cellC = 0, cellR = 0;
+  function cells() {
+    cellN = small ? 9 : 12; cellC = Math.ceil(W / cellN); cellR = Math.ceil(H / cellN);
+    cellKeys = new Float32Array(cellC * cellR);
+    for (let r = 0; r < cellR; r++) for (let c = 0; c < cellC; c++) cellKeys[r * cellC + c] = (r / cellR) * 0.78 + rnd() * 0.22;
+  }
+  function dissolve(p) {
+    if (!cellKeys) cells();
+    const e = p < 0 ? 0 : p > 1 ? 1 : p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const front = e * 1.06;
+    ctx.fillStyle = 'rgba(243,236,222,0.07)';
+    for (let r = 0; r < cellR; r++) for (let c = 0; c < cellC; c++) {
+      const k = cellKeys[r * cellC + c];
+      if (k < front - 0.03) ctx.clearRect(c * cellN, r * cellN, cellN, cellN);
+      else if (k < front) { ctx.clearRect(c * cellN, r * cellN, cellN, cellN); ctx.fillRect(c * cellN + 1, r * cellN + 1, cellN - 2, cellN - 2); }
+    }
+    const y = Math.max(0, Math.min(H, ((front - 0.11) / 0.78) * H));
+    if (e > 0 && e < 1) {
+      const g = ctx.createLinearGradient(0, y - 26, 0, y + 2);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,248,236,0.10)');
+      ctx.fillStyle = g; ctx.fillRect(0, y - 26, W, 28);
+      ctx.fillStyle = 'rgba(255,250,240,0.5)'; ctx.fillRect(0, y, W, 1);
+    }
   }
 
   function leave() {
-    leaving = true;
+    leaving = true; leftAt = performance.now();
     root.classList.add('out');
     word.style.opacity = 0;
     // the hero waits behind the curtain and starts its own entrance once the curtain has fully opened
@@ -309,7 +336,7 @@
       document.body.classList.remove('booting');
       window.__booting = false;
       window.dispatchEvent(new Event('boot-done'));
-    }, reduced ? 520 : 1120);
+    }, reduced ? 520 : OUT_MS + 120);
   }
 
   // failsafe: whatever happens, the page is never left covered and the hero text never stays hidden

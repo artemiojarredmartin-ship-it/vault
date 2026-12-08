@@ -93,9 +93,10 @@
 
   const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  // ---------- chips ----------
+  // ---------- credits ----------
+  // the credit mark: a hex cell with a lit core and four index ticks
   function chipIco(cls = 'chip-ico') {
-    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1c1e22" stroke="#4a4f56" stroke-width=".6"/><circle cx="12" cy="12" r="9.6" fill="none" stroke="#c9ced5" stroke-width="2.6" stroke-dasharray="2.5 5.04"/><circle cx="12" cy="12" r="6.4" fill="#26292e" stroke="#8e949c" stroke-width=".7"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#c9ced5" stroke-width=".9"/></svg>`;
+    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M12 1.6 21 6.8v10.4L12 22.4 3 17.2V6.8Z" stroke="#e9e4da" stroke-width="1.1" stroke-linejoin="round"/><path d="M12 6.2 17 9.1v5.8L12 17.8 7 14.9V9.1Z" stroke="#e9e4da" stroke-opacity=".45" stroke-width=".8" stroke-linejoin="round"/><path d="M12 1.6v2.6M12 19.8v2.6M3 6.8l2.2 1.3M21 17.2l-2.2-1.3" stroke="#e9e4da" stroke-opacity=".7" stroke-width=".9"/><circle cx="12" cy="12" r="2.1" fill="#ff5a45"/></svg>`;
   }
   function amt(n, small) { return `<span class="amt${small ? ' small' : ''}">${chipIco()}${fmtCredits(n)}</span>`; }
   function chipstack(n, color) {
@@ -180,10 +181,10 @@
     for (const ev of events) {
       if (ev.type === 'locked') {
         if (!shown) { payout({ kind: 'lock', kicker: 'Locked, not lost', amount: ev.bet.stake, sub: `"${ev.bet.title}" missed. ${RULES.CHANCES} chances to earn it back.` }); Sfx.lock(); shown = true; }
-        else toast(`"${ev.bet.title}" missed. ${ev.bet.stake} chips are in the Vault, not gone.`, 'lock');
+        else toast(`"${ev.bet.title}" missed. ${ev.bet.stake} credits are in the Vault, not gone.`, 'lock');
       }
-      if (ev.type === 'lost') { toast(`"${ev.bet.title}" missed. ${ev.bet.stake} chips lost.`, 'lock'); Sfx.lock(); }
-      if (ev.type === 'decayed') toast(`${fmtCredits(ev.entry.amount)} chips went to ${ev.entry.destination}.`, 'lock');
+      if (ev.type === 'lost') { toast(`"${ev.bet.title}" missed. ${ev.bet.stake} credits lost.`, 'lock'); Sfx.lock(); }
+      if (ev.type === 'decayed') toast(`${fmtCredits(ev.entry.amount)} credits went to ${ev.entry.destination}.`, 'lock');
     }
   }
 
@@ -212,7 +213,9 @@
       ? '[' + Object.keys(ae.dataset).map(k => `data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(ae.dataset[k])}"`).join('][') + ']' : null;
     const lg0 = document.getElementById('lounge'); const loungeTop = lg0 ? lg0.scrollTop : null;
     const panelWasOpen = !!app.querySelector('.sheet-backdrop');
+    const sp0 = app.querySelector('.stk-panel'), stkTop = sp0 ? sp0.scrollTop : null;   // the create form keeps its scroll on re-render
     app.innerHTML = views[ui.tab]();
+    if (stkTop != null) { const sp1 = app.querySelector('.stk-panel'); if (sp1) sp1.scrollTop = stkTop; }
     if (panelWasOpen) app.querySelectorAll('.sheet-backdrop').forEach(b => b.classList.add('still'));
     if (keep) { const n = document.getElementById(keep.id); if (n) { if (typeof keep.v === 'string' && n.type !== 'range' && n.type !== 'file') n.value = keep.v; n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* not a text field */ } } }
     const lg1 = document.getElementById('lounge'); if (lg1 && loungeTop != null && ui.loungeStick === false) lg1.scrollTop = loungeTop;
@@ -242,8 +245,8 @@
       <div class="num" data-count="${v}" data-count-key="${key}">${fmtCredits(v)}</div><div class="label">${label}</div></div>`;
     const simple = state.settings.simple;
     return `<div class="felt"><div class="balances${simple ? ' two' : ''}">
-      ${slot('wallet', 'wallet', b.wallet, simple ? 'Chips' : 'Wallet', '#c9ced5')}
-      ${slot('stake', 'stake', b.atStake, simple ? 'On the line' : 'On the table', '#5a6068')}
+      ${slot('wallet', 'wallet', b.wallet, simple ? 'Credits' : 'Wallet', '#c9ced5')}
+      ${slot('stake', 'stake', b.atStake, simple ? 'On the line' : 'In play', '#5a6068')}
       ${simple ? '' : slot('vault', 'vault', b.inVault, 'In the Vault', '#b89b6a')}
     </div>${extra}</div>`;
   }
@@ -360,11 +363,11 @@
   // new angle at every scroll step while each chapter explains a bit more (js/story.js + js/halo.js);
   // the start button comes at the end. Without it (signed-in pages) it's the single still hero.
   const STORY = [
-    { k: 'The league', t: 'Start a league<br>with your friends.', p: 'Everyone picks the habits they keep putting off: gym, sleep, study, screen time. Send one link and the table is set.',
+    { k: 'The league', t: 'Start a league<br>with your friends.', p: 'Everyone picks the habits they keep putting off: gym, sleep, study, screen time. Send one link and the campaign is set.',
       d: [['Players', '2+'], ['Season', 'Up to 1 year'], ['Habits', 'Up to 15']] },
     { k: 'The proof', t: 'Prove it with<br>a live photo.', p: 'Each day you get a random challenge, like holding up three fingers. Two minutes, camera only. Friends can call a proof rigged.',
       d: [['Window', '2 min'], ['Uploads', 'None'], ['Judges', 'Friends']] },
-    { k: 'The chips', t: 'Ten chips a day,<br>head to head.', p: 'Every day you face one player. Clear your habits while they miss and you take their ten. Both clear, both gain. Both miss, the vault keeps them.',
+    { k: 'The credits', t: 'Ten credits a day,<br>head to head.', p: 'Every day you face one player. Clear your habits while they miss and you take their ten. Both clear, both gain. Both miss, the vault keeps them.',
       d: [['Stake', '10 a day'], ['Rival', 'New daily'], ['Money', 'None']] },
     { k: 'The stakes', t: 'Last place<br>pays up.', p: 'Your group votes on the stakes before the season starts. Last place cooks Sunday dinner. Nothing dangerous, nothing over $10.', end: true },
   ];
@@ -374,7 +377,7 @@
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
     const label = solo ? 'Place my first bet' : 'Start a league';
     const act = `<button class="halo-btn" ${cta}>${label}</button>
-        <p class="halo-note">Played with chips. No real money, ever.</p>`;
+        <p class="halo-note">Played with credits. No real money, ever.</p>`;
     // the figure itself is drawn by js/halo.js into .halo-stage (kept alive across re-renders)
     const hero = (inner) => `<section class="hstill halo-hero" aria-label="Vault">
       <div class="halo-stage" aria-hidden="true"></div>
@@ -423,7 +426,7 @@
       <button class="primary big-cta" data-action="ob-next" ${ob.goals.length ? '' : 'disabled'}>Continue</button>`;
     else if (ob.step === 2) body = `<h1 class="ob-q">How do you want to play?</h1>
       <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A league with my friends.', ob.mode === 'friends')}
-        ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet chips on myself and keep my streak.', ob.mode === 'solo')}
+        ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet credits on myself and keep my streak.', ob.mode === 'solo')}
         ${opt('ob-mode', 'both', 'Both', 'A league with friends, plus my own solo bets.', ob.mode === 'both')}</div>`;
     else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
       <div class="ob-list">${Content.LEVELS.map(l => opt('ob-level', l.id, l.label, l.sub, ob.level === l.id)).join('')}</div>`;
@@ -431,7 +434,7 @@
       const ideas = Content.suggestionsFor(ob.goals, ob.level).slice(0, Math.min(3, ob.goals.length + 1));
       body = `<h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
         <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
-        <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet chips on yourself and prove it before the deadline.' : 'Your league splits 10 chips a day across habits like these.'}</p>
+        <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet credits on yourself and prove it before the deadline.' : 'Your league splits 10 credits a day across habits like these.'}</p>
         <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my league'}</button>`;
     }
     const fresh = ob.shown !== ob.step; ob.shown = ob.step; // fade only when arriving at a new question
@@ -466,9 +469,9 @@
     const promptCard = `<div class="card soft mt prompt-card"><div><h3 class="prompt-h">Today's prompt</h3><p class="mb0">${esc(todaysPrompt())}</p></div></div>`;
 
     if (!state.bets.length) {
-      return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${fmtCredits(state.wallet.credits)} chips. Bet on yourself.</p></div></div>
+      return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${fmtCredits(state.wallet.credits)} credits. Bet on yourself.</p></div></div>
         <div class="card solo-intro"><h2>Solo mode</h2>
-          <p class="muted">Bet chips on yourself. Prove it before the deadline and keep them. Miss it and they're gone.</p>
+          <p class="muted">Bet credits on yourself. Prove it before the deadline and keep them. Miss it and they're gone.</p>
           ${myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? `<p class="small muted mb0">From your setup, tap one to start:</p><div class="idea-row">${myIdeas().slice(0, 3).map(g => `<button type="button" class="idea" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
           <div class="row"><button class="primary" data-action="nav" data-tab="bets">Place a bet</button></div></div>`;
     }
@@ -480,8 +483,8 @@
 
     return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${esc(new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
         <button class="primary" data-action="nav" data-tab="bets">New bet</button></div>
-      <section class="scoreline" aria-label="Your chips">
-        <div class="big"><span class="n num" data-count="${b.wallet}" data-count-key="wallet">${fmtCredits(b.wallet)}</span><span class="l">chips</span></div>
+      <section class="scoreline" aria-label="Your credits">
+        <div class="big"><span class="n num" data-count="${b.wallet}" data-count-key="wallet">${fmtCredits(b.wallet)}</span><span class="l">credits</span></div>
         <div class="big${b.atStake ? '' : ' dim'}"><span class="n num" data-count="${b.atStake}" data-count-key="stake">${fmtCredits(b.atStake)}</span><span class="l">on the line</span></div>
         <dl>
           <div><dt>Win rate</dt><dd>${st.winRate == null ? '—' : st.winRate + '%'}</dd></div>
@@ -492,7 +495,7 @@
         <div class="rank"><div class="top"><span><strong>${esc(r.name)}</strong> · level ${r.level}</span><span>${r.next ? `${r.toNext} win${r.toNext === 1 ? '' : 's'} to ${esc(r.next)}` : 'Top rank'}</span></div>
           <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
       </section>
-      ${state.wallet.credits < 5 && !active.length ? `<div class="card mt row spread"><span>Out of chips. They're free, so start fresh.</span><button class="primary sm" data-action="refill">Refill to 100</button></div>` : ''}
+      ${state.wallet.credits < 5 && !active.length ? `<div class="card mt row spread"><span>Out of credits. They're free, so start fresh.</span><button class="primary sm" data-action="refill">Refill to 100</button></div>` : ''}
       <div class="section-title"><h2>Your bets</h2><span class="count-badge">${active.length}</span></div>
       ${active.length ? `<div class="stack">${active.map(b => betCard(b)).join('')}</div>` : `<div class="card soft"><p class="mb0">No active bets. Place one while you mean it.</p></div>`}
 
@@ -504,7 +507,7 @@
     const due = dueItems();
     if (!due.length) {
       return `<div class="page-head"><div><h1>Prove it</h1><p class="muted">Nothing due right now.</p></div></div>
-        <div class="felt intro"><h2>All clear</h2><p class="muted">No active bets or comebacks. Put something on the table.</p>
+        <div class="felt intro"><h2>All clear</h2><p class="muted">No active bets or comebacks. Put something in play.</p>
           <button class="primary big-cta" data-action="nav" data-tab="bets">Place a bet</button></div>`;
     }
     return `<div class="page-head"><div><h1>Prove it</h1><p class="muted">Pick one. Follow the challenge. Done.</p></div></div>
@@ -535,10 +538,10 @@
               <option value="0">Honor system (up to ${RULES.MAX_STAKE_BY_TIER[0]} chips)</option>
             </select></label>
           <div class="stake-picker">
-            <label for="bet-stake">Stake <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} chips · tap chips to add</span></label>
+            <label for="bet-stake">Stake <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} credits · tap to add</span></label>
             <div class="stake-input-wrap">${chipIco()}<input id="bet-stake" name="stake" type="number" min="1" step="1" required value="10" inputmode="numeric"></div>
             <div class="chip-row">
-              ${[1, 5, 10, 25].map(v => `<button type="button" class="chip-btn c${v}" data-action="add-chip" data-v="${v}" aria-label="Add ${v} chips">${v}</button>`).join('')}
+              ${[1, 5, 10, 25].map(v => `<button type="button" class="chip-btn c${v}" data-action="add-chip" data-v="${v}" aria-label="Add ${v} credits">${v}</button>`).join('')}
               <button type="button" class="sm ghost" data-action="clear-chips">Clear</button>
             </div>
           </div>
@@ -565,7 +568,7 @@
               <label>Why it matters <input name="why" maxlength="200" placeholder="Shown on hard days."></label>
             </div>
           </details>
-          <p class="small muted mb0">You can cancel within 10 minutes. After that it's live. Miss the deadline and the chips are gone.</p>
+          <p class="small muted mb0">You can cancel within 10 minutes. After that it's live. Miss the deadline and the credits are gone.</p>
           <div><button class="primary big-cta" type="submit">Place bet</button></div>
         </form>
       </div>
@@ -624,7 +627,7 @@
           <form data-form="settings"><label>Your name <input name="name" maxlength="60" value="${esc(state.settings.name)}" placeholder="e.g. Sam"></label>
           <div class="row"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-action="redo-setup">Redo setup questions</button></div></form></div>
         <div class="card"><h2>Sound</h2>
-          <label class="toggle-row"><span>Chip sounds and win chimes <span class="hint">quiet, and only after you tap something</span></span>
+          <label class="toggle-row"><span>Sounds and win chimes <span class="hint">quiet, and only after you tap something</span></span>
             <input type="checkbox" data-action="sound-toggle" ${state.settings.sound !== false ? 'checked' : ''}></label></div>
         ${phoneCard()}
         <div class="card"><h2>Back up your solo bets</h2>
@@ -651,7 +654,7 @@
   }
 
   // ---------- League (demo) ----------
-  // Rules live in js/league.js. This demo keeps its own storage key and never touches chips.
+  // Rules live in js/league.js. This demo keeps its own storage key and never touches credits.
   const LKEY = 'vault.league.demo.v1';
   let lg = (() => { try { return JSON.parse(localStorage.getItem(LKEY)) || null; } catch (e) { return null; } })();
   function saveLeague() { try { if (lg) localStorage.setItem(LKEY, JSON.stringify(lg)); else localStorage.removeItem(LKEY); } catch (e) { /* private mode */ } }
@@ -681,7 +684,7 @@
         <div class="mu-status">${diff > 0 ? `You're up by ${diff}` : diff < 0 ? `${esc(opp.name)} is up by ${-diff}` : 'Dead even'}</div>
       </div>
       ${lg.finished ? '' : `<div class="card mt">
-        <div class="row spread"><h3 class="mb0">Your habits today</h3><span class="small muted">prove it to keep your chips</span></div>
+        <div class="row spread"><h3 class="mb0">Your habits today</h3><span class="small muted">prove it to keep your credits</span></div>
         <div class="lg-habits">${you.habits.map(h => {
           const done = lg.log.find(e => e.day === lg.day && e.member === 'you' && e.habit === h.id && (e.kind === 'proof' || e.kind === 'fake'));
           const streak = League.streakBefore(lg, 'you', h.id, lg.day);
@@ -696,7 +699,7 @@
         <p class="hint mb0">Demo: your friends are bots. In the real app, Prove it opens the live challenge camera and days end on their own. Sim buttons auto-play you about 75% of the time.</p>
       </div>`}
 
-      <div class="section-title"><h2>Standings</h2><span class="small muted">fewest chips does it</span></div>
+      <div class="section-title"><h2>Standings</h2><span class="small muted">fewest credits does it</span></div>
       <div class="card ledger-card"><table class="ledger standings">
         <thead><tr><th>#</th><th>Player</th><th>W–L${table.some(r => r.t) ? '–T' : ''}</th><th class="n">Pts</th></tr></thead>
         <tbody>${table.map((r, i) => `<tr class="${r.id === 'you' ? 'me' : ''} ${i === table.length - 1 ? 'zone' : ''}">
@@ -836,26 +839,26 @@
   const cloud = { ready: false, booting: false, leagues: null, current: null, data: null, photos: {}, joinCode: null, preview: null, preview2: null, previewErr: null, busy: false, summ: {}, summLoading: {}, seen: {}, loadErr: null, opening: null };
   const me = () => (Cloud.me() || {}).id;
   const GOAL_IDEAS = ['Up by 7am', 'Gym 45 min', '8k steps', 'Read 20 pages', 'Study 1 hour', 'No phone after 11pm', 'Drink 2L water', 'In bed by 11', 'Practice 30 min'];
-  // Goal helper: up to 3 habits, 10 chips a day split across them.
+  // Goal helper: up to 3 habits, 10 credits a day split across them.
   const habitInputs = () => {
     const mine = myIdeas(), p = state.settings.profile;
     const first = p && (p.goals || []).length ? mine.slice(0, Math.min(3, p.goals.length + 1)) : ['Up by 7am'];
     const split = League.splitChips(first.length);
     const row = (i, title, chips) => `<div class="goal-row"><input name="t${i}" value="${esc(title)}" maxlength="60" placeholder="${i === 1 ? 'e.g. Up by 7am' : 'Add another (optional)'}" ${i === 1 ? 'required' : ''}>
-      <label class="chip-step"><input name="c${i}" type="number" min="${i === 1 ? 1 : 0}" max="10" value="${chips}" inputmode="numeric" aria-label="Chips on habit ${i}"><span>chips</span></label></div>`;
+      <label class="chip-step"><input name="c${i}" type="number" min="${i === 1 ? 1 : 0}" max="10" value="${chips}" inputmode="numeric" aria-label="Credits on habit ${i}"><span>credits</span></label></div>`;
     return `<div class="goal-helper">
       <div class="label-like">Your habits <span class="hint">specific enough to prove with a photo</span></div>
       ${row(1, first[0], split[0])}${row(2, first[1] || '', split[1] || 0)}${row(3, first[2] || '', split[2] || 0)}
       <div class="idea-row">${(p ? mine.filter(g => !first.includes(g)).slice(0, 6) : GOAL_IDEAS.slice(0, 6)).map(g => `<button type="button" class="idea" data-action="goal-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
-      <div class="chip-total small muted" data-chip-total>10 of 10 chips placed</div>
+      <div class="chip-total small muted" data-chip-total>10 of 10 credits placed</div>
     </div>`;
   };
   function readHabits(f) {
     const list = [1, 2, 3].map(i => ({ title: (f['t' + i] || '').trim(), chips: Number(f['c' + i]) || 0 })).filter(h => h.title);
     if (!list.length) throw new Error('Add at least one habit.');
-    if (list.some(h => h.chips < 1)) throw new Error('Put at least 1 chip on every habit.');
+    if (list.some(h => h.chips < 1)) throw new Error('Put at least 1 credit on every habit.');
     const sum = list.reduce((n, h) => n + h.chips, 0);
-    if (sum !== 10) throw new Error(`Your chips add up to ${sum}. Split exactly 10.`);
+    if (sum !== 10) throw new Error(`Your credits add up to ${sum}. Split exactly 10.`);
     return list;
   }
   function rebalance(form) {
@@ -868,7 +871,7 @@
   function updateChipTotal(form) {
     const el = form.querySelector('[data-chip-total]'); if (!el) return;
     const sum = [1, 2, 3].reduce((n, i) => n + (form.elements['t' + i].value.trim() ? Number(form.elements['c' + i].value) || 0 : 0), 0);
-    el.textContent = `${sum} of 10 chips placed`; el.classList.toggle('neg', sum !== 10);
+    el.textContent = `${sum} of 10 credits placed`; el.classList.toggle('neg', sum !== 10);
   }
   const tierPicker = (sel = 'medium') => `<fieldset class="tier-pick"><legend>Consequence vibe</legend>
       ${League.TIER_ORDER.map(t => `<label class="tier-opt"><input type="radio" name="tier" value="${t}" ${t === sel ? 'checked' : ''}>
@@ -967,7 +970,7 @@
   const ticketMark = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 3.5v4M16 24.5v4M3.5 16h4M24.5 16h4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
   function ticketHtml(d) {
     d = d || { name: defaultLeagueName(), habits: [], weeks: 3, tier: 'medium', host: state.settings.name || '' };
-    const hs = d.habits.length ? d.habits.map(h => `<li><span>${esc(h.title)}</span><span>${h.chips} chips</span></li>`).join('') : '<li class="empty-h"><span>Your habits show up here</span><span></span></li>';
+    const hs = d.habits.length ? d.habits.map(h => `<li><span>${esc(h.title)}</span><span>${h.chips} credits</span></li>`).join('') : '<li class="empty-h"><span>Your habits show up here</span><span></span></li>';
     const tier = (League.PUNISHMENTS[d.tier] || League.PUNISHMENTS.medium).label;
     return `<div class="ticket" data-ticket><div class="ticket-top"><span>${d.host ? esc(d.host) + ' invites you to' : 'You’re invited to'}</span>${ticketMark}</div>
       <div class="ticket-name">${esc(d.name || 'Your league')}</div>
@@ -1001,17 +1004,17 @@
     return `<section class="show land" aria-labelledby="show-h">
       <div class="show-copy">
         <h2 id="show-h">Day 9 in The Grind House.</h2>
-        <p>Four friends, six weeks, a new head-to-head every day with ten chips on it. Maya is the short stack, and the short stack cooks Sunday dinner for everyone.</p>
+        <p>Four friends, six weeks, a new head-to-head every day with ten credits on it. Maya is in last place, and last place cooks Sunday dinner for everyone.</p>
         <ul class="show-notes">
-          <li><strong>Riley proved the gym</strong> with a live photo, holding up the three fingers Vault asked for. Jordan didn’t, so Jordan’s ten chips went to Riley.</li>
+          <li><strong>Riley proved the gym</strong> with a live photo, holding up the three fingers Vault asked for. Jordan didn’t, so Jordan’s ten credits went to Riley.</li>
           <li><strong>Jordan asked if Sam’s photo was rigged.</strong> Nobody else agreed, so it stands. Sam and Maya both cleared, so both their stakes doubled.</li>
           <li><strong>Maya missed her 11pm phone curfew</strong> on a bye day. Her stake went to the vault. Thirty-four days to climb back.</li>
         </ul>
       </div>
       <div class="app-frame" role="group" aria-label="Sample league screen">
         <div class="af-top"><strong>The Grind House</strong><span>Day 9 of 42 · 4 players</span></div>
-        <div class="on-line"><span class="small muted">The Mark</span><strong>The short stack cooks Sunday dinner for the table</strong></div>
-        <table class="ledger standings demo-table"><thead><tr><th>#</th><th>Player</th><th class="n">Chips</th><th class="n">W–L</th></tr></thead>
+        <div class="on-line"><span class="small muted">The Mark</span><strong>Last place cooks Sunday dinner for everyone</strong></div>
+        <table class="ledger standings demo-table"><thead><tr><th>#</th><th>Player</th><th class="n">Credits</th><th class="n">W–L</th></tr></thead>
           <tbody>${rows.map(([id, wl, c], i) => `<tr class="${i === rows.length - 1 ? 'zone' : ''}"><td class="rk${i === 0 ? ' first' : i === rows.length - 1 ? ' last' : ''}">${i === 0 ? '1st' : i === rows.length - 1 ? 'Last' : i + 1}</td>
             <td><span class="who-cell">${ava(P[id])}${P[id].name}</span></td><td class="n">${c}</td><td class="n">${wl}</td></tr>`).join('')}</tbody></table>
         <div class="feed demo-feed">
@@ -1021,7 +1024,7 @@
             ${reacts('r1', [['🔥', 3], ['💪', 2]])}</div><span class="pts pos">+10</span></div>
           <div class="feed-item proof">${ava(P.sam)}<div class="fb"><div><strong>Sam</strong> proved <em>Read 20 pages</em></div>
             ${shot('proof-read.jpg', 'Sam’s proof photo: an open book next to a latte', 'Get a spoon in the shot', 'KQ-1907 · 8:40 AM')}
-            <div class="small muted">Rigged? 1 · the table let it stand</div>
+            <div class="small muted">Rigged? 1 · the campaign let it stand</div>
             ${reacts('s1', [['👀', 1], ['😂', 2]])}</div><span class="pts pos">+10</span></div>
           <div class="feed-item miss">${ava(P.maya)}<div class="fb muted"><div><strong>Maya</strong> missed <em>Phone down by 11pm</em></div></div><span class="pts neg">−10</span></div>
         </div>
@@ -1031,12 +1034,12 @@
 
   // A season, start to finish, in four beats
   const seasonStrip = () => `<section class="land" aria-labelledby="season-h">
-      <div class="land-head"><h2 id="season-h">How a season goes</h2><p>One link, one set of stakes, then a hand a day until the chips are counted.</p></div>
+      <div class="land-head"><h2 id="season-h">How a season goes</h2><p>One link, one set of stakes, then a head-to-head a day until the credits are counted.</p></div>
       <ol class="season">
-        <li data-day="Today"><h3>Open a table</h3><p>Name it, pick how long and how many habits, then text the invite. No accounts.</p></li>
+        <li data-day="Today"><h3>Open a campaign</h3><p>Name it, pick how long and how many habits, then text the invite. No accounts.</p></li>
         <li data-day="Day 1"><h3>Set the stakes</h3><p>A punishment for the bottom, a reward for the top, or both. Cooking dinner, never cash.</p></li>
-        <li data-day="Every day"><h3>Win the hand</h3><p>A new opponent daily. Prove every habit with a live photo and their ten chips are yours.</p></li>
-        <li data-day="Last day"><h3>Settle up</h3><p>The chip count decides who pays and who collects. Then you deal again.</p></li>
+        <li data-day="Every day"><h3>Win the day</h3><p>A new opponent daily. Prove every habit with a live photo and their ten credits are yours.</p></li>
+        <li data-day="Last day"><h3>Settle up</h3><p>The credit count decides who pays and who collects. Then you run it back.</p></li>
       </ol></section>`;
 
   function realSignup() {
@@ -1054,7 +1057,7 @@
     if (p.started) return shell(`<h1 class="inv-title">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><div class="row mt">${notNow}</div>`);
     return shell(`<h1 class="inv-title"><span class="inv-from">${p.host ? `${esc(p.host)} invited you to` : 'You’re invited to'}</span>${esc(p.name)}</h1>
         <p class="inv-meta">${p.members} player${p.members === 1 ? '' : 's'} so far · ${p.weeks}-week season · ${League.PUNISHMENTS[p.tier].label} consequences</p>
-        <p class="inv-rules">Everyone gets 10 chips a day to split across their habits. Prove a habit with a live photo and its chips are safe. Miss it and they're gone. Fewest chips at the end does the consequence your group votes on.</p>
+        <p class="inv-rules">Everyone gets 10 credits a day to split across their habits. Prove a habit with a live photo and its credits are safe. Miss it and they're gone. Fewest credits at the end does the consequence your group votes on.</p>
         <form data-form="cloud-invite" class="card mt">
           ${signed ? '' : youField(p.host ? esc(p.host) : 'your friends')}
           ${habitInputs()}
@@ -1115,7 +1118,7 @@
         <div class="vs"><div class="side">${ava(you, true)}<div class="who">You</div><div class="num" data-count="${mu.mine}" data-count-key="cmu-you">${mu.mine}</div></div>
           <div class="vs-mid">VS</div>
           <div class="side">${ava(opp, true)}<div class="who">${esc(opp.name)}</div><div class="num" data-count="${mu.theirs}" data-count-key="cmu-opp">${mu.theirs}</div></div></div>
-        <div class="mu-status">Chips lost this week · ${diff > 0 ? `you're ahead by ${diff}` : diff < 0 ? `${esc(opp.name)} is ahead by ${-diff}` : 'dead even'}</div></div>`;
+        <div class="mu-status">Credits lost this week · ${diff > 0 ? `you're ahead by ${diff}` : diff < 0 ? `${esc(opp.name)} is ahead by ${-diff}` : 'dead even'}</div></div>`;
     } else {
       const avg = Math.round(v.members.reduce((n, m) => n + League.points(v, m.id, wk), 0) / v.members.length);
       const mine = League.points(v, myId, wk);
@@ -1125,22 +1128,22 @@
         <div class="mu-status">Odd number of players: beat the average to get the W.</div></div>`;
     }
     const today = v.finished ? '' : `<div class="card mt">
-        <div class="row spread"><h3 class="mb0">Your habits today</h3><span class="small muted">prove it to keep your chips</span></div>
+        <div class="row spread"><h3 class="mb0">Your habits today</h3><span class="small muted">prove it to keep your credits</span></div>
         <div class="lg-habits">${you.habits.map(h => {
           const done = v.log.find(e => e.day === v.day && e.member === myId && e.habit === h.id && (e.kind === 'proof' || e.kind === 'fake'));
           const prev = v.log.filter(e => e.member === myId && e.habit === h.id && e.day < v.day);
           let streak = 0; for (let i = prev.length - 1; i >= 0 && prev[i].kind === 'proof'; i--) streak++;
           return `<div class="lg-habit"><span class="t">${esc(h.title)}${streak ? ` <span class="streak-chip" title="${streak}-day streak">${streak}-day streak</span>` : ''}</span>
-            <span class="chips-tag">${h.chips || ''} chips</span>
+            <span class="chips-tag">${h.chips || ''} credits</span>
             ${done ? `<span class="pill done">✓ safe</span>` : `<button class="primary sm" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${v.day}">Prove it</button>`}</div>`;
         }).join('')}</div>
-        <p class="hint mb0">Proof only counts today. Miss it and those chips are gone.</p></div>`;
+        <p class="hint mb0">Proof only counts today. Miss it and those credits are gone.</p></div>`;
 
-    const onLine = v.consequence ? `<div class="on-line"><span class="eyebrow">On the line</span><strong>${esc(v.consequence)}</strong><span class="small muted">Fewest chips at the end does it.</span></div>` : '';
+    const onLine = v.consequence ? `<div class="on-line"><span class="eyebrow">On the line</span><strong>${esc(v.consequence)}</strong><span class="small muted">Fewest credits at the end does it.</span></div>` : '';
     return headerHtml + (v.finished ? realFinale(v, nameOf) : onLine) + board + today + `
-      <div class="section-title"><h2>Standings</h2><span class="small muted">fewest chips does it</span></div>
+      <div class="section-title"><h2>Standings</h2><span class="small muted">fewest credits does it</span></div>
       <div class="card ledger-card"><table class="ledger standings">
-        <thead><tr><th>#</th><th>Player</th><th>W–L${table.some(r => r.t) ? '–T' : ''}</th><th class="n">Chips</th></tr></thead>
+        <thead><tr><th>#</th><th>Player</th><th>W–L${table.some(r => r.t) ? '–T' : ''}</th><th class="n">Credits</th></tr></thead>
         <tbody>${table.map((r, i) => `<tr class="${r.id === myId ? 'me' : ''} ${i === table.length - 1 && table.length > 1 ? 'zone' : ''}">
           <td class="rk${i === 0 ? ' first' : i === table.length - 1 ? ' last' : ''}">${i === 0 ? '1st' : i === table.length - 1 ? 'Last' : i + 1}</td>
           <td><span class="who-cell">${ava(League.member(v, r.id))}${nameOf(r.id)}</span></td>
@@ -1157,7 +1160,7 @@
     const count = (c) => (tally.find(t => t.choice === c) || { n: 0 }).n;
     const options = League.PUNISHMENTS[v.tier].items.concat(tally.map(t => t.choice)).filter((c, i, a) => a.indexOf(c) === i);
     return `<div class="section-title"><h2>The consequence</h2><span class="count-badge">${v.votes.length} of ${v.members.length} voted</span></div>
-      <div class="card"><p class="small muted">Whoever ends with the fewest chips does this. Everyone votes; the top pick gets locked in when the season starts.</p>
+      <div class="card"><p class="small muted">Whoever ends with the fewest credits does this. Everyone votes; the top pick gets locked in when the season starts.</p>
         <div class="cons-list">${options.map(c => `<button class="cons-opt ${mine === c ? 'on' : ''}" data-action="cl-vote-cons" data-c="${esc(c)}">
           <span>${esc(c)}</span><span class="cons-n">${count(c) ? count(c) : ''}</span></button>`).join('')}</div>
         <form data-form="cloud-cons" class="mt"><div class="row" style="flex-wrap:nowrap"><input name="text" maxlength="120" placeholder="Or propose your own…" required><button type="submit">Propose</button></div></form>
@@ -1218,7 +1221,7 @@
       <h2>Everyone survived.</h2><p class="muted mb0">Nobody finished last. Nobody does it. Run it back?</p></div>`;
     const names = lose.map(nameOf).join(' & ');
     const iLost = lose.includes(myId), done = lose.every(id => served.includes(id));
-    return `<div class="felt finale"><div class="eyebrow" style="color:var(--gold-hi)">Season over · fewest chips</div>
+    return `<div class="felt finale"><div class="eyebrow" style="color:var(--gold-hi)">Season over · fewest credits</div>
       <div class="loser">${lose.map(id => ava(League.member(v, id), true)).join('')}<h2 class="mb0">${names}</h2></div>
       <div class="reel-wrap"><div class="reel-label">${lose.length > 1 || iLost ? (iLost && lose.length === 1 ? 'You have to' : 'They have to') : 'Has to'}</div>
         <div class="reel landed">${esc(v.consequence || 'the agreed consequence')}</div></div>
@@ -1327,7 +1330,7 @@
           ${!isBet && measured ? `<label>How much did you do? <span class="hint">target ${target.measure.amount} ${esc(target.measure.unit)}; less than the target unlocks a share and uses a chance</span>
             <input name="done" type="number" min="0" step="any" value="${target.measure.amount}" required></label>` : ''}
           <label>Note <span class="hint">optional</span><input name="note" maxlength="200" placeholder="How did it go?"></label>
-          <button class="primary big-cta" type="submit">${isBet ? 'Submit proof, keep my ' + fmtCredits(target.stake) + ' chips' : 'Submit proof'}</button>` : ''}
+          <button class="primary big-cta" type="submit">${isBet ? 'Submit proof, keep my ' + fmtCredits(target.stake) + ' credits' : 'Submit proof'}</button>` : ''}
       </form></div></div>`;
   }
 
@@ -1353,7 +1356,7 @@
     return `<div class="sheet-backdrop" data-action="close-sheet-backdrop"><div class="sheet" role="dialog" aria-modal="true">
       <button class="ghost close" data-action="close-sheet" aria-label="Close">✕</button>
       <h2>Earn it back</h2>
-      <p>${fmtCredits(e.amount)} chips locked from <strong>${esc(bet.title)}</strong> (${esc(measureText(bet.measure))} in ${fmtDur(origWindow)}). ${e.chancesLeft} chance${e.chancesLeft === 1 ? '' : 's'} left.</p>
+      <p>${fmtCredits(e.amount)} credits locked from <strong>${esc(bet.title)}</strong> (${esc(measureText(bet.measure))} in ${fmtDur(origWindow)}). ${e.chancesLeft} chance${e.chancesLeft === 1 ? '' : 's'} left.</p>
       <form data-form="redeem" data-id="${e.id}">
         <label>Challenge <input name="title" required maxlength="120" value="${esc(d.title)}"></label>
         <div class="form-row">
@@ -1592,8 +1595,7 @@
       if (due.length === 1) ui.sheet = { kind: due[0].kind, id: due[0].item.id };
     }
     const first = !ui.routed; ui.routed = true;
-    if (first) render(); else Stage.transition(() => { render(); });
-    window.scrollTo({ top: 0 });
+    if (first) { render(); window.scrollTo({ top: 0 }); } else Stage.transition(() => { render(); window.scrollTo({ top: 0 }); });
   }
 
   // ---------- home ----------
@@ -1602,7 +1604,7 @@
     return `${heroStill({ story: true })}${liveDemo()}${seasonStrip()}
       <section class="land closing" aria-labelledby="close-h">
         <div class="closing-in"><h2 id="close-h" class="display">Pull up a chair.</h2>
-          <p>Name it, set the stakes, send the link. Your table is ready in under a minute.</p>
+          <p>Name it, set the stakes, send the link. Your campaign is ready in under a minute.</p>
           <div class="row"><a class="btn primary gilt" href="#/leagues/new">Start a league</a><a class="btn ghost" href="#/leagues">I have an invite code</a></div></div>
       </section>`;
   }
@@ -1630,7 +1632,7 @@
     return `<a class="lg-card panel" href="#/leagues/${g.id}" data-stagger>
       <div class="lgc-main"><span class="lgc-status">${status}</span><h2 class="display">${esc(g.name)}</h2>
         <div class="lgc-meta"><span class="avs">${avs}</span><span class="muted small">${left}</span></div></div>
-      <div class="lgc-side">${s && s.chips != null ? `<span class="lgc-chips num">${fmtCredits(s.chips)}</span><span class="lgc-label">your chips</span><span class="lgc-rank">${s.rank ? `#${s.rank} of ${s.n}` : ''}</span>` : s ? '<span class="lgc-label">lobby</span>' : '<span class="lgc-label">…</span>'}</div>
+      <div class="lgc-side">${s && s.chips != null ? `<span class="lgc-chips num">${fmtCredits(s.chips)}</span><span class="lgc-label">your credits</span><span class="lgc-rank">${s.rank ? `#${s.rank} of ${s.n}` : ''}</span>` : s ? '<span class="lgc-label">lobby</span>' : '<span class="lgc-label">…</span>'}</div>
       <span class="lgc-go">${ICON.chev}</span></a>`;
   }
   async function loadSummaries() {
@@ -1688,10 +1690,10 @@
       return `<li class="stk-lab ${st}" data-i="${i}">${i !== c.step && i <= reached ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Go to ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('');
     return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league" style="--sev:${cfSeverity(c).toFixed(3)}">
-      <div class="stk-bg" aria-hidden="true"><i class="stk-grid"></i><i class="stk-glow"></i><i class="stk-grain"></i></div>
+      <div class="stk-bg" aria-hidden="true"><i class="stk-grid"></i><i class="stk-glow" style="animation-delay:-${((performance.now() / 1000) % 18).toFixed(2)}s"></i><i class="stk-grain"></i></div>
       <div class="stk-stage" aria-hidden="true"></div>
-      <canvas class="stk-dust" aria-hidden="true"></canvas><svg class="stk-lead" aria-hidden="true"><circle class="stk-ring" r="8"/><circle class="stk-dot" r="2.6"/></svg>
-      <div class="stk-top" aria-hidden="true"><i></i><span>League setup <b>|</b> New table</span><i></i></div>
+      <svg class="stk-lead" aria-hidden="true"><path/><circle class="stk-dot" r="2.2"/><rect class="stk-end" width="4" height="4"/></svg>
+      <div class="stk-top" aria-hidden="true"><i></i><span>League setup <b>|</b> New campaign</span><i></i></div>
       <p class="stk-tag" aria-hidden="true">Campaign dynamic</p>
       <ol class="stk-labs" aria-label="Your league so far">${labs}</ol>
       <div class="stk-panel">
@@ -1754,11 +1756,11 @@
             <span class="ss-k">${tiers[o.tier].label}</span><span class="ss-v">${esc(o.text)}</span><span class="ss-e">Edit</span></button>
             <input type="hidden" name="${name}" value="${esc(o.text)}">`;
         return `<fieldset class="stake-detail" data-stagger><legend>${p ? 'Who gets punished' : 'Who gets rewarded'}</legend>${tierRow(k, tiers, o.tier)}
-            <label class="line-field">${p ? 'The punishment' : 'The reward'}<input name="${name}" maxlength="120" placeholder="${p ? 'e.g. Cooks Sunday dinner for the table' : 'e.g. Picks the next restaurant'}" value="${esc(o.text)}" required></label>
-            <button type="button" class="stake-ok" data-action="cf-stake-done" data-k="${k}">Finalize</button></fieldset>`;
+            <label class="line-field">${p ? 'The punishment' : 'The reward'}<input name="${name}" maxlength="120" placeholder="${p ? 'e.g. Cooks Sunday dinner for everyone' : 'e.g. Picks the next restaurant'}" value="${esc(o.text)}" required></label>
+            <button type="button" class="stake-ok" data-action="cf-stake-done" data-k="${k}">Set</button></fieldset>`;
       };
       return `<form data-form="cf-stakes" class="cf-step wide">${dots}
-        <h2 class="cf-q display">What's on the table?</h2>
+        <h2 class="cf-q display">What's at stake?</h2>
         <p class="cf-note">Pick a punishment, a reward, both, or neither.</p>
         <div class="stake-rows">
           <div class="stake-row ${c.pick.p ? 'open' : ''} ${c.pick.p && sd.p ? 'set' : ''}">${opt('p', 'Punishment', ICON.ruin, 'The bottom pays')}
@@ -1767,7 +1769,7 @@
             ${c.pick.r ? stakeDetail(c, 'r') : ''}</div>
           <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
         </div>
-        <p class="hint">Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}. Chips are never real money.</p>
+        <p class="hint">Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}. Credits are never real money.</p>
         <button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Finalize</button></form>`;
     }
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
@@ -1775,7 +1777,7 @@
     return `<form data-form="cf-create" class="cf-step wide">${dots}
       <h2 class="cf-q display">Choose your ${plural(c.count, 'habit')}</h2>
       ${habitPicker(c, 'cf')}
-      ${signed ? '' : `<label class="line-field">What should the table call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
+      ${signed ? '' : `<label class="line-field">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
       <button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button>
       ${signed ? '' : '<p class="hint">No email or password. Vault remembers you in this browser.</p>'}</form>`;
   }
@@ -1830,12 +1832,12 @@
       <h1 class="inv-title display">${esc(p.name)}</h1>
       <dl class="inv-facts"><div><dt>Season</dt><dd>${daysLabel(p.days)}</dd></div><div><dt>Habits</dt><dd>${plural(p.habit_count, 'habit')} each</dd></div><div><dt>Players</dt><dd>${p.members} so far</dd></div></dl>
       <div class="inv-stakes">${stakesSummary(p.punish_tier, p.punish_text, p.reward_tier, p.reward_text)}</div>
-      <p class="inv-rules">Every day you're matched against someone at the table. Prove all your habits with a live photo to take their chips. Both clear it, both stakes double. Both miss, the vault takes them.</p>
+      <p class="inv-rules">Every day you're matched against someone in the campaign. Prove all your habits with a live photo to take their credits. Both clear it, both stakes double. Both miss, the vault takes them.</p>
       <form data-form="jp-join" class="cf-step wide join-step">
         <h2 class="cf-q display">Choose your ${plural(j.count, 'habit')}</h2>
         ${habitPicker(j, 'jp')}
-        ${signed ? '' : `<label class="line-field">What should the table call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
-        <button class="primary gilt cf-go" type="submit" ${ok ? '' : 'disabled'}>${ok ? `Take a seat at ${esc(p.name)}` : `Pick ${j.count - j.habits.length} more`}</button>
+        ${signed ? '' : `<label class="line-field">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
+        <button class="primary gilt cf-go" type="submit" ${ok ? '' : 'disabled'}>${ok ? `Join ${esc(p.name)}` : `Pick ${j.count - j.habits.length} more`}</button>
       </form>${j.openCat ? catPanel(j, 'jp') : ''}`);
   }
 
@@ -1846,13 +1848,13 @@
     const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
     if (!cloud.ready) return loading;
     if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server.</p></div>`;
-    if (!Cloud.profile()) return back + `<div class="panel empty-state"><h2 class="display">This table is private.</h2><p class="muted">Open the invite link your friend sent to take a seat.</p></div>`;
+    if (!Cloud.profile()) return back + `<div class="panel empty-state"><h2 class="display">This campaign is private.</h2><p class="muted">Open the invite link your friend sent to join.</p></div>`;
     if (cloud.current !== ui.roomId) {
       if (cloud.opening !== ui.roomId) { cloud.opening = ui.roomId; Promise.resolve().then(() => openLeague(ui.roomId)).finally(() => { cloud.opening = null; }); }
       return loading;
     }
     const d = cloud.data;
-    if (!d) return cloud.loadErr ? back + `<div class="panel empty-state"><h2 class="display">Not your table.</h2><p class="muted">${esc(cloud.loadErr)}</p></div>` : loading;
+    if (!d) return cloud.loadErr ? back + `<div class="panel empty-state"><h2 class="display">Not your campaign.</h2><p class="muted">${esc(cloud.loadErr)}</p></div>` : loading;
     if (d.league.rules !== 2) return realLeague();
     const myId = me();
     const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
@@ -1861,7 +1863,7 @@
     const meta = !v.started ? `Lobby · ${plural(v.members.length, 'player')}` : v.finished ? `Season over · ${plural(v.members.length, 'player')}` : `Day ${v.day + 1} of ${v.days} · ${plural(v.members.length, 'player')}`;
     const head = `${back}<header class="room-head"><h1 class="display">${esc(v.name)}</h1><p class="room-meta">${meta}</p>
       <div class="room-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div></header>`;
-    if (!meM) return head + `<div class="panel empty-state"><p class="muted">You're not seated at this table.</p></div>`;
+    if (!meM) return head + `<div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
     if (!v.started) return head + lobbyView(v, d, nameOf);
     return head + (v.finished ? finaleView(v, nameOf) : matchupView(v, nameOf)) + standingsView(v, nameOf) + loungeView(v, nameOf);
   }
@@ -1869,14 +1871,14 @@
   function lobbyView(v, d, nameOf) {
     const url = inviteUrl(d.league.code), isHost = d.league.created_by === me();
     return `<section class="room-sec"><div class="panel invite-panel felt-panel">
-        <span class="kicker">Invite your table</span>
+        <span class="kicker">Invite to your campaign</span>
         <div class="invite-code">${esc(d.league.code)}</div>
-        <p class="muted small">Send the link. They pick their ${plural(v.habitCount, 'habit')} and take a seat.</p>
+        <p class="muted small">Send the link. They pick their ${plural(v.habitCount, 'habit')} and join.</p>
         <div class="row center"><button class="primary gilt" data-action="cl-share" data-url="${esc(url)}" data-name="${esc(v.name)}">${ICON.share}<span>Share invite</span></button><button class="ghost" data-action="cl-copy" data-url="${esc(url)}">Copy link</button></div></div></section>
-      <section class="room-sec"><div class="sec-head"><h2 class="display">At the table</h2><span class="muted small">${plural(v.members.length, 'player')}</span></div>
+      <section class="room-sec"><div class="sec-head"><h2 class="display">In the campaign</h2><span class="muted small">${plural(v.members.length, 'player')}</span></div>
         <div class="panel seat-list">${v.members.map(m => `<div class="seat" data-stagger>${gava(m)}<div><strong>${nameOf(m.id)}</strong>${m.id === v.host ? ' <span class="tag">host</span>' : ''}
           <div class="small muted">${m.habits.map(h => esc(h.title)).join(' · ')}</div></div></div>`).join('')}</div>
-        ${isHost ? `<button class="primary gilt big-cta mt" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for at least one friend…' : `Deal the first hand (${plural(v.members.length, 'player')})`}</button>
+        ${isHost ? `<button class="primary gilt big-cta mt" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for at least one friend…' : `Start the campaign (${plural(v.members.length, 'player')})`}</button>
           <p class="hint">Day 1 starts today. Once the season starts, nobody else can join.</p>` : `<p class="panel soft mt">Waiting for the host to deal the first hand.</p>`}
         <div class="row mt"><button class="ghost sm danger" data-action="cl-leave">Leave league</button></div></section>`;
   }
@@ -1904,8 +1906,8 @@
     const mine = v.provedToday(myId, day), done = mine.length === meM(v).habits.length;
     const theirs = opp ? v.provedToday(opp, day).length === mm(opp).habits.length : false;
     const status = !opp ? (done ? 'Bye day, cleared. Your stake is safe.' : 'Bye day. Clear your habits to keep your stake.')
-      : done && theirs ? 'Both cleared. Both stakes double.' : done ? `You've cleared. If ${nameOf(opp)} misses, their ${League.STAKE} chips are yours.`
-      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} chips to them.` : `${League.STAKE} chips each on the line. Clear every habit to win the hand.`;
+      : done && theirs ? 'Both cleared. Both stakes double.' : done ? `You've cleared. If ${nameOf(opp)} misses, their ${League.STAKE} credits are yours.`
+      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} credits to them.` : `${League.STAKE} credits each on the line. Clear every habit to win the hand.`;
     const reel = opp ? `<div class="mu-reel ${played ? 'static' : 'spin'}" data-reel${played ? '' : ` data-skip="${Math.min(spunMs, 2400)}" style="--skip:-${Math.min(spunMs, 2400)}ms"`}>
         <div class="mu-side">${strip(myId, 'me')}<strong>You</strong><span class="mu-prog num">${prog(myId)} proved</span></div>
         <div class="mu-vs display">vs</div>
@@ -1926,8 +1928,8 @@
 
   function standingsView(v, nameOf) {
     const rows = v.rows, n = rows.length, allTied = n > 1 && rows[0].chips === rows[n - 1].chips;
-    return `<section class="room-sec" aria-labelledby="st-h"><div class="sec-head"><h2 id="st-h" class="display">Standings</h2><span class="muted small">${League.STAKE} chips a hand</span></div>
-      <div class="panel standings3"><table><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" class="n">Chips</th><th scope="col" class="n">W–L</th></tr></thead><tbody>
+    return `<section class="room-sec" aria-labelledby="st-h"><div class="sec-head"><h2 id="st-h" class="display">Standings</h2><span class="muted small">${League.STAKE} credits a hand</span></div>
+      <div class="panel standings3"><table><thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" class="n">Credits</th><th scope="col" class="n">W–L</th></tr></thead><tbody>
       ${rows.map((r, i) => {
         const m = v.members.find(x => x.id === r.id), rec = v.record[r.id];
         const rank = rows.findIndex(x => x.chips === r.chips) + 1;
@@ -1952,7 +1954,7 @@
       <button class="ghost close" data-action="close-sheet" aria-label="Close">${ICON.x}</button>
       <div class="pf-top">${gava(m, 'xl')}<h2 id="pf-h" class="display">${id === me() ? 'You' : esc(m.name)}</h2></div>
       <div class="pf-grid"><div><span class="k">Streak</span><strong class="num">${plural(s.cur, 'day')}</strong><span class="muted small">best ${s.best}</span></div>
-        <div><span class="k">Biggest win</span><strong class="num">${best ? `${best} in a row` : '—'}</strong><span class="muted small">${best ? `+${best * League.STAKE} chips that run` : 'no wins yet'}</span></div></div>
+        <div><span class="k">Biggest win</span><strong class="num">${best ? `${best} in a row` : '—'}</strong><span class="muted small">${best ? `+${best * League.STAKE} credits that run` : 'no wins yet'}</span></div></div>
       <h3 class="pf-h3">Habits</h3><ul class="pf-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ''}<span>${esc(h.title)}</span>${h.level ? LEVEL(h.level) : ''}</li>`).join('')}</ul>
       <h3 class="pf-h3">Matchup history</h3>
       ${hist.length ? `<ol class="pf-hist">${hist.map(h => `<li><span class="muted">Day ${h.day + 1}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : 'muted'}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="muted small">No hands played yet. Results land after each day ends.</p>'}
@@ -1962,10 +1964,10 @@
   function finaleView(v, nameOf) {
     const list = (ids) => ids.map(id => `<span class="fin-p">${gava(v.members.find(m => m.id === id), 'lg')}<strong>${nameOf(id)}</strong></span>`).join('');
     const p = v.punished, r = v.rewarded;
-    return `<section class="room-sec"><div class="panel felt-panel finale3"><span class="kicker">Season over · the vault holds ${fmtCredits(v.vault)} chips</span>
+    return `<section class="room-sec"><div class="panel felt-panel finale3"><span class="kicker">Season over · the vault holds ${fmtCredits(v.vault)} credits</span>
       ${v.rewardTier ? `<div class="fin-block reward">${ICON[v.rewardTier]}<h2 class="display">${r.length ? 'Collecting' : 'No one collects'}</h2><div class="fin-ps">${list(r)}</div>${r.length ? `<p class="fin-what">${esc(v.rewardText)}</p>` : '<p class="muted">Everyone finished level.</p>'}</div>` : ''}
       ${v.punishTier ? `<div class="fin-block punish">${ICON[v.punishTier]}<h2 class="display">${p.length ? 'Paying up' : 'Everyone walks'}</h2><div class="fin-ps">${list(p)}</div>${p.length ? `<p class="fin-what">${esc(v.punishText)}</p>` : '<p class="muted">Nobody finished last.</p>'}</div>` : ''}
-      ${!v.rewardTier && !v.punishTier ? `<h2 class="display">${nameOf(v.rows[0].id)} took the table.</h2>` : ''}</div></section>`;
+      ${!v.rewardTier && !v.punishTier ? `<h2 class="display">${nameOf(v.rows[0].id)} took the campaign.</h2>` : ''}</div></section>`;
   }
 
   // ---------- the lounge (group feed) ----------
@@ -1986,7 +1988,7 @@
         const n = e.rig ? e.rig.yes : 0;
         body = `<p class="msg-proof ${e.rigged ? 'rigged' : ''}">${e.rigged ? '<s>' : ''}Proved <em>${esc(e.habit)}</em>${e.rigged ? '</s>' : ''}</p>${e.challenge ? `<p class="msg-ch">Challenge: ${esc(e.challenge)}</p>` : ''}
           ${url ? `<button class="msg-photo" data-action="cl-photo" data-src="${esc(url)}" aria-label="Open proof photo"><img src="${esc(url)}" alt="Proof photo" loading="lazy"></button>` : ''}
-          ${e.rigged ? '<p class="rig-verdict">Ruled rigged by the table. It doesn’t count.</p>' : ''}
+          ${e.rigged ? '<p class="rig-verdict">Ruled rigged by the campaign. It doesn’t count.</p>' : ''}
           <div class="msg-acts">${reacts(e)}<button class="msg-act" data-action="lounge-reply" data-id="${e.id}" data-name="${esc(mm(e.member).name)}" data-text="${esc(snippet)}">${ICON.reply}<span>Reply</span></button>
             ${e.member !== myId ? `<button class="rig ${e.myVote ? 'on' : ''}" data-action="cl-vote" data-id="${e.id}" data-fake="1" ${canVote ? '' : 'disabled'} aria-label="Vote this proof rigged, ${n} votes">Rigged? <span class="num">${n}</span></button>` : n ? `<span class="rig-count">Rigged? <span class="num">${n}</span></span>` : ''}</div>`;
       } else {
@@ -1998,13 +2000,13 @@
     }).join('');
     const r = ui.reply;
     return `<section class="room-sec" aria-labelledby="fd-h"><div class="sec-head"><h2 id="fd-h" class="display">The lounge</h2><span class="live"><i></i>live</span></div>
-      <div class="panel lounge"><div class="lounge-scroll" id="lounge" tabindex="0" aria-label="Group feed">${items || '<p class="lounge-empty muted">Quiet table. Prove a habit or say something.</p>'}</div>
+      <div class="panel lounge"><div class="lounge-scroll" id="lounge" tabindex="0" aria-label="Group feed">${items || '<p class="lounge-empty muted">Quiet campaign. Prove a habit or say something.</p>'}</div>
         <form data-form="lounge" class="lounge-compose">
           ${r ? `<div class="compose-reply">${ICON.reply}<span>Replying to <strong>${esc(r.name)}</strong>: ${esc(r.text).slice(0, 70)}</span><button type="button" data-action="lounge-unreply" aria-label="Cancel reply">${ICON.x}</button></div>` : ''}
           ${ui.chatPhoto ? `<div class="compose-photo"><img src="${ui.chatPhoto}" alt="Photo to send"><button type="button" data-action="lounge-unphoto" aria-label="Remove photo">${ICON.x}</button></div>` : ''}
           <div class="compose-row"><button type="button" class="ghost icon-btn" data-action="lounge-photo" aria-label="Add a photo">${ICON.camera}</button>
             <input type="file" id="lounge-file" accept="image/*" hidden>
-            <label class="sr-only" for="lounge-body">Message</label><input id="lounge-body" name="body" maxlength="280" placeholder="Say something to the table…" autocomplete="off" value="${esc(ui.chatDraft || '')}">
+            <label class="sr-only" for="lounge-body">Message</label><input id="lounge-body" name="body" maxlength="280" placeholder="Say something to the campaign…" autocomplete="off" value="${esc(ui.chatDraft || '')}">
             <button type="submit" class="primary gilt sm">Send</button></div></form></div></section>`;
   }
   function shrinkImage(file) {
@@ -2037,31 +2039,14 @@
   // the Start button grows into the next page: its outline expands to fill the screen, the page swaps
   // underneath, then the cover lifts while the stack builds itself
   function growInto(btn, hash) {
-    if (Stage.reduced() || !btn) { go(hash); return; }
+    if (!btn) { go(hash); return; }
     const r = btn.getBoundingClientRect();
-    const g = document.createElement('div');
-    g.className = 'grow'; g.setAttribute('aria-hidden', 'true');
-    g.innerHTML = `<span class="grow-l">${esc(btn.textContent.trim())}</span><i class="grow-x"></i><i class="grow-y"></i>`;
-    const W = innerWidth, H = innerHeight;
-    const inset = (t, rt, b, l) => `inset(${t}px ${rt}px ${b}px ${l}px)`;
-    g.style.clipPath = inset(r.top, W - r.right, H - r.bottom, r.left);
-    g.style.setProperty('--gx', (r.left + r.width / 2) + 'px'); g.style.setProperty('--gy', (r.top + r.height / 2) + 'px');
-    document.body.appendChild(g);
-    const a = g.animate([
-      { clipPath: inset(r.top, W - r.right, H - r.bottom, r.left) },
-      { clipPath: inset(r.top, 0, H - r.bottom, 0), offset: .45 },
-      { clipPath: inset(0, 0, 0, 0) }
-    ], { duration: 1000, easing: 'cubic-bezier(.76, 0, .24, 1)', fill: 'forwards' });
-    g.querySelector('.grow-l').animate([{ opacity: 1, letterSpacing: '.14em' }, { opacity: 0, letterSpacing: '.6em' }], { duration: 700, delay: 250, easing: 'ease-out', fill: 'forwards' });
-    a.finished.then(() => {
-      const lift = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-        document.documentElement.classList.remove('no-vt');
-        if (window.Stack) window.Stack.replay();
-        g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).finished.then(() => g.remove());
-      }));
+    Stage.pixelSwap(() => new Promise(res => {
+      // the route change below would start its own transition: skip it, this one is already covering the screen
       document.documentElement.classList.add('no-vt');
-      if (location.hash === hash) { go(hash); lift(); } else { addEventListener('hashchange', lift, { once: true }); go(hash); }
-    });
+      const done = () => { document.documentElement.classList.remove('no-vt'); res(); };
+      if (location.hash === hash) { go(hash); done(); } else { addEventListener('hashchange', () => setTimeout(done, 0), { once: true }); go(hash); }
+    }), { from: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, cover: 420, after: () => { if (window.Stack) window.Stack.replay(); } });
   }
 
   // finalize a create step: the answer dissolves here and resolves into the summary stack
@@ -2155,7 +2140,7 @@
       case 'ob-finish': finishSetup(false); break;
       case 'open-setup': ui.setupOpen = true; Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); render(); window.scrollTo({ top: 0 }); break;
       case 'redo-setup': ui.setupOpen = true; state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
-      case 'refill': tryRun(() => Core.grant(state, 100 - state.wallet.credits, now(), 'Refill'), 'Refilled to 100 chips.'); break;
+      case 'refill': tryRun(() => Core.grant(state, 100 - state.wallet.credits, now(), 'Refill'), 'Refilled to 100 credits.'); break;
       case 'goal-idea': {
         const form = btn.closest('form'); if (!form) break;
         const slot = [1, 2, 3].find(i => !form.elements['t' + i].value.trim());
@@ -2171,7 +2156,10 @@
         const c = ui.cf, k = btn.dataset.k;
         if (k === 'none') c.pick = { p: false, r: false, none: !c.pick.none };
         else { c.pick[k] = !c.pick[k]; c.pick.none = false; if (c.sdone) c.sdone[k] = false; }
-        ui.noStagger = true; render(); break;
+        ui.noStagger = true; render();
+        // keep the option you just opened in view (never jump back up to Punishment)
+        { const row = app.querySelector(`[data-action="cf-pick"][data-k="${k}"]`); if (row) row.closest('.stake-row').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        break;
       }
       case 'cf-stake-done': {
         const c = ui.cf, k = btn.dataset.k, p = k === 'p';
@@ -2247,7 +2235,7 @@
         s2.shot = Camera.capture(v2, (cloud.data && cloud.data.league.code) || '', s2.ch.text); s2.shotAt = Date.now();
         Camera.stop(); Sfx.chip(); render(); break;
       }
-      case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Flagged as rigged. The table decides.' : 'Voted legit.').then(refreshLeague); break;
+      case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Flagged as rigged. The campaign decides.' : 'Voted legit.').then(refreshLeague); break;
       case 'cl-react': cloudDo(() => Cloud.react(btn.dataset.id, btn.dataset.r, btn.dataset.on === '1')).then(refreshLeague); break;
       case 'cl-pvote': cloudDo(() => Cloud.votePunishment(btn.dataset.id, btn.dataset.yes === '1'), 'Vote counted.').then(refreshLeague); break;
       case 'cl-photo': { const w = window.open(btn.dataset.src, '_blank', 'noopener'); if (!w) toast('Allow pop-ups to view the photo.'); break; }
@@ -2294,7 +2282,7 @@
         const tier = Number(f.elements.proofTier.value), max = RULES.MAX_STAKE_BY_TIER[tier];
         const cur = Number(f.elements.stake.value) || 0, want = cur + Number(btn.dataset.v);
         f.elements.stake.value = Math.min(max, want);
-        if (want > max) toast(`Max ${max} chips on ${TIERS[tier].name.toLowerCase()} proof.`);
+        if (want > max) toast(`Max ${max} credits on ${TIERS[tier].name.toLowerCase()} proof.`);
         Sfx.chip();
         btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
         break;
@@ -2357,7 +2345,7 @@
     }
     if (el.dataset.action === 'tier-change') {
       const hint = document.getElementById('stake-hint'); const max = RULES.MAX_STAKE_BY_TIER[Number(el.value)];
-      if (hint) hint.textContent = `up to ${max} chips · tap chips to add`;
+      if (hint) hint.textContent = `up to ${max} credits · tap to add`;
       const stake = el.form.elements.stake; if (Number(stake.value) > max) stake.value = max;
       return;
     }
@@ -2440,7 +2428,7 @@
         cloudDo(async () => {
           if (!Cloud.profile()) await ensureSignedIn(f.you);
           return Cloud.createLeagueV2({ name: c.name, days: League.durationDays(c.n, c.unit), habitCount: c.count, punish: c.pick.p ? c.punish : null, reward: c.pick.r ? c.reward : null, habits: c.habits });
-        }, 'Your table is open. Now invite your friends.').then(g => {
+        }, 'Your campaign is open. Now invite your friends.').then(g => {
           if (!g) { render(); return; }
           ui.cf = null; cloud.summ = {}; cloud.summLoading = {};
           Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {});
@@ -2455,7 +2443,7 @@
         cloudDo(async () => {
           if (!Cloud.profile()) await ensureSignedIn(f.you);
           return Cloud.joinLeagueV2(cloud.joinCode, j.habits);
-        }, "You're in. Take a seat.").then(id => {
+        }, "You're in.").then(id => {
           if (!id) return;
           ui.jp = null; cloud.summ = {}; cloud.summLoading = {};
           Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {});
@@ -2479,7 +2467,7 @@
         const deadline = ui.deadlinePick === 'custom' ? new Date(f.deadline).getTime() : quickDeadline(ui.deadlinePick);
         const measure = f.measureKind === 'binary' || !f.measureAmount ? { kind: 'binary' } : { kind: f.measureKind, amount: Number(f.measureAmount), unit: f.measureUnit || undefined };
         const bet = tryRun(() => Core.placeBet(state, { title: f.title, why: f.why, stake: Number(f.stake), deadline, proofTier: Number(f.proofTier), destination: f.destination || Content.DESTINATIONS[0], measure }, t));
-        if (bet) { clearPrefill(); Sfx.stake(); toast(`${fmtCredits(bet.stake)} on the table for "${bet.title}". Prove it by ${fmtWhen(bet.deadline)}.`); ui.betFilter = 'active'; setTab('today'); }
+        if (bet) { clearPrefill(); Sfx.stake(); toast(`${fmtCredits(bet.stake)} in play for "${bet.title}". Prove it by ${fmtWhen(bet.deadline)}.`); ui.betFilter = 'active'; setTab('today'); }
         break;
       }
       case 'proof': {
@@ -2495,7 +2483,7 @@
           ui.sheet = null; Camera.stop();
           if (kind === 'prove-bet') { payout({ kicker: 'Proved it', amount: target.stake, sub: `Back in your wallet · ${target.title}` }); celebrate(); Sfx.win(); }
           else if (res.fraction >= 1) { payout({ kicker: 'Earned it back', amount: res.unlocked, sub: 'Out of the Vault and into your wallet.' }); celebrate(); Sfx.win(); }
-          else if (res.fraction > 0) { toast(`Partial: ${fmtCredits(res.unlocked)} chips unlocked. One chance used.`, 'win'); Sfx.chip(); }
+          else if (res.fraction > 0) { toast(`Partial: ${fmtCredits(res.unlocked)} credits unlocked. One chance used.`, 'win'); Sfx.chip(); }
           else toast('Logged as a miss. One chance used. What got in the way?', 'lock');
           commit();
         };
@@ -2586,7 +2574,7 @@
     const lastSeen = state.settings.lastSeenAt || 0;
     Core.tick(state, t);
     state.settings.lastSeenAt = t;
-    state.settings.simple = true; // misses just cost chips (no vault / comebacks)
+    state.settings.simple = true; // misses just cost credits (no vault / comebacks)
     Storage.save(state);
     applyRoute();
     window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 40), { passive: true });

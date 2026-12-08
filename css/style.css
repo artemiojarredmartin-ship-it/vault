@@ -1415,8 +1415,11 @@ body[data-tab="create"] .site-header { background: #0b0b0d; }
   background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px; background-position: -1px -1px;
   -webkit-mask-image: radial-gradient(70% 70% at 40% 52%, #000 20%, transparent 78%); mask-image: radial-gradient(70% 70% at 40% 52%, #000 20%, transparent 78%); }
 /* a slow sheen crossing the page */
-.stk-glow { background: linear-gradient(105deg, transparent 30%, rgba(255, 244, 228, .035) 46%, rgba(255, 244, 228, .05) 50%, transparent 64%); background-size: 240% 100%; animation: stk-sheen 16s linear infinite; }
-@keyframes stk-sheen { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+/* the sheen: one soft band that drifts across and fully leaves before it comes round again, so the loop never
+   jumps; its delay is set from the clock on every render, so a click never restarts it */
+.stk-glow { background: linear-gradient(105deg, transparent 22%, rgba(255, 244, 228, .022) 38%, rgba(255, 244, 228, .05) 50%, rgba(255, 244, 228, .022) 62%, transparent 78%);
+  transform: translate3d(-100%, 0, 0); will-change: transform; animation: stk-sheen 18s linear infinite; }
+@keyframes stk-sheen { from { transform: translate3d(-100%, 0, 0); } to { transform: translate3d(100%, 0, 0); } }
 .stk-grain { inset: -50%; opacity: .07; mix-blend-mode: screen;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   animation: bt-grain .6s steps(4) infinite; }
@@ -1440,3 +1443,11 @@ body[data-tab="create"] .site-header { background: #0b0b0d; }
 .stake-row.set .stake-opt { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .stk-glow, .stk-grain { animation: none; } }
 .stk-dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+.px-swap { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 300; pointer-events: none; }
+/* credits pill: hairline, square, no casino felt */
+.wallet-pill { border-radius: 2px; background: rgba(255, 255, 255, .02); border: 1px solid rgba(255, 255, 255, .14); font-family: var(--display); letter-spacing: .06em; }
+.wallet-pill .chip-ico { width: 16px; height: 16px; }
+/* v3.7.8 leader: a fine, still digital line */
+.stk-lead path { stroke: rgba(243, 236, 222, .55); stroke-width: 1; stroke-dasharray: none; shape-rendering: crispEdges; transition: opacity .6s; }
+.stk-lead .stk-dot { fill: var(--hot); filter: none; }
+.stk-lead .stk-end { fill: rgba(243, 236, 222, .85); filter: none; transition: opacity .6s; }

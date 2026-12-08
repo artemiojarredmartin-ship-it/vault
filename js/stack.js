@@ -44,16 +44,16 @@ const SURF = /* glsl */`
 uniform float uTime, uAmp, uSeed, uLit, uIntro, uSev, uKick;
 uniform vec4 uSpk[6];   // spikes: centre xz, height, width (all in plane units)
 ${NOISE}
-// mountains of rough peaks rising out of the plane, one per spike; a fresh keystroke makes them shiver
+// smooth, sharp-crested mountains rising out of the plane; a fresh keystroke makes them breathe once
 float spikes(vec2 q, float tt){
   float s = 0.0;
   for (int i = 0; i < 6; i++){
     vec4 k = uSpk[i];
     if (k.z <= 0.001) continue;
     vec2 d = q - k.xy; float r = length(d) / k.w;
-    float body = exp(-r * r * 2.2);
-    float jag = vn(d * 17.0 + float(i) * 7.1 + tt * 0.15) * 0.6 + vn(d * 41.0 - float(i) * 3.3) * 0.4;
-    s += k.z * body * (0.62 + 0.6 * jag) * (1.0 + 0.22 * uKick * sin(tt * 26.0 + float(i) * 2.1));
+    float body = exp(-r * r * 1.9) * (1.0 + 0.35 * exp(-r * r * 9.0));   // broad shoulders, a crisp summit
+    float ridge = 1.0 + 0.12 * (vn(d * 9.0 + float(i) * 7.1) - 0.5);    // a touch of rock, no noise
+    s += k.z * body * ridge * (1.0 + 0.08 * uKick * sin(tt * 9.0 + float(i) * 2.1));
   }
   return s;
 }
@@ -75,12 +75,17 @@ function planeMat(seed) {
     uniforms: { uSev: SEV, uKick: { value: 0 }, uSpk: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0.2)) }, uTime: { value: 0 }, uAmp: { value: 0.2 }, uSeed: { value: seed }, uLit: { value: 0 }, uIntro: { value: 0 },
       uOp: { value: 0.15 }, uRed: { value: 0.1 }, uCream: { value: CREAM }, uHot: { value: HOT } },
     vertexShader: /* glsl */`${SURF}
-      varying float vSag, vEdge, vPeak;
+      varying float vSag, vEdge, vPeak, vLight;
       void main(){
         vec2 q = position.xz; float sag;
         float y = surf(q, sag);
         float sp = spikes(q, uTime);
-        y += sp; vPeak = clamp(sp * 1.1, 0.0, 1.0);
+        // light the peaks like solid forms: slope from two nearby samples, lit from the upper left
+        float e = 0.012;
+        float sx = spikes(q + vec2(e, 0.0), uTime) - sp, sz = spikes(q + vec2(0.0, e), uTime) - sp;
+        vec3 nrm = normalize(vec3(-sx / (e * ${(W / 2).toFixed(1)}), 1.0, -sz / (e * ${(D / 2).toFixed(1)})));
+        vLight = max(0.0, dot(nrm, normalize(vec3(-0.55, 0.75, 0.45))));
+        y += sp; vPeak = clamp(sp * 0.9, 0.0, 1.0);
         vSag = clamp(sag / max(0.05, uAmp * (1.0 + 0.3 * uSev) * 1.25), 0.0, 1.0);
         vEdge = 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y)));
         float k = uIntro;
@@ -90,14 +95,18 @@ function planeMat(seed) {
       }`,
     fragmentShader: /* glsl */`
       uniform float uOp, uRed, uIntro, uSev; uniform vec3 uCream, uHot;
-      varying float vSag, vEdge, vPeak;
+      varying float vSag, vEdge, vPeak, vLight;
       void main(){
         // the red spreads from the deepest sag toward the rim, and deepens to blood as severity climbs
         float hot = smoothstep(0.12 - 0.3 * uSev, 0.85 - 0.45 * uSev, vSag) * min(1.0, uRed + 0.6 * uSev);
         vec3 hotC = mix(uHot, vec3(0.62, 0.0, 0.03), uSev * smoothstep(0.3, 1.0, vSag));
         vec3 cream = mix(uCream, vec3(0.95, 0.42, 0.32), 0.45 * uSev);
-        vec3 c = mix(mix(cream, hotC, hot), vec3(1.0, 0.97, 0.92), vPeak * 0.65);   // the peaks run white like the reference
-        float a = uOp * sqrt(uIntro) * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev) * (1.0 + 0.7 * vPeak);
+        // on a peak: lit faces run white, faces turned away fall dark, so the mountain reads as a solid
+        float pk = smoothstep(0.02, 0.35, vPeak);
+        vec3 lit = mix(vec3(0.55, 0.5, 0.47), vec3(1.0, 0.97, 0.92), vLight);
+        vec3 c = mix(mix(cream, hotC, hot), lit, pk * 0.85);
+        float shade = mix(1.0, 0.35 + 1.35 * vLight, pk);
+        float a = uOp * sqrt(uIntro) * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev) * shade * (1.0 + 0.5 * pk);
         gl_FragColor = vec4(c, a);
       }`
   });
@@ -255,57 +264,21 @@ function overlay(dt) {
   if (!lead || !panel) return;
   const pr = panel.getBoundingClientRect();
   const P = toScreen(W / 2, PY[cur] - 0.05, D * 0.12); P.x += ox; P.y += oy;
-  const tt = (performance.now() - t0) / 1000, fl = (k, a) => reduced ? 0 : Math.sin(tt * 0.9 + k) * a;   // a slow drift
+  // a fine, still line from the lit plane all the way to the form's edge
   let pts;
   if (!view.mobile) {
     const A = { x: pr.left - sr.left, y: pr.top - sr.top + 30 };
     const bx = P.x + Math.max(24, (A.x - P.x) * 0.38);
-    pts = [P, { x: bx, y: P.y + fl(0, 3) }, { x: A.x - 28, y: A.y + fl(1.7, 4) }, A];
+    pts = [P, { x: bx, y: P.y }, { x: A.x - 28, y: A.y }, A];
   } else {
     const A = { x: pr.left - sr.left + pr.width * 0.78, y: pr.top - sr.top };
-    pts = [P, { x: P.x + 22 + fl(0, 2), y: P.y }, { x: A.x + fl(1.7, 3), y: A.y - 26 }, A];
+    pts = [P, { x: P.x + 22, y: P.y }, { x: A.x, y: A.y - 26 }, A];
   }
-  // it draws itself out from the plane: keep only the first k of the length
-  if (leadGo) leadK = reduced ? 1 : Math.min(1, leadK + dt / 0.9);
-  const k = 1 - Math.pow(1 - leadK, 3);
-  const segs = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i].x, q.y - pts[i].y));
-  let left = segs.reduce((a, b) => a + b, 0) * k, d = `M${P.x.toFixed(1)} ${P.y.toFixed(1)}`, tip = P;
-  for (let i = 0; i < segs.length && left > 0; i++) {
-    const f = Math.min(1, left / (segs[i] || 1)), a = pts[i], b = pts[i + 1];
-    tip = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
-    d += ` L${tip.x.toFixed(1)} ${tip.y.toFixed(1)}`; left -= segs[i];
-  }
+  const path = lead.querySelector('path');
+  if (path) { path.setAttribute('d', 'M' + pts.map(q => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(' L')); path.style.opacity = leadGo ? 1 : 0; }
   lead.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', P.x.toFixed(1)); c.setAttribute('cy', P.y.toFixed(1)); c.style.opacity = leadGo ? 1 : 0; });
-  dust(sect, pts, segs, k, tt);
-}
-// the leader drawn like the hero figure: a loose stream of soft points drifting toward the form
-const DUST = (() => { const r = mulberry(11), g = () => (r() + r() + r() - 1.5) / 1.5; return Array.from({ length: small ? 170 : 260 }, () => ({ u: r(), off: g() * 2.4, s: 0.6 + r() * 1.3, a: 0.2 + r() * 0.65, sp: 0.018 + r() * 0.05, tw: r() * 6.28 })); })();
-function dust(sect, pts, segs, k, tt) {
-  const cv = sect.querySelector('.stk-dust'); if (!cv) return;
-  const W2 = sect.clientWidth, H2 = sect.clientHeight, pr = Math.min(devicePixelRatio || 1, 2);
-  if (cv.width !== Math.round(W2 * pr) || cv.height !== Math.round(H2 * pr)) { cv.width = Math.round(W2 * pr); cv.height = Math.round(H2 * pr); }
-  const c = cv.getContext('2d');
-  c.setTransform(pr, 0, 0, pr, 0, 0); c.clearRect(0, 0, W2, H2);
-  const total = segs.reduce((a, b) => a + b, 0), shown = total * k;
-  if (shown <= 0) return;
-  const at = (L) => {
-    for (let i = 0; i < segs.length; i++) {
-      if (L <= segs[i] || i === segs.length - 1) { const f = Math.min(1, L / (segs[i] || 1)), a = pts[i], b = pts[i + 1], dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1; return { x: a.x + dx * f, y: a.y + dy * f, nx: -dy / n, ny: dx / n }; }
-      L -= segs[i];
-    }
-  };
-  c.globalCompositeOperation = 'lighter';
-  for (const d of DUST) {
-    const L = ((d.u + (reduced ? 0 : tt * d.sp)) % 1) * total;
-    if (L > shown) continue;
-    const q = at(L), sway = d.off * (1 + 0.5 * Math.sin(tt * 1.1 + d.tw));
-    const x = q.x + q.nx * sway, y = q.y + q.ny * sway;
-    const a = d.a * (0.65 + 0.35 * Math.sin(tt * 2.3 + d.tw * 3)) * (L > shown - 24 ? (shown - L) / 24 : 1);
-    if (d.s > 1.5) { c.fillStyle = `rgba(243,234,210,${(a * 0.16).toFixed(3)})`; c.beginPath(); c.arc(x, y, d.s * 2.2, 0, 6.283); c.fill(); }
-    c.fillStyle = `rgba(246,240,226,${(a * 0.8).toFixed(3)})`;
-    c.fillRect(x - d.s / 2, y - d.s / 2, d.s, d.s);
-  }
-  c.globalCompositeOperation = 'source-over';
+  const end = lead.querySelector('.stk-end');
+  if (end) { const A = pts[pts.length - 1]; end.setAttribute('x', (A.x - 2).toFixed(1)); end.setAttribute('y', (A.y - 2).toFixed(1)); end.style.opacity = leadGo ? 1 : 0; }
 }
 function draw(t) {
   const dt = lastT == null ? 0.016 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
@@ -316,7 +289,7 @@ function draw(t) {
     for (const key in g) p.s[key] += (g[key] - p.s[key]) * k;
     // spikes ease toward the shape the text asks for; a keystroke's shiver dies away
     const ks = reduced ? 1 : 1 - Math.exp(-dt * 5);
-    p.spk.forEach((c, j) => { const g = p.goal[j] || { x: c.x, z: c.z, h: 0, w: c.w }; c.x = g.x; c.z = g.z; c.w = g.w; c.h += (g.h - c.h) * ks; u.uSpk.value[j].set(c.x, c.z, c.h, c.w); });
+    p.spk.forEach((c, j) => { const g = p.goal[j] || { x: c.x, z: c.z, h: 0, w: c.w }; c.x = g.x; c.z = g.z; c.w = g.w; c.h += (g.h - c.h) * ks; u.uSpk.value[j].set(c.x, c.z, c.h * (0.65 + 0.7 * SEV.value), c.w); });
     p.kick *= Math.exp(-dt * 3.5); u.uKick.value = p.kick;
     u.uTime.value = t; u.uOp.value = p.s.op; u.uAmp.value = p.s.amp; u.uRed.value = p.s.red; u.uLit.value = p.s.lit;
     // planes drop in one after another when the page opens
@@ -390,13 +363,20 @@ function text(i, str) {
   if (str === p.text) return;
   if (p.text !== '' || str !== '') p.kick = 1;
   p.text = str;
-  const place = mulberry(1013 * (i + 1) + 77), n = Math.min(6, Math.ceil(str.length / 3));
-  const lenK = 0.55 + 0.45 * Math.min(1, str.length / 16);
+  // one main peak per layer (each layer's sits at its own fifth of a turn round the centre, so they spread
+  // evenly through the stack), plus up to two smaller ones flanking it as the answer gets longer
+  const n = !str ? 0 : str.length < 6 ? 1 : str.length < 14 ? 2 : 3;
+  const ang = i * (Math.PI * 2 / 5) + 0.5, lenK = 0.6 + 0.4 * Math.min(1, str.length / 16);
+  const r = mulberry(hashStr(str + '|' + i));
+  const spots = [
+    { a: ang, d: 0.2, w: 0.34, h: 1.45 },
+    { a: ang + 1.15, d: 0.5, w: 0.22, h: 0.75 },
+    { a: ang - 1.05, d: 0.48, w: 0.19, h: 0.58 },
+  ];
   p.goal = Array.from({ length: 6 }, (_, j) => {
-    const x = (place() * 2 - 1) * 0.62, z = (place() * 2 - 1) * 0.62, w = 0.1 + place() * 0.17 + (j === 0 ? 0.08 : 0);
-    if (j >= n) return { x, z, w, h: 0 };
-    const r = mulberry(hashStr(str.slice(j * 3, j * 3 + 3) + '|' + i + '|' + j));
-    return { x, z, w, h: (0.45 + r() * 1.25) * lenK * (j === 0 ? 1.2 : 1) };
+    const sp = spots[j];
+    if (!sp) return { x: 0, z: 0, w: 0.2, h: 0 };
+    return { x: Math.cos(sp.a) * sp.d, z: Math.sin(sp.a) * sp.d, w: sp.w, h: j < n ? sp.h * (0.85 + r() * 0.35) * lenK : 0 };
   });
   if (reduced && running) draw(0);
 }
