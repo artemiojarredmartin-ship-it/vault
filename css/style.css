@@ -1186,3 +1186,18 @@ button, .btn, .primary { font-family: var(--display); font-weight: 400; letter-s
   .hs-ch *, .hs-ch .hs-ln > span, .hs-ch .hs-row::before, .halo-scroll .halo-copy > * { transition-duration: .01s !important; transition-delay: 0s !important; transform: none !important; filter: none !important; }
   .hs-cue i::after { animation: none; }
 }
+
+/* v3.6.7 entrance order once the loading screen opens: the headline (with the studio mark), then the
+   scroll cue, then the chapter numbers one by one. The studio mark mirrors the headline, top right. */
+.halo-mark { position: absolute; z-index: 3; right: calc(max(var(--edge), 6vw) + clamp(1.5rem, 3.5vw, 3.5rem)); top: calc(var(--hdr, 68px) + 9%); margin: 0; display: grid; justify-items: end;
+  font: 400 clamp(1.3rem, 2.15vw, 2.05rem)/1.35 var(--display); letter-spacing: .03em; text-transform: uppercase; color: #ececec; text-align: right;
+  text-shadow: 0 0 22px rgba(8, 8, 10, .85), 0 0 6px rgba(8, 8, 10, .6); animation: halo-in 1.4s var(--ease) 1.05s both; transition: opacity .5s var(--ease), filter .5s var(--ease); }
+.halo-scroll:not([data-ch="0"]) .halo-mark { opacity: 0; filter: blur(6px); pointer-events: none; }
+.halo-hero .halo-copy { animation-delay: .9s; }
+.halo-scroll .hs-cue { animation-delay: 2.3s; }
+.halo-scroll .hs-rail { animation: none; }
+.hs-rail button { animation: halo-in 1s var(--ease) both; animation-delay: calc(3s + var(--k, 0) * .14s); }
+@media (max-width: 760px) {
+  .halo-mark { right: calc(4vw + 1.1rem); top: calc(var(--hdr, 60px) + 1.2rem); font-size: .78rem; letter-spacing: .14em; color: #bdbdbd; }
+}
+@media (prefers-reduced-motion: reduce) { .halo-mark, .hs-rail button { animation: none; } }

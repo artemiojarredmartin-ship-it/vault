@@ -379,6 +379,7 @@
       <div class="halo-stage" aria-hidden="true"></div>
       <div class="halo-lines" aria-hidden="true"><i class="hl-v"></i><i class="hl-top"></i><i class="hl-mid"></i></div>
       <div class="halo-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <p class="halo-mark" aria-label="AJM Studios, 2026"><span>AJM Studios</span><span>2026</span></p>
       <div class="halo-copy hs-0">
         <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
         <p class="halo-sub">Put chips on the habits you mean to keep, prove each one with a live photo, and let your friends keep you honest.</p>
@@ -399,7 +400,7 @@
         ${c.end ? `<div class="hs-act">${act}</div>` : ''}
       </article>`;
     }).join('');
-    const rail = Array.from({ length: n }, (_, i) => `<button type="button" data-story-go="${i}" aria-label="Chapter ${i + 1}"><span>${pad(i)}</span></button>`).join('');
+    const rail = Array.from({ length: n }, (_, i) => `<button type="button" data-story-go="${i}" aria-label="Chapter ${i + 1}" style="--k:${i}"><span>${pad(i)}</span></button>`).join('');
     return `<div class="halo-scroll" data-n="${n}" data-ch="0" style="--n:${n}">${hero(`
       <div class="hs-cue" aria-hidden="true"><span>Scroll</span><i></i></div>
       <nav class="hs-rail" aria-label="Story chapters">${rail}<i class="hs-rail-bar"></i></nav>
