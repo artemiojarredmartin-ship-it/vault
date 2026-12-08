@@ -567,7 +567,7 @@ function addBody(body, drift, rim) {
   // the figure gathers itself once the loading screen has opened
   const go = () => { if (formStart == null) formStart = performance.now() + 250; };
   if (window.__booting) window.addEventListener('boot-done', go, { once: true }); else go();
-  if (reduced) draw(9);
+  if (reduced && !window.__booting) draw(9);
 }
 // how bright a point is: strongest in the head and chest, fading and loosening down the legs
 function shade(x, y, part) {
@@ -645,7 +645,7 @@ function resize() {
   const k = sizeK = Math.min(1.5, Math.max(0.85, h / 820));
   mats.forEach(m => { if (m.uniforms.uSize) m.uniforms.uSize.value = TUNE.size * k; });
   frame(w, h);
-  if (reduced) draw(9);
+  if (reduced && !window.__booting) draw(9);
 }
 function draw(t) {
   const form = reduced ? 1 : (formStart == null ? 0 : Math.min(1, (performance.now() - formStart) / 2600));
@@ -668,7 +668,9 @@ function loop() {
   draw((performance.now() - t0) / 1000);
   raf = requestAnimationFrame(loop);
 }
-function kick() { if (!raf && running && visible && !document.hidden && !reduced) raf = requestAnimationFrame(loop); }
+// while the loading screen is up the hero draws nothing, so the two never compete for frames
+function kick() { if (!raf && running && visible && !document.hidden && !reduced && !window.__booting) raf = requestAnimationFrame(loop); }
+window.addEventListener('boot-done', () => { if (reduced) draw(9); kick(); });
 
 const ro = new ResizeObserver(() => resize());
 const io = new IntersectionObserver((es) => { visible = es[0] ? es[0].isIntersecting : true; kick(); });
@@ -685,7 +687,7 @@ function attach(el) {
   ro.observe(stage); io.observe(stage);
   running = true;
   resize();
-  if (reduced) draw(9); else kick();
+  if (reduced && !window.__booting) draw(9); else kick();
   requestAnimationFrame(() => stage && stage.classList.add('on'));
 }
 

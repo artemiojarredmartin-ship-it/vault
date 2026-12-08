@@ -229,20 +229,12 @@
 
   // ---------- the word ----------
   const TARGET = 'VAULT', GLYPHS = '/\\|_-=+#*01234567890ABCDEFHKLMNPRSTXZ';
-  const letters = TARGET.split('').map((c, i) => { const s = document.createElement('span'); s.textContent = reduced ? c : GLYPHS[(Math.random() * GLYPHS.length) | 0]; word.appendChild(s); return { el: s, c, done: reduced, at: 0.35 + i * 0.16 }; });
-  let glitchAt = 2.4;
+  const letters = TARGET.split('').map((c, i) => { const s = document.createElement('span'); s.textContent = reduced ? c : GLYPHS[(Math.random() * GLYPHS.length) | 0]; word.appendChild(s); return { el: s, c, done: reduced, at: 1.0 + i * 0.2 }; });
   function decode(t) {
     for (const l of letters) {
       if (l.done) continue;
       if (t > l.at) { l.el.textContent = l.c; l.done = true; l.el.classList.add('set'); }
-      else if (t > 0.1) l.el.textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0];
-    }
-    // now and then one letter flickers out of register
-    if (t > glitchAt) {
-      const l = letters[(Math.random() * letters.length) | 0];
-      l.el.classList.add('glitch'); l.el.textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0];
-      setTimeout(() => { l.el.classList.remove('glitch'); l.el.textContent = l.c; }, 90 + Math.random() * 80);
-      glitchAt = t + 1.4 + Math.random() * 2.2;
+      else if (t > 0.45 && Math.floor(t * 20) !== l.tick) { l.tick = Math.floor(t * 20); l.el.textContent = GLYPHS[(Math.random() * GLYPHS.length) | 0]; }
     }
   }
 
@@ -257,21 +249,26 @@
   }
 
   // ---------- timing ----------
-  let seen = false; try { seen = sessionStorage.getItem('vault.boot') === '1'; sessionStorage.setItem('vault.boot', '1'); } catch (e) { /* private mode */ }
-  const MIN = reduced ? 600 : seen ? 1500 : 2800, MAX = 9000;
+  // the screen always plays in full (it's part of the site, not a wait), and stays longer only if the hero isn't ready
+  const SHOW = reduced ? 900 : 5600, MAX = 12000;
   const t0 = performance.now();
+  const stats = window.__bootStats = { frames: 0, slow: 0, worst: 0, at: [] };
   let ready = false, prog = 0, leaving = false, last = t0, raf = 0;
   const markReady = () => { ready = true; };
   window.addEventListener('halo-figure', markReady);
   window.addEventListener('load', () => { if (!document.querySelector('.halo-stage')) markReady(); });
   setTimeout(markReady, MAX);
+  const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 
   function frame(now) {
     raf = 0;
-    const t = Math.max(0, (now - t0) / 1000), dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
-    const target = ready ? 1 : Math.min(0.9, 0.9 * (1 - Math.exp(-t / 1.6)));
-    prog += (target - prog) * Math.min(1, dt * (ready ? 5 : 2));
-    const intro = reduced ? 1 : 1 - Math.pow(1 - Math.min(1, t / 1.6), 3);
+    const gap = now - last;
+    stats.frames++; if (gap > 34) { stats.slow++; stats.worst = Math.max(stats.worst, Math.round(gap)); stats.at.push(Math.round(now - t0)); }
+    const t = Math.max(0, (now - t0) / 1000), dt = Math.max(0, Math.min(0.05, gap / 1000)); last = now;
+    // progress follows time on a smooth curve; it only pauses short of 100 if the hero is still loading
+    const timeProg = ease(Math.min(1, (now - t0) / (SHOW - 450)));
+    prog = Math.max(prog, Math.min(timeProg, ready ? 1 : 0.97));
+    const intro = reduced ? 1 : 1 - Math.pow(1 - Math.min(1, Math.max(0, t - 0.25) / 2.2), 3);
     ctx.clearRect(0, 0, W, H);
     hairlines(t, prog);
     arcs(t, intro);
@@ -281,21 +278,31 @@
     moon(sx, cy - R * 0.36 + Math.sin(t * 0.4 + 1) * 4, R * 0.07, t * 0.25 + 2);
     moon(sx, cy + R * 1.18, R * 0.075, t * 0.2 + 4);
     if (!reduced) decode(t);
+    if (!leaving) word.style.opacity = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.45) / 0.7));
     labels(prog);
-    if (!leaving && ready && prog > 0.985 && now - t0 > MIN) leave();
+    if (!leaving && ready && prog >= 1 && now - t0 > SHOW) leave();
     if (!reduced || !leaving) raf = requestAnimationFrame(frame);
   }
 
   function leave() {
     leaving = true;
     root.classList.add('out');
-    document.body.classList.remove('booting');
-    window.__booting = false;
-    window.dispatchEvent(new Event('boot-done'));
-    setTimeout(() => { cancelAnimationFrame(raf); root.remove(); }, reduced ? 500 : 1150);
+    word.style.opacity = 0;
+    // the hero waits behind the curtain and starts its own entrance once the curtain has fully opened
+    setTimeout(() => {
+      cancelAnimationFrame(raf); root.remove();
+      document.body.classList.remove('booting');
+      window.__booting = false;
+      window.dispatchEvent(new Event('boot-done'));
+    }, reduced ? 520 : 1120);
   }
 
   layout();
-  addEventListener('resize', layout);
+  let lw = innerWidth, lh = innerHeight;
+  addEventListener('resize', () => {
+    // phones resize a little as the address bar slides; only re-lay out for real changes
+    if (innerWidth === lw && Math.abs(innerHeight - lh) < 140) return;
+    lw = innerWidth; lh = innerHeight; layout();
+  });
   raf = requestAnimationFrame(frame);
 })();
