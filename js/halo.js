@@ -655,16 +655,16 @@ function loadFigure() {
 const SHOTS = {
   wide: [
     { vh: 7.95 / TUNE.fill, fy: 0.06, sx: 0,     sy: 0.465, yaw: 0,     a: 1, r: 0 },
-    { vh: 6.0,              fy: 1.55, sx: 0.2,   sy: 0.5,   yaw: -1.05, a: 1, r: 0 },
-    { vh: 3.7,              fy: 3.05, sx: 0.2,   sy: 0.5,   yaw: -0.42, a: 0.95, r: 0 },
-    { vh: 6.6,              fy: 1.1,  sx: -0.21, sy: 0.5,   yaw: 0.9,   a: 1, r: 0 },
+    { vh: 6.0,              fy: 1.55, sx: 0.2,   sy: 0.5,   yaw: 0.28,  a: 1, r: 0 },
+    { vh: 3.7,              fy: 3.05, sx: 0.2,   sy: 0.5,   yaw: 0.18,  a: 0.95, r: 0 },
+    { vh: 6.6,              fy: 1.1,  sx: -0.21, sy: 0.5,   yaw: 0.45,  a: 1, r: 0 },
     { vh: 9.4,              fy: 0.3,  sx: 0.22,  sy: 0.5,   yaw: 0.34,  a: 1, r: 1 },
   ],
   tall: [
     { vh: 7.95 / 0.54, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6, r: 0 },
-    { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: -1.05, a: 0.88, r: 0 },
-    { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: -0.42, a: 0.8, r: 0 },
-    { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.9,   a: 0.88, r: 0 },
+    { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: 0.28,  a: 0.88, r: 0 },
+    { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: 0.18,  a: 0.8, r: 0 },
+    { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.45,  a: 0.88, r: 0 },
     { vh: 15.5,        fy: 0.3,  sx: 0,     sy: 0.3,  yaw: 0.3,   a: 0.66, r: 1 },
   ],
 };
@@ -751,7 +751,7 @@ function draw(t) {
   const dt = lastT == null ? 0 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
   if (!cam || reduced) cam = goal;
   else { const k = 1 - Math.exp(-dt * 3.4); KEYS.forEach(key => { cam[key] += (goal[key] - cam[key]) * k; }); }
-  place(cam, Math.sin(t * 0.17) * 0.16);
+  place(cam, 0.05 + Math.sin(t * 0.17) * 0.09);   // idle sway leans a touch to his left (screen right), never far the other way
   figure.rotation.z = Math.sin(t * 0.29) * 0.012;
   const rings = figure.userData.rings; if (rings) rings.rotation.z = t * 0.012;
   composer.render();
