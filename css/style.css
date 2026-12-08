@@ -1399,3 +1399,43 @@ body[data-tab="create"] .site-header { background: #000; border-color: rgba(255,
   .stk .stake-row .tier-card strong { white-space: nowrap; overflow-wrap: normal; }
   .stk .stake-row .tier-card small { justify-self: end; text-align: right; }
 }
+
+/* v3.7.5 — refined background, pixel leader line, stake rows that fold away */
+.stk { background:
+    radial-gradient(52% 58% at 30% 56%, rgba(140, 30, 18, calc(.12 + .22 * var(--sev, 0))), transparent 72%),
+    radial-gradient(38% 34% at 86% 14%, rgba(92, 112, 140, .16), transparent 70%),
+    radial-gradient(60% 50% at 78% 92%, rgba(52, 48, 66, .32), transparent 72%),
+    radial-gradient(120% 90% at 50% -10%, #17171b 0%, #0a0a0c 45%, #030303 100%); }
+body[data-tab="create"] .site-header { background: #0b0b0d; }
+.stk-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.stk-bg i { position: absolute; inset: 0; }
+/* a faint drafting grid, strongest around the drawing, gone at the edges */
+.stk-grid { background-image: linear-gradient(rgba(255, 255, 255, .032) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .032) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, .014) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .014) 1px, transparent 1px);
+  background-size: 96px 96px, 96px 96px, 24px 24px, 24px 24px; background-position: -1px -1px;
+  -webkit-mask-image: radial-gradient(70% 70% at 40% 52%, #000 20%, transparent 78%); mask-image: radial-gradient(70% 70% at 40% 52%, #000 20%, transparent 78%); }
+/* a slow sheen crossing the page */
+.stk-glow { background: linear-gradient(105deg, transparent 30%, rgba(255, 244, 228, .035) 46%, rgba(255, 244, 228, .05) 50%, transparent 64%); background-size: 240% 100%; animation: stk-sheen 16s linear infinite; }
+@keyframes stk-sheen { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.stk-grain { inset: -50%; opacity: .07; mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: bt-grain .6s steps(4) infinite; }
+.stk-stage { z-index: 1; mix-blend-mode: screen; }
+/* the leader: square pixels drifting along it toward the form */
+.stk-lead path { stroke: rgba(243, 234, 210, .85); stroke-width: 1.6; stroke-dasharray: 1.6 5.4; stroke-linecap: butt; transition: none; }
+.stk-lead .stk-end { fill: var(--cream); filter: drop-shadow(0 0 4px rgba(255, 255, 255, .6)); }
+.stk-lead circle { transition: opacity .4s; }
+/* a stake that has been finalized folds into one line */
+.stake-ok { justify-self: start; min-height: 38px; padding: .5rem 1rem; }
+.stk .stake-ok { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .4); border-radius: 2px; font: 400 .62rem/1 var(--display); letter-spacing: .16em; text-transform: uppercase; }
+.stk .stake-ok:hover { border-color: #fff; background: rgba(255, 255, 255, .08); }
+.stake-sum { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .9rem; width: 100%; height: 100%; padding: .8rem 1rem;
+  border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .025); animation: stake-in .45s var(--ease) both; }
+.stake-sum:hover { border-color: rgba(255, 255, 255, .35); }
+.stake-sum:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+.ss-k { font: 400 .6rem/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--hot); white-space: nowrap; }
+.ss-v { font: 400 .92rem/1.3 var(--font); color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-e { font: 400 .56rem/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: rgba(255, 255, 255, .5); text-decoration: underline; text-underline-offset: 3px; }
+.stake-row.set { align-items: stretch; }
+.stake-row.set .stake-opt { min-height: 0; }
+@media (prefers-reduced-motion: reduce) { .stk-glow, .stk-grain { animation: none; } }

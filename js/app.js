@@ -1678,7 +1678,8 @@
       const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
       return `<li class="stk-lab ${st}" data-i="${i}">${i !== c.step && i <= reached ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Go to ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('');
-    return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league">
+    return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league" style="--sev:${cfSeverity(c).toFixed(3)}">
+      <div class="stk-bg" aria-hidden="true"><i class="stk-grid"></i><i class="stk-glow"></i><i class="stk-grain"></i></div>
       <div class="stk-stage" aria-hidden="true"></div>
       <svg class="stk-lead" aria-hidden="true"><path/><circle class="stk-ring" r="8"/><circle class="stk-dot" r="2.6"/><rect class="stk-end" width="6" height="6"/></svg>
       <div class="stk-top" aria-hidden="true"><i></i><span>League setup <b>|</b> New table</span><i></i></div>
@@ -1736,16 +1737,25 @@
       const tierRow = (kind, tiers, sel) => `<div class="tier-row" role="radiogroup">${Object.entries(tiers).map(([id, t]) => `<button type="button" role="radio" aria-checked="${sel === id}" class="tier-card ${sel === id ? 'on' : ''}" data-action="cf-tier" data-k="${kind}" data-t="${id}">
           <span class="tier-ico">${ICON[id]}</span><strong class="display">${t.label}</strong><small>${t.rule}</small></button>`).join('')}</div>`;
       const opt = (k, label, icon, sub) => `<button type="button" class="stake-opt ${c.pick[k] ? 'on' : ''}" aria-pressed="${c.pick[k]}" data-action="cf-pick" data-k="${k}"><span class="tier-ico">${icon}</span><strong class="display">${label}</strong><small>${sub}</small></button>`;
+      const sd = c.sdone || (c.sdone = { p: false, r: false });
+      // one option's details; once finalized they fold into a one-line summary (the text rides along hidden)
+      const stakeDetail = (c, k) => {
+        const p = k === 'p', o = p ? c.punish : c.reward, tiers = p ? League.PUNISH_TIERS : League.REWARD_TIERS, name = p ? 'ptext' : 'rtext';
+        if (sd[k]) return `<button type="button" class="stake-sum" data-action="cf-stake-edit" data-k="${k}" title="Change">
+            <span class="ss-k">${tiers[o.tier].label}</span><span class="ss-v">${esc(o.text)}</span><span class="ss-e">Edit</span></button>
+            <input type="hidden" name="${name}" value="${esc(o.text)}">`;
+        return `<fieldset class="stake-detail" data-stagger><legend>${p ? 'Who gets punished' : 'Who gets rewarded'}</legend>${tierRow(k, tiers, o.tier)}
+            <label class="line-field">${p ? 'The punishment' : 'The reward'}<input name="${name}" maxlength="120" placeholder="${p ? 'e.g. Cooks Sunday dinner for the table' : 'e.g. Picks the next restaurant'}" value="${esc(o.text)}" required></label>
+            <button type="button" class="stake-ok" data-action="cf-stake-done" data-k="${k}">Finalize</button></fieldset>`;
+      };
       return `<form data-form="cf-stakes" class="cf-step wide">${dots}
         <h2 class="cf-q display">What's on the table?</h2>
         <p class="cf-note">Pick a punishment, a reward, both, or neither.</p>
         <div class="stake-rows">
-          <div class="stake-row ${c.pick.p ? 'open' : ''}">${opt('p', 'Punishment', ICON.ruin, 'The bottom pays')}
-            ${c.pick.p ? `<fieldset class="stake-detail" data-stagger><legend>Who gets punished</legend>${tierRow('p', League.PUNISH_TIERS, c.punish.tier)}
-            <label class="line-field">The punishment<input name="ptext" maxlength="120" placeholder="e.g. Cooks Sunday dinner for the table" value="${esc(c.punish.text)}" required></label></fieldset>` : ''}</div>
-          <div class="stake-row ${c.pick.r ? 'open' : ''}">${opt('r', 'Reward', ICON.sovereign, 'The top collects')}
-            ${c.pick.r ? `<fieldset class="stake-detail" data-stagger><legend>Who gets rewarded</legend>${tierRow('r', League.REWARD_TIERS, c.reward.tier)}
-            <label class="line-field">The reward<input name="rtext" maxlength="120" placeholder="e.g. Picks the next restaurant" value="${esc(c.reward.text)}" required></label></fieldset>` : ''}</div>
+          <div class="stake-row ${c.pick.p ? 'open' : ''} ${c.pick.p && sd.p ? 'set' : ''}">${opt('p', 'Punishment', ICON.ruin, 'The bottom pays')}
+            ${c.pick.p ? stakeDetail(c, 'p') : ''}</div>
+          <div class="stake-row ${c.pick.r ? 'open' : ''} ${c.pick.r && sd.r ? 'set' : ''}">${opt('r', 'Reward', ICON.sovereign, 'The top collects')}
+            ${c.pick.r ? stakeDetail(c, 'r') : ''}</div>
           <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
         </div>
         <p class="hint">Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}. Chips are never real money.</p>
@@ -2151,9 +2161,17 @@
       case 'cf-pick': {
         const c = ui.cf, k = btn.dataset.k;
         if (k === 'none') c.pick = { p: false, r: false, none: !c.pick.none };
-        else { c.pick[k] = !c.pick[k]; c.pick.none = false; }
+        else { c.pick[k] = !c.pick[k]; c.pick.none = false; if (c.sdone) c.sdone[k] = false; }
         ui.noStagger = true; render(); break;
       }
+      case 'cf-stake-done': {
+        const c = ui.cf, k = btn.dataset.k, p = k === 'p';
+        const inp = app.querySelector(`input[name="${p ? 'ptext' : 'rtext'}"]`), text = String(inp ? inp.value : '').trim();
+        if (p) { const bad = League.screenPunishment(text); if (bad) { toast(bad, 'lock'); if (inp) inp.focus(); break; } c.punish.text = text; }
+        else { if (text.length < 2) { toast('Say what the reward is.', 'lock'); if (inp) inp.focus(); break; } c.reward.text = text; }
+        (c.sdone || (c.sdone = {}))[k] = true; ui.noStagger = true; render(); Sfx.chip(); break;
+      }
+      case 'cf-stake-edit': { const c = ui.cf; (c.sdone || (c.sdone = {}))[btn.dataset.k] = false; ui.noStagger = true; render(); break; }
       case 'cf-tier': { const c = ui.cf; (btn.dataset.k === 'p' ? c.punish : c.reward).tier = btn.dataset.t; ui.noStagger = true; render(); break; }
       case 'cf-none-cancel': { if (btn.classList.contains('modal-back') && e.target !== btn) break; ui.cf.confirmNone = false; ui.cf.pick.none = false; ui.noStagger = true; render(); break; }
       case 'cf-none-ok': { const c = ui.cf; c.confirmNone = false; ui.noStagger = true; render(); cfAdvance(app.querySelector('.stake-opts'), '[data-sum="stakes"]', 4); break; }

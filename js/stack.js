@@ -18,9 +18,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = Math.min(screen.width, screen.height) < 700;
 const N = 5;
-const W = 4, D = 4, H = 9;                       // the box
+const W = 6, D = 6, H = 9;                       // the box
 const PY = [3.05, 1.55, 0.1, -1.4, -2.95];       // plane heights, top to bottom = step order
-const GRID = small ? 44 : 64;                    // lines per side of a plane
+const GRID = small ? 54 : 84;                    // lines per side of a plane
 const CREAM = new THREE.Color('#f3ead2'), HOT = new THREE.Color('#ff3b2f');
 // severity of the chosen habits (0 calm … 1 every slot Elite), shared by every material
 const SEV = { value: 0 }; let sevGoal = 0;
@@ -29,8 +29,9 @@ const WHITE = new THREE.Color(0xffffff), EMBER = new THREE.Color('#ff5a4a');
 let renderer, scene, camera, composer, bloom, canvas, stage, sect, ok = true;
 let running = false, visible = true, raf = 0, lastT = null, introT = null;
 const t0 = performance.now();
-let cur = 0, leadK = 0, view = { w: 1, h: 1, mobile: false };
+let cur = 0, leadK = 0, leadGo = false, view = { w: 1, h: 1, mobile: false };
 const planes = [], extras = [];
+let shell = null, dots = null;   // the box frame + wall grid: rises from a flat square when the page opens
 const tmp = new THREE.Vector3();
 
 const NOISE = /* glsl */`
@@ -67,7 +68,8 @@ function planeMat(seed) {
         vSag = clamp(sag / max(0.05, uAmp * (1.0 + 0.3 * uSev) * 1.25), 0.0, 1.0);
         vEdge = 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y)));
         float k = uIntro;
-        vec3 p = vec3(q.x * ${(W / 2 * 0.94).toFixed(3)} * (0.6 + 0.4 * k), y * k + (1.0 - k) * 1.6, q.y * ${(D / 2 * 0.94).toFixed(3)} * (0.6 + 0.4 * k));
+        // opening: the plane grows out of its centre dot (flat at first, taking its shape as it spreads)
+        vec3 p = vec3(q.x * ${(W / 2 * 0.94).toFixed(3)} * k, y * k, q.y * ${(D / 2 * 0.94).toFixed(3)} * k);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
@@ -79,7 +81,7 @@ function planeMat(seed) {
         vec3 hotC = mix(uHot, vec3(0.62, 0.0, 0.03), uSev * smoothstep(0.3, 1.0, vSag));
         vec3 cream = mix(uCream, vec3(0.95, 0.42, 0.32), 0.45 * uSev);
         vec3 c = mix(cream, hotC, hot);
-        float a = uOp * uIntro * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev);
+        float a = uOp * sqrt(uIntro) * (0.4 + 0.6 * vEdge) * (0.8 + 0.7 * hot) * (1.0 - 0.15 * uSev);
         gl_FragColor = vec4(c, a);
       }`
   });
@@ -102,11 +104,11 @@ function lines(verts, op, color = 0xffffff) {
 }
 // fine grid on the box walls (the dense mesh in the reference)
 function wallGrid() {
-  const v = [], hw = W / 2 * 0.985, hd = D / 2 * 0.985, hh = H / 2 * 0.985, st = 0.16;
+  const v = [], hw = W / 2 * 0.985, hd = D / 2 * 0.985, hh = H / 2 * 0.985, st = 0.1;
   for (let y = -hh; y <= hh; y += st) v.push(-hw, y, -hd, hw, y, -hd, hw, y, -hd, hw, y, hd, hw, y, hd, -hw, y, hd, -hw, y, hd, -hw, y, -hd);
   for (let x = -hw; x <= hw + 1e-6; x += st) v.push(x, -hh, -hd, x, hh, -hd, x, -hh, hd, x, hh, hd, x, hh, -hd, x, hh, hd);
   for (let z = -hd; z <= hd + 1e-6; z += st) v.push(-hw, -hh, z, -hw, hh, z, hw, -hh, z, hw, hh, z, -hw, hh, z, hw, hh, z);
-  return lines(v, 0.035);
+  return lines(v, 0.022);
 }
 function spheres() {
   const v = [], rnd = mulberry(7);
@@ -142,6 +144,36 @@ function streaks() {
   });
   return new THREE.LineSegments(g, m);
 }
+// one seed dot per plane at its centre: they appear top to bottom, then fade as the planes open out of them
+const T_DOT = 1.7, T_GAP = 0.24, T_OPEN = T_DOT + T_GAP * (N - 1) + 0.45;
+function seedDots() {
+  const pos = [], idx = [];
+  PY.forEach((y, i) => { pos.push(0, y, 0); idx.push(i); });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aI', new THREE.Float32BufferAttribute(idx, 1));
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    uniforms: { uT: { value: 0 }, uPx: { value: Math.min(devicePixelRatio || 1, 2) } },
+    vertexShader: /* glsl */`uniform float uT, uPx; attribute float aI; varying float vA;
+      void main(){
+        float on = clamp((uT - ${T_DOT.toFixed(2)} - aI * ${T_GAP.toFixed(2)}) / 0.22, 0.0, 1.0);
+        float off = clamp((uT - ${T_OPEN.toFixed(2)}) / 0.9, 0.0, 1.0);
+        float pop = 1.0 + 0.8 * on * (1.0 - on);   // a little swell as it lands
+        vA = on * (1.0 - off);
+        gl_PointSize = 13.0 * uPx * pop;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */`varying float vA;
+      void main(){
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float core = smoothstep(0.32, 0.0, d), halo = smoothstep(1.0, 0.2, d) * 0.45;
+        vec3 c = mix(vec3(1.0, 0.25, 0.18), vec3(1.0, 0.96, 0.9), core);
+        gl_FragColor = vec4(c, (core + halo) * vA);
+      }`
+  });
+  const p = new THREE.Points(g, m); p.renderOrder = 5; return p;
+}
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 function build() {
@@ -154,12 +186,16 @@ function build() {
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 200);
   // the box: two frames (the outer one a touch larger and fainter) and the fine wall grid
   const box = new THREE.BoxGeometry(W, H, D);
-  const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }));
-  const e2 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W * 1.07, H * 1.035, D * 1.07)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
-  e1.userData.op = 0.42; e2.userData.op = 0.16;
-  extras.push(e1, e2, wallGrid(), spheres());
-  const fall = streaks(); extras.push(fall);
-  extras.forEach(o => scene.add(o));
+  const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.26, depthWrite: false }));
+  const e2 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W * 1.05, H * 1.025, D * 1.05)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.09, depthWrite: false }));
+  e1.userData.op = 0.26; e2.userData.op = 0.09;
+  const wg = wallGrid();
+  e1.userData.shell = e2.userData.shell = wg.userData.shell = true;
+  shell = new THREE.Group(); shell.add(e1, e2, wg); scene.add(shell);
+  dots = seedDots(); scene.add(dots);
+  const sp = spheres(), fall = streaks();
+  extras.push(e1, e2, wg, sp, fall);
+  scene.add(sp, fall);
   const geo = gridGeo();
   for (let i = 0; i < N; i++) {
     const m = planeMat(i * 3.7 + 1.3), l = new THREE.LineSegments(geo, m);
@@ -187,10 +223,10 @@ function frame() {
   renderer.setSize(w, h, false); composer.setSize(w, h);
   camera.aspect = w / h;
   // fit the box's height into a share of the stage, then slide it to its spot on screen
-  const fit = view.mobile ? 0.8 : 0.8;
+  const fit = view.mobile ? 0.56 : 0.66;
   const dist = (H * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / fit;
   camera.userData.dist = dist;
-  const sx = view.mobile ? 0.6 : (w > 1100 ? 0.36 : 0.33), sy = view.mobile ? 0.55 : 0.52;
+  const sx = view.mobile ? 0.55 : (w > 1100 ? 0.29 : 0.27), sy = view.mobile ? 0.53 : 0.53;
   camera.setViewOffset(w, h, (0.5 - sx) * w, (0.5 - sy) * h, w, h);
   camera.updateProjectionMatrix();
 }
@@ -216,23 +252,33 @@ function overlay(dt) {
   if (!lead || !panel) return;
   const pr = panel.getBoundingClientRect();
   const P = toScreen(W / 2, PY[cur] - 0.05, D * 0.12); P.x += ox; P.y += oy;
-  let A, mid;
+  const tt = (performance.now() - t0) / 1000, fl = (k, a) => reduced ? 0 : Math.sin(tt * 0.9 + k) * a;   // a slow drift
+  let pts;
   if (!view.mobile) {
-    A = { x: pr.left - sr.left, y: pr.top - sr.top + 30 };
+    const A = { x: pr.left - sr.left, y: pr.top - sr.top + 30 };
     const bx = P.x + Math.max(24, (A.x - P.x) * 0.38);
-    mid = `L${bx.toFixed(1)} ${P.y.toFixed(1)} L${(A.x - 28).toFixed(1)} ${A.y.toFixed(1)}`;
+    pts = [P, { x: bx, y: P.y + fl(0, 3) }, { x: A.x - 28, y: A.y + fl(1.7, 4) }, A];
   } else {
-    A = { x: pr.left - sr.left + pr.width * 0.78, y: pr.top - sr.top };
-    mid = `L${(P.x + 22).toFixed(1)} ${P.y.toFixed(1)} L${A.x.toFixed(1)} ${(A.y - 26).toFixed(1)}`;
+    const A = { x: pr.left - sr.left + pr.width * 0.78, y: pr.top - sr.top };
+    pts = [P, { x: P.x + 22 + fl(0, 2), y: P.y }, { x: A.x + fl(1.7, 3), y: A.y - 26 }, A];
+  }
+  // it draws itself out from the plane: keep only the first k of the length
+  if (leadGo) leadK = reduced ? 1 : Math.min(1, leadK + dt / 0.9);
+  const k = 1 - Math.pow(1 - leadK, 3);
+  const segs = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i].x, q.y - pts[i].y));
+  let left = segs.reduce((a, b) => a + b, 0) * k, d = `M${P.x.toFixed(1)} ${P.y.toFixed(1)}`, tip = P;
+  for (let i = 0; i < segs.length && left > 0; i++) {
+    const f = Math.min(1, left / (segs[i] || 1)), a = pts[i], b = pts[i + 1];
+    tip = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    d += ` L${tip.x.toFixed(1)} ${tip.y.toFixed(1)}`; left -= segs[i];
   }
   const path = lead.querySelector('path');
-  path.setAttribute('d', `M${P.x.toFixed(1)} ${P.y.toFixed(1)} ${mid} L${A.x.toFixed(1)} ${A.y.toFixed(1)}`);
-  leadK = reduced ? 1 : Math.min(1, leadK + dt / 0.75);
-  const len = path.getTotalLength(), k = 1 - Math.pow(1 - leadK, 3);
-  path.style.strokeDasharray = `${(len * k).toFixed(1)} ${len.toFixed(1)}`;
-  lead.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', P.x.toFixed(1)); c.setAttribute('cy', P.y.toFixed(1)); });
+  path.setAttribute('d', k > 0 ? d : '');
+  // pixels drift along the line toward the form
+  path.style.strokeDashoffset = reduced ? 0 : (-tt * 14).toFixed(1);
+  lead.querySelectorAll('circle').forEach(c => { c.setAttribute('cx', P.x.toFixed(1)); c.setAttribute('cy', P.y.toFixed(1)); c.style.opacity = leadGo ? 1 : 0; });
   const end = lead.querySelector('.stk-end');
-  if (end) { end.setAttribute('x', (A.x - 3).toFixed(1)); end.setAttribute('y', (A.y - 3).toFixed(1)); end.style.opacity = k > 0.97 ? 1 : 0; }
+  if (end) { end.setAttribute('x', (tip.x - 2.5).toFixed(1)); end.setAttribute('y', (tip.y - 2.5).toFixed(1)); end.style.opacity = k > 0 ? 1 : 0; }
 }
 function draw(t) {
   const dt = lastT == null ? 0.016 : Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
@@ -243,16 +289,24 @@ function draw(t) {
     for (const key in g) p.s[key] += (g[key] - p.s[key]) * k;
     u.uTime.value = t; u.uOp.value = p.s.op; u.uAmp.value = p.s.amp; u.uRed.value = p.s.red; u.uLit.value = p.s.lit;
     // planes drop in one after another when the page opens
-    const it = reduced ? 1 : Math.min(1, Math.max(0, (t - introT - 0.25 - i * 0.16) / 1.1));
-    u.uIntro.value = 1 - Math.pow(1 - it, 3);
+    // every plane opens at once, after the last seed dot has appeared
+    const it = reduced ? 1 : Math.min(1, Math.max(0, (t - introT - T_OPEN) / 1.35));
+    u.uIntro.value = it * it * (3 - 2 * it);
   });
   SEV.value += (sevGoal - SEV.value) * (reduced ? 1 : 1 - Math.exp(-dt * 2.2));
   if (bloom) bloom.strength = 0.22 + 0.16 * SEV.value;
-  const ex = reduced ? 1 : Math.min(1, Math.max(0, (t - introT) / 1.2));
+  // opening: a flat square fades in, the box rises out of it, then the layers and the rest fill in
+  const ph = (a, d) => reduced ? 1 : Math.min(1, Math.max(0, (t - introT - a) / d));
+  const sq = ph(0, 0.35), rise = ph(0.3, 1.3), fill = ph(T_OPEN + 0.2, 1.2);
+  if (dots) { dots.material.uniforms.uT.value = reduced ? 99 : t - introT; dots.visible = reduced ? false : t - introT < T_OPEN + 1.6; }
+  const r = 1 - Math.pow(1 - rise, 3);
+  shell.scale.y = Math.max(0.002, r); shell.position.y = -H / 2 * (1 - r);
   extras.forEach(o => {
+    const ex = o.userData.shell ? sq : fill;
     if (o.material.uniforms) { o.material.uniforms.uTime.value = t; o.material.uniforms.uOp.value = 0.16 * ex; }
     else { o.material.opacity = o.userData.op * ex; if (o.material.color) o.material.color.copy(WHITE).lerp(EMBER, 0.55 * SEV.value); }
   });
+  leadGo = reduced || t - introT > T_OPEN + 1.0;
   place(reduced ? 0 : t);
   camera.updateMatrixWorld();
   composer.render();
