@@ -25,9 +25,9 @@ const TUNE = Object.assign({
   rim: small ? 9000 : 22000,     // particles on the skin itself, lit only where the body turns away (the outline)
   dust: small ? 500 : 1100,      // room dust
   size: 1.9,                     // point size in CSS px
-  alpha: 0.54,
-  core: 0.3,                     // a little extra light at the chest
-  rimAlpha: 0.72,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
+  alpha: 0.5,
+  core: 0.7,                     // extra light at the chest
+  rimAlpha: 1.1,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
   bloom: 0.95, bloomRadius: 0.55, bloomThreshold: 0.2,
   grain: 0.12, flicker: 0.018,   // film treatment
   fill: 0.76                     // figure height as a share of the hero height
@@ -583,13 +583,13 @@ function addBody(body, drift, rim) {
 function shade(x, y, part, chord) {
   // even light everywhere: thick parts (chest, hips) stack many more points along the view, so each point there
   // is dimmer, which makes the glow read evenly from head to feet; the core keeps a little extra
-  const even = part === 0 ? 0.5 : chord > 0 ? Math.pow(Math.min(1, 0.075 / chord), 0.82) : 1;   // the head glows evenly
+  const even = part === 0 ? 0.62 : chord > 0 ? Math.pow(Math.min(1, 0.075 / chord), 0.6) : 1;   // the head glows evenly
   const k = Math.min(1, Math.max(0, (y + 3.9) / 7.9));
-  let b = 0.88 + 0.12 * k;
+  let b = 0.78 + 0.22 * k;
   const core = Math.exp(-(x * x) / 0.3) * Math.exp(-Math.pow((y - 1.6) / 1.6, 2));   // the chest and solar plexus
   b *= 1 + TUNE.core * core;
   if (part === 0) b *= 1.08;
-  return b * even * (0.85 + Math.random() * 0.15);
+  return b * even * (0.75 + Math.random() * 0.25);
 }
 // figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, uint8 body thickness (*0.4/255 m)
 function readFigure(buf, offer) {
