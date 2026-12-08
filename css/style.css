@@ -1102,3 +1102,6 @@ button, .btn, .primary { font-family: var(--display); font-weight: 400; letter-s
 .amt, .stake-input-wrap input { font-weight: 400; font-size: calc(var(--t-lg) * .8); letter-spacing: 0; }
 .halo-note, .halo-sub { letter-spacing: .01em; }
 .code-inline input { width: 14rem; letter-spacing: .06em; font-size: .78rem; }
+
+/* keep the hero copy readable where it crosses the glowing figure */
+.halo-title, .halo-sub, .halo-note { text-shadow: 0 0 22px rgba(8, 8, 10, .85), 0 0 6px rgba(8, 8, 10, .6); }

@@ -269,6 +269,10 @@
 
   function frame(now) {
     raf = 0;
+    try { step(now); } catch (err) { if (!leaving) leave(); }
+    if (!reduced || !leaving) raf = requestAnimationFrame(frame);
+  }
+  function step(now) {
     const gap = now - last;
     stats.frames++; if (gap > 34) { stats.slow++; stats.worst = Math.max(stats.worst, Math.round(gap)); stats.at.push(Math.round(now - t0)); }
     // the clock only runs while frames are on screen, so a background tab still gets the whole show
@@ -290,7 +294,6 @@
     if (!leaving) word.style.opacity = 1;
     labels(prog);
     if (!leaving && ready && prog >= 1 && clock * 1000 > SHOW) leave();
-    if (!reduced || !leaving) raf = requestAnimationFrame(frame);
   }
 
   function leave() {
@@ -305,6 +308,14 @@
       window.dispatchEvent(new Event('boot-done'));
     }, reduced ? 520 : 1120);
   }
+
+  // failsafe: whatever happens, the page is never left covered and the hero text never stays hidden
+  (function failsafe() {
+    if (leaving) return;
+    if (clock * 1000 > SHOW + 8000) { leave(); return; }
+    setTimeout(failsafe, 2000);
+  })();
+  window.addEventListener('error', e => { if (String(e.filename || '').includes('boot.js') && !leaving) leave(); });
 
   layout();
   let lw = innerWidth, lh = innerHeight;

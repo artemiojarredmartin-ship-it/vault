@@ -373,7 +373,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -394,7 +394,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
   const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
-  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha }, uShoulder: shoulder });
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -628,10 +628,13 @@ function loadFigure() {
 function frame(w, h) {
   // figure ~7.9 units tall; fit it to TUNE.fill of the hero height, centred a little above the middle
   // on tall phone screens the copy takes the lower half, so the figure is smaller and sits higher
-  const portrait = w / h < 0.8;
+  const portrait = w / h < 1.0;
   const H = 7.95 / (portrait ? 0.54 : TUNE.fill), fov = camera.fov * Math.PI / 180;
   const D = H / (2 * Math.tan(fov / 2));
   lineMats.forEach(m => { m.uniforms.uOp.value = m.userData.op * (portrait ? 0.8 : 1); });
+  // a smaller figure packs the same points into less space: dim each point so it doesn't blow out
+  alphaK = portrait ? 0.6 : 1;
+  mats.forEach(m => { if (m.uniforms.uAlpha) m.uniforms.uAlpha.value = TUNE.alpha * alphaK; });
   const ft = portrait ? 0.33 : 0.465;                 // where the figure's middle sits, from the top
   const cy = 0.06 - (0.5 - ft) * H;
   camera.aspect = w / h;

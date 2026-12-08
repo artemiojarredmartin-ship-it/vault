@@ -365,7 +365,7 @@
       <div class="halo-lines" aria-hidden="true"><i class="hl-v"></i><i class="hl-top"></i><i class="hl-mid"></i></div>
       <div class="halo-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="halo-copy">
-        <h1 class="halo-title">Bet on your habits.<br>Don’t finish last.</h1>
+        <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
         <p class="halo-sub">Put chips on the habits you mean to keep, prove each one with a live photo, and let your friends keep you honest.</p>
       </div>
       <div class="halo-act">
@@ -2103,7 +2103,7 @@
       case 'cl-open': go('#/leagues/' + btn.dataset.id); break;
       case 'cl-back': closeLeague(); break;
       case 'cl-share': {
-        const url = btn.dataset.url, text = `Join my Vault league "${btn.dataset.name}". Bet on your habits, last place does the punishment.`;
+        const url = btn.dataset.url, text = `Join my Vault league "${btn.dataset.name}". Bet on yourself, last place does the punishment.`;
         if (navigator.share) navigator.share({ title: 'Vault league', text, url }).catch(() => {});
         else navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invite copied. Paste it in your group chat.', 'win'), () => toast(url));
         break;
