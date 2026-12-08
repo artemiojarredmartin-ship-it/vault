@@ -212,6 +212,51 @@ vec3 pose(vec3 p, float t, float part){
     }
     p = piv + q1;
   }
+  // floating stance that goes with the offer (same uReach): legs hang loose with soft knees, the left
+  // one drawn back, toes pointing down; the left arm drifts out relaxed; the upper body leans a little
+  // toward the offered hand and the head tips toward it. Innermost joints first, all in rest space.
+  if (uReach > 0.001) {
+    float R = uReach;
+    vec3 X = vec3(1.0, 0.0, 0.0), Z = vec3(0.0, 0.0, 1.0);
+    float isLeg = step(2.5, part);
+    if (isLeg > 0.5) {
+      float sd = sign(p.x);                         // +1 left leg (free), -1 right leg
+      float freeL = step(0.0, sd);
+      // feet: point the toes down from the ankle
+      vec3 ank = vec3(p.x, -3.35, freeL > 0.5 ? -0.45 : -0.2);
+      float fw = smoothstep(-3.3, -3.5, p.y);
+      p = ank + rotAxis(p - ank, X, 0.6 * R * fw);
+      // knees: the shin swings back, more on the free leg
+      vec3 kn = vec3(p.x, -1.95, freeL > 0.5 ? -0.45 : -0.15);
+      float kw = smoothstep(-1.7, -2.15, p.y);
+      p = kn + rotAxis(p - kn, X, mix(0.22, 0.95, freeL) * R * kw);
+      // hips: the thigh comes forward a touch and the free leg opens slightly
+      vec3 hp = vec3(0.36 * sd, 0.05, -0.02);
+      float hw = smoothstep(0.2, -0.6, p.y);
+      p = hp + rotAxis(p - hp, X, -mix(0.05, 0.38, freeL) * R * hw);
+      p = hp + rotAxis(p - hp, Z, mix(-0.04, -0.07, freeL) * sd * R * hw);   // right leg hangs a touch out, the free one tucks in
+    }
+    float lArm = step(1.5, part) * step(part, 2.5) * step(0.1, p.x);
+    if (lArm > 0.5) {
+      vec3 sp = vec3(0.82, uShoulder - 0.06, -0.08);
+      vec3 q = p - sp;
+      float w = smoothstep(0.05, 0.5, length(q));
+      float along = dot(q, normalize(vec3(0.106, -0.99, 0.087)));
+      // forearm floats forward from the elbow, then the whole arm drifts out from the shoulder
+      vec3 el = vec3(0.98, uShoulder - 1.5, 0.05);
+      float fo = smoothstep(1.2, 1.65, along);
+      p = el + rotAxis(p - el, X, -0.4 * R * fo);
+      p = sp + rotAxis(p - sp, Z, 0.16 * R * w);
+    }
+    // head tips down and toward the offered hand
+    float hd = step(part, 0.5);
+    vec3 nk = vec3(0.0, 3.0, 0.0);
+    p = mix(p, nk + rotAxis(rotAxis(p - nk, X, 0.14 * R), Z, 0.09 * R), hd);
+    // upper body leans toward the hand and a little forward, from the pelvis
+    float ub = smoothstep(0.2, 1.4, p.y);
+    vec3 pv = vec3(0.0, 0.1, 0.0);
+    p = mix(p, pv + rotAxis(rotAxis(p - pv, X, 0.05 * R), Z, 0.06 * R), ub);
+  }
   // breathing: the chest swells a touch
   float chest = smoothstep(uShoulder - 1.3, uShoulder - 0.6, p.y) * (1.0 - smoothstep(uShoulder + 0.05, uShoulder + 0.5, p.y)) * step(part, 1.5) * step(0.5, part);
   float br = sin(t * 0.85);
