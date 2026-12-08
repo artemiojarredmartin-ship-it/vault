@@ -23,11 +23,11 @@ const TUNE = Object.assign({
   drift: small ? 2600 : 6500,    // particles leaving the skin
   rim: small ? 9000 : 22000,     // particles on the skin itself, lit only where the body turns away (the outline)
   dust: small ? 500 : 1100,      // room dust
-  size: 1.6,                     // point size in CSS px
+  size: 1.9,                     // point size in CSS px
   alpha: 0.5,
   rimAlpha: 1.3,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
-  bloom: 0.9, bloomRadius: 0.45, bloomThreshold: 0.16,
-  grain: 0.06, flicker: 0.018,   // film treatment
+  bloom: 1.0, bloomRadius: 0.55, bloomThreshold: 0.2,
+  grain: 0.12, flicker: 0.018,   // film treatment
   fill: 0.76                     // figure height as a share of the hero height
 }, window.HALO_TUNE || {});
 
@@ -573,10 +573,10 @@ function addBody(body, drift, rim) {
 function shade(x, y, part) {
   // a smooth fall of light from the head down to the feet (y runs about -3.9 at the soles to 4.0 at the crown)
   const k = Math.min(1, Math.max(0, (y + 3.9) / 7.9));
-  let b = 0.16 + 0.84 * Math.pow(k, 1.35);
+  let b = 0.55 + 0.45 * Math.pow(k, 1.2);
   if (part === 0) b = Math.max(b, 0.92);
   if (part === 1) b *= 0.86 + 0.3 * Math.exp(-(x * x) / 0.35);   // brighter down the middle of the chest
-  if (part === 2) b *= 0.82;
+  if (part === 2) b *= 0.92;
   return b * (0.72 + Math.random() * 0.28);
 }
 // figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, pad
@@ -604,7 +604,7 @@ function readFigure(buf) {
     return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3) };
   };
   // thinner toward the feet and the fingertips
-  const thin = (y, part, low) => (1 - 0.7 * low * low) * (part === 2 && y < 0.2 ? 0.8 : 1);
+  const thin = (y, part, low) => (1 - 0.35 * low * low) * (part === 2 && y < 0.2 ? 0.9 : 1);
   const body = take(0, nv, TUNE.body, false, thin);
   const rim = take(nv, ns, TUNE.rim, true, thin);
   const drift = take(nv + TUNE.rim + 1, ns - TUNE.rim - 1, TUNE.drift, true, null);

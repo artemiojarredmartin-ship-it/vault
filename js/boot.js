@@ -253,7 +253,7 @@
   const SHOW = reduced ? 900 : 5600, MAX = 12000;
   const t0 = performance.now();
   const stats = window.__bootStats = { frames: 0, slow: 0, worst: 0, at: [] };
-  let ready = false, prog = 0, leaving = false, last = t0, raf = 0;
+  let clock = 0, ready = false, prog = 0, leaving = false, last = t0, raf = 0;
   const markReady = () => { ready = true; };
   window.addEventListener('halo-figure', markReady);
   window.addEventListener('load', () => { if (!document.querySelector('.halo-stage')) markReady(); });
@@ -264,9 +264,11 @@
     raf = 0;
     const gap = now - last;
     stats.frames++; if (gap > 34) { stats.slow++; stats.worst = Math.max(stats.worst, Math.round(gap)); stats.at.push(Math.round(now - t0)); }
-    const t = Math.max(0, (now - t0) / 1000), dt = Math.max(0, Math.min(0.05, gap / 1000)); last = now;
+    // the clock only runs while frames are on screen, so a background tab still gets the whole show
+    const dt = Math.max(0, Math.min(0.05, gap / 1000)); last = now; clock += dt;
+    const t = clock;
     // progress follows time on a smooth curve; it only pauses short of 100 if the hero is still loading
-    const timeProg = ease(Math.min(1, (now - t0) / (SHOW - 450)));
+    const timeProg = ease(Math.min(1, clock * 1000 / (SHOW - 450)));
     prog = Math.max(prog, Math.min(timeProg, ready ? 1 : 0.97));
     const intro = reduced ? 1 : 1 - Math.pow(1 - Math.min(1, Math.max(0, t - 0.25) / 2.2), 3);
     ctx.clearRect(0, 0, W, H);
@@ -280,7 +282,7 @@
     if (!reduced) decode(t);
     if (!leaving) word.style.opacity = reduced ? 1 : Math.min(1, Math.max(0, (t - 0.45) / 0.7));
     labels(prog);
-    if (!leaving && ready && prog >= 1 && now - t0 > SHOW) leave();
+    if (!leaving && ready && prog >= 1 && clock * 1000 > SHOW) leave();
     if (!reduced || !leaving) raf = requestAnimationFrame(frame);
   }
 
