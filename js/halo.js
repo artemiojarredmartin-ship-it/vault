@@ -17,6 +17,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const BLOOM_H = 860;
 const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 8) <= 4;
 const TUNE = Object.assign({
   body: small ? 34000 : 88000,   // particles in the figure
@@ -24,9 +25,9 @@ const TUNE = Object.assign({
   rim: small ? 9000 : 22000,     // particles on the skin itself, lit only where the body turns away (the outline)
   dust: small ? 500 : 1100,      // room dust
   size: 1.9,                     // point size in CSS px
-  alpha: 0.5,
-  core: 0.7,                     // extra light at the chest
-  rimAlpha: 1.1,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
+  alpha: 0.54,
+  core: 0.3,                     // a little extra light at the chest
+  rimAlpha: 0.72,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
   bloom: 0.95, bloomRadius: 0.55, bloomThreshold: 0.2,
   grain: 0.12, flicker: 0.018,   // film treatment
   fill: 0.76                     // figure height as a share of the hero height
@@ -378,7 +379,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let reachU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let countK = Math.min(2.2, 88000 / TUNE.body), reachU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -399,7 +400,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   figure = new THREE.Group(); scene.add(figure);
   const px = Math.min(devicePixelRatio || 1, small ? 1.6 : 2);
-  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK }, uShoulder: shoulder, uReach: reachU });
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK * countK }, uShoulder: shoulder, uReach: reachU });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -582,13 +583,13 @@ function addBody(body, drift, rim) {
 function shade(x, y, part, chord) {
   // even light everywhere: thick parts (chest, hips) stack many more points along the view, so each point there
   // is dimmer, which makes the glow read evenly from head to feet; the core keeps a little extra
-  const even = part === 0 ? 0.62 : chord > 0 ? Math.pow(Math.min(1, 0.075 / chord), 0.6) : 1;   // the head glows evenly
+  const even = part === 0 ? 0.5 : chord > 0 ? Math.pow(Math.min(1, 0.075 / chord), 0.82) : 1;   // the head glows evenly
   const k = Math.min(1, Math.max(0, (y + 3.9) / 7.9));
-  let b = 0.78 + 0.22 * k;
+  let b = 0.88 + 0.12 * k;
   const core = Math.exp(-(x * x) / 0.3) * Math.exp(-Math.pow((y - 1.6) / 1.6, 2));   // the chest and solar plexus
   b *= 1 + TUNE.core * core;
   if (part === 0) b *= 1.08;
-  return b * even * (0.75 + Math.random() * 0.25);
+  return b * even * (0.85 + Math.random() * 0.15);
 }
 // figure.bin: 'HALO', nVolume, nSurface, then 12-byte records: int16 xyz (/7000), int8 normal (/127), uint8 depth (*0.6/255), uint8 part, uint8 body thickness (*0.4/255 m)
 function readFigure(buf, offer) {
@@ -693,7 +694,7 @@ function place(c, sway = 0) {
   const base = (view.portrait ? SHOTS.tall : SHOTS.wide)[0].vh;
   const zk = Math.min(1.8, Math.max(1, Math.pow(base / c.vh, 0.45)));
   mats.forEach(m => {
-    if (m.uniforms.uAlpha) m.uniforms.uAlpha.value = TUNE.alpha * alphaK;
+    if (m.uniforms.uAlpha) m.uniforms.uAlpha.value = TUNE.alpha * alphaK * countK;
     if (m.uniforms.uSize) m.uniforms.uSize.value = TUNE.size * sizeK * zk;
   });
   const halo = figure.userData.halo;
@@ -719,9 +720,11 @@ function resize() {
   if (!stage || !renderer) return;
   const r = stage.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height);
   renderer.setSize(w, h, false); composer.setSize(w, h);
-  bloom.resolution.set(w / 2, h / 2);
+  // the glow is blurred in texture pixels, so give it the same texture height on every screen
+  // (otherwise a low-density monitor or a bigger window spreads it differently)
+  bloom.setSize(Math.round(BLOOM_H * 2 * w / h), BLOOM_H * 2);
   // bigger screens spread the same dots over more pixels: grow them a little so the figure stays as luminous
-  const k = sizeK = Math.min(1.5, Math.max(0.85, h / 820));
+  const k = sizeK = Math.min(2.4, Math.max(0.6, h / 820));   // dots grow with the window so density looks the same
   mats.forEach(m => { if (m.uniforms.uSize) m.uniforms.uSize.value = TUNE.size * k; });
   frame(w, h);
   if (reduced && !window.__booting) draw(9);
