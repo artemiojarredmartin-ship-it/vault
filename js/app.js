@@ -2451,7 +2451,7 @@
           <div class="compose-row"><button type="button" class="ghost icon-btn" data-action="lounge-photo" aria-label="Add a photo">${ICON.camera}</button>
             <input type="file" id="lounge-file" accept="image/*" hidden>
             <label class="sr-only" for="lounge-body">Message</label><input id="lounge-body" name="body" maxlength="280" placeholder="Say something to the campaign…" autocomplete="off" value="${esc(ui.chatDraft || '')}">
-            <button type="submit" class="primary gilt sm">Send</button></div></form></div></section>`;
+            <button type="submit" class="primary gilt sm">Send</button></div></form></div>${v.rules === 2 || v.v === 3 ? '<button class="rd-lclose" data-action="lounge-close">Close lounge</button>' : ''}</section>`;
   }
   function shrinkImage(file) {
     return new Promise((res, rej) => {
@@ -2642,7 +2642,7 @@
         break;
       }
       case 'lounge-open': ui.loungeOpen = true; ui.loungeStick = true; render(); { const l = app.querySelector('.rd-lounge'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
-      case 'lounge-close': ui.loungeOpen = false; render(); break;
+      case 'lounge-close': ui.loungeOpen = false; render(); { const l = app.querySelector('.rd-lounge'); if (l && l.getBoundingClientRect().top < 0) l.scrollIntoView({ block: 'center' }); } break;
       case 'tour': startTour(btn.dataset.kind); break;
       case 'tour-next': if (tour && tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } break;
       case 'tour-back': if (tour && tour.i) { tour.i--; tourStep(); } break;

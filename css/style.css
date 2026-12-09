@@ -1919,3 +1919,12 @@ body.touring { overflow-x: hidden; }
   .rd-today .rt-go { max-width: none; text-align: center; }
   .rd-lbar { grid-template-columns: 1fr auto; } .rl-last { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
 }
+/* open lounge: header (with Close) stays pinned under the app header while you read */
+.rd-lounge.open .sec-head { position: sticky; top: var(--hdr); z-index: 5; background: #000; padding-top: .9rem; }
+.rd-lclose { all: unset; cursor: pointer; display: block; margin: 1rem auto 0; padding: .7rem 1.2rem; font: 400 .56rem/1 var(--display); letter-spacing: .16em; color: var(--cream); border: 1px solid rgba(243, 234, 210, .28); }
+.rd-lclose:hover { border-color: var(--cream); background: rgba(243, 234, 210, .06); }
+.rd-lclose:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+.rd-lounge .sec-r .rd-leave { all: unset; cursor: pointer; padding: .5rem .8rem; font: 400 .54rem/1 var(--display); letter-spacing: .16em; color: var(--cream); border: 1px solid rgba(243, 234, 210, .32); }
+.rd-lounge .sec-r .rd-leave:hover { border-color: var(--cream); background: rgba(243, 234, 210, .06); }
+.rd-lounge .sec-r .rd-leave:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+.rd-lounge.open .sec-head { align-items: center; }
