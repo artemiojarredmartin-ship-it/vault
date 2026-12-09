@@ -1449,6 +1449,7 @@
     setHeaderHeight();
     animateCounts();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
+    if (ui.tab === 'leagues') { fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
     const fv = app.querySelector('.lgx-vid');
     if (fv) { fv.muted = true; if (matchMedia('(prefers-reduced-motion: reduce)').matches) fv.pause(); else if (fv.paused) fv.play().catch(() => {}); }
     else if (tour) endTour();
@@ -1639,6 +1640,7 @@
     let m;
     if ((m = /^join=([A-Za-z0-9]{4,8})$/.exec(h)) || (m = /^\/join\/([A-Za-z0-9]{4,8})$/.exec(h))) return { tab: 'join', code: m[1].toUpperCase() };
     if (h === '/leagues/new') return { tab: 'create' };
+    if ((m = /^\/leagues\/([0-9a-f-]{36}|example)\/today$/.exec(h))) return { tab: 'room', id: m[1], sub: 'today' };
     if ((m = /^\/leagues\/([0-9a-f-]{36})$/.exec(h))) return { tab: 'room', id: m[1] };
     if (h === '/leagues/mock' && MOCK) return { tab: 'room', id: 'mock' };
     if (h === '/leagues/example') return { tab: 'room', id: 'example' };
@@ -1650,7 +1652,7 @@
     if (r.tab === 'league') return '#/';
     if (r.tab === 'leagues') return '#/leagues';
     if (r.tab === 'create') return '#/leagues/new';
-    if (r.tab === 'room') return '#/leagues/' + r.id;
+    if (r.tab === 'room') return '#/leagues/' + r.id + (r.sub ? '/' + r.sub : '');
     if (r.tab === 'join') return '#/join/' + r.code;
     return '#' + r.tab;
   }
@@ -1661,7 +1663,9 @@
     const canon = hashOf(r);
     if (location.hash !== canon) history.replaceState(null, '', canon);
     const prevTab = ui.tab;
-    ui.tab = r.tab; ui.roomId = r.id || null;
+    ui.tab = r.tab; ui.roomId = r.id || null; ui.roomSub = r.sub || null;
+    // first time anyone opens Leagues: walk them through the demo campaign
+    if (r.tab === 'leagues' && !demoSeen()) { markDemo(); ui.demoTour = true; history.replaceState(null, '', '#/leagues/example'); ui.tab = 'room'; ui.roomId = 'example'; }
     if (r.tab === 'join') {
       if (cloud.joinCode !== r.code) { cloud.joinCode = r.code; cloud.preview = null; cloud.preview2 = null; cloud.previewErr = null; ui.jp = null; if (cloud.ready) loadPreview(); }
     } else if (prevTab === 'join') { cloud.joinCode = null; }
@@ -1683,14 +1687,14 @@
   // ---------- home ----------
   function home() {
     cloudBoot();
-    return heroStill();   // just the figure and the two actions; the scroll story, demo and closing were cut in v3.14
+    return heroStill({ story: true });   // the figure + its scroll story; the demo chat, season strip and closing stay cut (v3.20)
   }
 
   // ---------- My Leagues ----------
   // red light streaks behind My leagues (drift slowly; light travels along the main ones)
   // My leagues background: a seamless 8 s Blender render (blender/flow_scene.py) of flow lines around two rings
-  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=1" disablepictureinpicture>
-    <source src="assets/bg/flow.mp4?v=1" type="video/mp4"></video></div>`;
+  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=2" disablepictureinpicture>
+    <source src="assets/bg/flow.mp4?v=2" type="video/mp4"></video></div>`;
   const BRK = '<svg class="brk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 9v6M9 12h6"/></svg>';
   function leaguesView() {
     cloudBoot();
@@ -1713,6 +1717,31 @@
         ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
       </div></section>`;
   }
+  // Line the rendered ring up with the list: the video is placed so the big ring is centred on the content
+  // and wide enough to hold it, while still covering the whole section. Ring in the render: centre (50%, 45.5%), radius 3.3/16 of the width.
+  const FLOW_RING = { fx: 0.5, fy: (5 - 0.45) / 10, r: 3.3 / 16, ar: 10 / 16 };
+  function fitFlow() {
+    const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col');
+    if (!box || !vid || !col) return;
+    for (let pass = 0; pass < 2; pass++) {
+      const B = box.getBoundingClientRect();
+      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-box, .lgx-code')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+      if (!rs.length) return;
+      const L = Math.min(...rs.map(r => r.left)) - B.left, R = Math.max(...rs.map(r => r.right)) - B.left;
+      const T = Math.min(...rs.map(r => r.top)) - B.top, Bo = Math.max(...rs.map(r => r.bottom)) - B.top;
+      const cx = B.width / 2, cy = (T + Bo) / 2;
+      const need = Math.max(...rs.flatMap(r => [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]
+        .map(([x, y]) => Math.hypot(x - B.left - cx, y - B.top - cy)))) + (innerWidth < 700 ? 10 : 34);
+      const { fx, fy, r, ar } = FLOW_RING;
+      let w = Math.max(need / r, cx / fx, (B.width - cx) / (1 - fx), cy / fy / ar, (B.height - cy) / (1 - fy) / ar);
+      const h = w * ar, ringTop = cy - w * r;
+      Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: (cx - fx * w) + 'px', top: (cy - fy * h) + 'px' });
+      // keep the top of the ring on screen: push the list down if it would be cut off
+      if (pass === 0 && ringTop < 14) { col.style.paddingTop = ((parseFloat(col.style.paddingTop) || 0) + 14 - ringTop) + 'px'; continue; }
+      break;
+    }
+  }
+  addEventListener('resize', () => { if (ui.tab === 'leagues') { const c = app.querySelector('.lgx-col'); if (c) c.style.paddingTop = ''; fitFlow(); } });
   function lgNode(href, name, line, extra, after) {
     return `<li class="lgx-n"><a class="lgx-box" href="${href}"><span class="lgx-name">${esc(name)}</span><span class="lgx-line">${line}</span>${extra || ''}</a>${after || ''}</li>`;
   }
@@ -1940,7 +1969,7 @@
       <div class="pre-head"><h2 id="pre-h" class="display">Ready-made campaigns</h2>
         <button class="ghost close" data-action="cf-presets-close" aria-label="Close">${ICON.x}</button></div>
       <p class="pre-sub">Pick a difficulty, then a focus. Everything is filled in for you: length, habits, minimum level and stakes. You can still change any of it.</p>
-      <div class="pre-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lv === l}" class="${lv === l ? 'on' : ''}" data-action="cf-preset-lv" data-l="${l}">${PIPS(l)}<strong>${Content.LEVEL_NAMES[l]}</strong><small>${LV_SUB[l]}</small></button>`).join('')}</div>
+      <div class="pre-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lv === l}" class="${lv === l ? 'on' : ''}" data-action="cf-preset-lv" data-l="${l}">${PIPS(l)}<strong>${Content.LEVEL_NAMES[l]}</strong><small>${League.LEVEL_CREDITS[l]} cr a day · ${LV_SUB[l]}</small></button>`).join('')}</div>
       <ul class="pre-list">${cards}</ul></div></div>`;
   }
 
@@ -1957,7 +1986,7 @@
     const need = c.count, n = c.habits.length;
     return `<div class="hp">
       <div class="hp-count ${n === need ? 'full' : ''}" role="status" aria-live="polite"><strong class="num">${n} / ${need}</strong> habits selected
-        <span class="hp-load">Daily load <b class="num">${LOAD(c.habits)}</b>${(c.minLevel || 1) > 1 ? ` · every habit ${Content.LEVEL_NAMES[c.minLevel]} or harder` : ''}</span></div>
+        <span class="hp-load">Worth <b class="num">${c.habits.reduce((a, h) => a + League.habitCredits(h), 0)}</b> credits a day${(c.minLevel || 1) > 1 ? ` · every habit ${Content.LEVEL_NAMES[c.minLevel]} or harder` : ''}</span></div>
       ${n ? `<ul class="hp-chosen">${c.habits.map((h, i) => `<li>${ICON[h.cat]}<span>${esc(h.title)}</span>${PIPS(h.level)}${LEVEL(h.level)}<button type="button" data-action="hp-remove" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(h.title)}">${ICON.x}</button></li>`).join('')}</ul>` : ''}
       <div class="hp-grid">${Content.CATALOG.map(cat => `<button type="button" class="hp-tile ${by[cat.id] ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="${cat.id}" data-stagger>
           <span class="hp-ico">${ICON[cat.id]}</span><span class="hp-name">${esc(cat.label)}</span>${by[cat.id] ? `<span class="hp-badge num">${by[cat.id]}</span>` : ''}</button>`).join('')}
@@ -1973,7 +2002,7 @@
         <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
       <label class="line-field">What will you do every day?<input id="hp-own-text" name="hp-own" maxlength="60" autocomplete="off" placeholder="e.g. Read 20 pages" value="${esc(txt)}"></label>
       <div class="hp-own-grade"><span class="k">Difficulty</span>
-        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}</button>`).join('')}</div>
+        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} cr</small></button>`).join('')}</div>
         <p class="hp-own-note">${low && txt.trim() ? `That reads as ${Content.LEVEL_NAMES[lvl]}. This league needs ${Content.LEVEL_NAMES[min]} or harder, so make it tougher or set the level yourself.` : c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
       <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full || (low && txt.trim()) ? 'disabled' : ''}>${full ? `All ${c.count} picked` : low && txt.trim() ? `Needs ${Content.LEVEL_NAMES[min]} or harder` : 'Add habit'}</button></div></div>`;
   }
@@ -2073,6 +2102,7 @@
     v.members.forEach(m => { m.color = pcol(v, m.id); });
     const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
     if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
+    if (ui.roomSub === 'today' && v.started && !v.finished) return tasksView(v, nameOf);
     const out = [posterView(v, d, nameOf)];
     if (!v.started) out.push(startSteps(v, d), lobbyBand(v, d, nameOf));
     else {
@@ -2086,13 +2116,13 @@
 
   // how a day scores, in plain words (same rules as League.settle / settleBye)
   function scoreKey() {
-    const k = League.STAKE;
     return `<dl class="rd-key" aria-label="How a day scores">
-      <div><dt><i class="w"></i><i class="l"></i></dt><dd>You clear, they miss</dd><dd class="num">+${k} you · −${k} them</dd></div>
-      <div><dt><i class="w"></i><i class="w"></i></dt><dd>You both clear</dd><dd class="num">+${k} each</dd></div>
-      <div><dt><i class="l"></i><i class="l"></i></dt><dd>You both miss</dd><dd class="num">−${k} each</dd></div>
-    </dl>`;
+      <div><dt><i class="w"></i><i class="l"></i></dt><dd>You clear, they miss</dd><dd>You take their credits</dd></div>
+      <div><dt><i class="w"></i><i class="w"></i></dt><dd>You both clear</dd><dd>Each gains your own</dd></div>
+      <div><dt><i class="l"></i><i class="l"></i></dt><dd>You both miss</dd><dd>Each loses your own</dd></div>
+    </dl><p class="rd-note">${creditScale()}</p>`;
   }
+  const creditScale = () => `Each habit is worth credits by level: ${[1, 2, 3, 4].map(l => `${Content.LEVEL_NAMES[l]} ${League.LEVEL_CREDITS[l]}`).join(' · ')}.`;
   // the one thing to do today, right under the poster
   function todayBar(v, nameOf) {
     const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
@@ -2105,16 +2135,50 @@
       : `Bye day. Prove ${left.length === habits.length ? 'your' : `${left.length} more`} ${plural(left.length, 'habit').replace(/^\d+ /, '')} to keep your credits`;
     return `<section class="rd-today" aria-label="Today">
       <div class="rt-dots" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="rt-txt"><strong>${head}</strong><span>Your load today <b class="num">${LOAD(habits)}</b>${opp ? `, ${nameOf(opp)} <b class="num">${LOAD((v.members.find(m => m.id === opp) || {}).habits)}</b>` : ''}. Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
-      ${next ? `<button class="rd-start rt-go" data-action="cl-prove" data-h="${esc(next.id)}" data-title="${esc(next.title)}" data-day="${day}">Prove ${esc(next.title)}</button>` : ''}
+      <div class="rt-txt"><strong>${head}</strong><span>On the line today <b class="num">${v.stake[myId]}</b> cr${opp ? `, ${nameOf(opp)} <b class="num">${v.stake[opp]}</b>` : ''}. Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
+      <a class="rd-start rt-go" href="#/leagues/${esc(v.id)}/today">Today's tasks${left.length ? ` <span class="num">${habits.length - left.length}/${habits.length}</span>` : ' ✓'}</a>
     </section>`;
+  }
+  // what clearing your list earns: your own stake if they clear too, theirs if they miss
+  const gainTxt = (v, id, opp) => { if (!opp) return 0; const a = v.stake[id], b = v.stake[opp]; return a === b ? a : `${Math.min(a, b)}–${Math.max(a, b)}`; };
+  // Today's tasks: a clean page with just what to do today
+  function tasksView(v, nameOf) {
+    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
+    const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
+    const habits = meM(v).habits, mine = v.provedToday(myId, day), nDone = habits.filter(h => mine.includes(h.id)).length;
+    const mid = new Date(now()); mid.setHours(24, 0, 0, 0);
+    const oppM = opp && v.members.find(m => m.id === opp), oppDone = opp ? v.provedToday(opp, day).length : 0;
+    const all = nDone === habits.length;
+    const items = habits.map((h, i) => {
+      const ok = mine.includes(h.id);
+      return `<li class="tk-i${ok ? ' ok' : ''}"><span class="tk-n num">${pad2(i + 1)}</span>
+        <span class="tk-ic">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span>
+        <span class="tk-t"><strong>${esc(h.title)}</strong><span>${PIPS(League.habitLevel(h))}${Content.LEVEL_NAMES[League.habitLevel(h)]} · <b class="num">${League.habitCredits(h)}</b> credits</span></span>
+        ${ok ? `<span class="tk-done">${ICON.check}Done</span>` : `<button class="tk-go" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
+    }).join('');
+    return `<div class="tk">
+      <a class="rd-back" href="#/leagues/${esc(v.id)}">${ICON.back}<span>${esc(v.name)}</span></a>
+      <header class="tk-head">
+        <p class="tk-eyebrow num">Day ${day + 1} / ${v.days} · closes in <b data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b></p>
+        <h1 class="tk-title">Today's tasks</h1>
+        <p class="tk-sub">${all ? 'All done. Your credits are safe for today.' : `${nDone} of ${habits.length} done. Prove each one with a live photo before midnight.`}</p>
+        <div class="tk-bar" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
+      </header>
+      <ol class="tk-list">${items}</ol>
+      <dl class="tk-stake">
+        <div><dt>On the line</dt><dd class="num">${v.stake[myId]} cr</dd></div>
+        <div><dt>${opp ? 'Rival' : 'Today'}</dt><dd>${opp ? `${nameOf(opp)} <span class="num">${oppDone}/${oppM.habits.length}</span>` : 'Bye day'}</dd></div>
+        <div><dt>If you clear</dt><dd class="num">+${gainTxt(v, myId, opp)}</dd></div>
+        <div><dt>If you miss one</dt><dd class="num neg">−${v.stake[myId]}</dd></div>
+      </dl>
+    </div>`;
   }
   // lobby: where you are in getting the campaign going
   function startSteps(v, d) {
     const isHost = d.league.created_by === me(), n = v.members.length;
     const steps = [
       ['Create the league', 'Name, length and stakes are set.', true],
-      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}, daily load ${LOAD(meM(v).habits)}. Everyone's are ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.`, true],
+      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}, worth ${League.dailyStake(meM(v).habits)} credits a day. Everyone's are ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.`, true],
       ['Invite friends', n > 1 ? `${plural(n, 'player')} in so far. More can join until it starts.` : 'Send the invite link. You need at least one friend.', n > 1],
       [isHost ? 'Start the campaign' : 'Host starts it', isHost ? 'When everyone is in, press Start. Day 1 begins today.' : 'The host presses Start when everyone is in.', false],
       ['Prove it daily', 'Each day you face one rival. Prove every habit with a live photo.', false],
@@ -2130,11 +2194,22 @@
     live: [
       ['.rd-stage', 'One peak per player', 'Peaks grow each day a player clears every habit and shrink when they miss. Your peak is red. Tap any name for their stats.'],
       ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings.'],
-      ['.rd-today', 'Your job today', 'Prove each of your habits with a live photo before midnight. This bar always shows what is left.'],
-      ['.rd2-trend', 'Credits over time', `Credits are the score. Clear your list: +${League.STAKE}. Miss one habit: −${League.STAKE}. Most credits at the end wins.`],
-      ['.rd2-you', 'Your matchup', 'Your rival for today and your list. Load shows how hard each list is (Light 1 to Elite 4 per habit), so you can see it is a fair fight.'],
+      ['.rd-today', 'Your job today', 'Open Today\'s tasks to see exactly what to do. Prove each habit with a live photo before midnight.'],
+      ['.rd2-trend', 'Credits over time', 'Credits are the score. Clear your list and you gain; miss one habit and you lose. Most credits at the end wins.'],
+      ['.rd2-you', 'Your matchup', () => `Your rival for today and your list. ${creditScale()} Harder habits put more on the line.`],
       ['.rd2-mu', 'Everyone today', 'Every pair in the league, filling up as habits get proved. You get a new rival every day.'],
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
+    ],
+    demo: [
+      ['.rd-meta', 'Welcome to The Inner Circle', 'A demo campaign: 8 players, day 14 of 28. Look around, nothing here is real. This is what a good campaign looks like.'],
+      ['.rd-stage', 'One peak per player', 'Peaks grow each day a player clears every habit and shrink when they miss. Your peak is red. Tap any name for their stats.'],
+      ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings.'],
+      ['.rd-today', 'Today\'s tasks', 'Your list for today. Open it to see each habit, what it is worth and what is left. Prove each one with a live photo before midnight.'],
+      ['.rd2-trend', 'Credits over time', 'Credits are the score. Clear your list and you gain; miss one habit and you lose. Most credits at the end wins.'],
+      ['.rd2-you', 'Your matchup', () => `One rival a day. ${creditScale()} Clear yours while they miss and their credits are yours.`],
+      ['.rd2-mu', 'Everyone today', 'Every pair in the league, filling up as habits get proved.'],
+      ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. If a proof looks fake, the group votes it rigged and it stops counting.'],
+      ['.rd-help', 'Ready for your own?', 'Tap How it works any time for a refresher. When you\'re ready, start a league and invite your friends.'],
     ],
     lobby: [
       ['.rd-steps', 'Getting started', 'Your checklist. Finish each step and the campaign is ready to go.'],
@@ -2155,7 +2230,7 @@
   function endTour() { tour = null; tourRoot.innerHTML = ''; document.body.classList.remove('touring'); }
   function tourStep() {
     if (!tour) return;
-    const [sel, title, body] = tour.steps[tour.i], el = app.querySelector(sel);
+    const [sel, title, body0] = tour.steps[tour.i], el = app.querySelector(sel), body = typeof body0 === 'function' ? body0() : body0;
     if (!el) return endTour();
     document.body.classList.add('touring');
     el.scrollIntoView({ behavior: Stage.reduced() ? 'auto' : 'smooth', block: 'center' });
@@ -2165,7 +2240,7 @@
         <span class="tour-n num">${pad2(tour.i + 1)} / ${pad2(tour.steps.length)}</span>
         <h2 id="tour-h">${title}</h2><p>${body}</p>
         <div class="tour-act"><button class="tour-skip" data-action="tour-end">${last ? 'Close' : 'Skip'}</button>
-          <span>${tour.i ? '<button class="tour-btn ghost" data-action="tour-back">Back</button>' : ''}<button class="tour-btn" data-action="${last ? 'tour-end' : 'tour-next'}">${last ? 'Got it' : 'Next'}</button></span></div></div>`;
+          <span>${tour.i ? '<button class="tour-btn ghost" data-action="tour-back">Back</button>' : ''}<button class="tour-btn" data-action="${last ? (tour.kind === 'demo' ? 'tour-own' : 'tour-end') : 'tour-next'}">${last ? (tour.kind === 'demo' ? 'Start my league' : 'Got it') : 'Next'}</button></span></div></div>`;
     setTimeout(tourPlace, Stage.reduced() ? 0 : 420);
     tourPlace();
     const b = tourRoot.querySelector('.tour-btn:last-child'); if (b) b.focus({ preventScroll: true });
@@ -2184,7 +2259,13 @@
   }
   addEventListener('resize', tourPlace); addEventListener('scroll', () => { if (tour) requestAnimationFrame(tourPlace); }, { passive: true });
   addEventListener('keydown', (e) => { if (!tour) return; if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight') { if (tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } } else if (e.key === 'ArrowLeft' && tour.i) { tour.i--; tourStep(); } });
+  function demoSeen() { try { return !!localStorage.getItem('vault.demo'); } catch (e) { return true; } }
+  function markDemo() { try { localStorage.setItem('vault.demo', '1'); } catch (e) { /* private mode */ } }
   function maybeTour() {
+    if (ui.roomId === EXAMPLE_ID && ui.demoTour && !ui.roomSub && app.querySelector('.rd-meta')) {
+      ui.demoTour = false; clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour) startTour('demo'); }, 1800); return;
+    }
+    if (ui.roomId === EXAMPLE_ID) return;
     const kind = app.querySelector('.rd-today, .rd2-trend') && app.querySelector('.rd') ? (app.querySelector('.rd-steps') ? 'lobby' : 'live') : null;
     if (!kind || tour || ui.sheet) return;
     let seen = false; try { seen = !!localStorage.getItem('vault.tour.' + kind); } catch (e) { /* ignore */ }
@@ -2249,7 +2330,7 @@
       <div class="rd-tags" data-keep></div>
       <div class="rd-in">
         <header class="rd-meta">
-          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.started ? 'live' : 'lobby'}">How it works</button></div>
+          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
@@ -2288,7 +2369,7 @@
   }
 
   function matchBand(v, nameOf) {
-    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null }, K = League.STAKE;
+    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null }, K = v.stake[myId];
     const mm = (id) => v.members.find(m => m.id === id);
     const done = (id) => v.provedToday(id, day).length, need = (id) => mm(id).habits.length;
     const t = trendData(v, nameOf); ui.rd = Object.assign(ui.rd || {}, { trend: t });
@@ -2320,16 +2401,16 @@
       : `Prove ${plural(left, 'more habit')} to take +${K} today.`;
     const habits = meM(v).habits.map(h => {
       const ok = mine.includes(h.id);
-      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}
+      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em class="hcr num">${League.habitCredits(h)} cr</em>
         ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `<button class="rd-prove" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
     }).join('');
-    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld">Load <span class="num">${LOAD(mm(id).habits)}</span></small></span>`;
+    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld"><span class="num">${v.stake[id]}</span> cr on the line</small></span>`;
     const oppProved = opp ? v.provedToday(opp, day) : [];
     const rival = !opp ? '' : `<p class="mu-rival"><span>${nameOf(opp)}</span>${mm(opp).habits.map(h => `<i class="${oppProved.includes(h.id) ? 'ok' : ''}">${esc(h.title)}</i>`).join('')}</p>`;
     const you = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Your matchup</h2><span class="rd-sub">Today</span></div>
       <div class="rd-vs">${side(myId)}<i>${opp ? 'vs' : 'bye'}</i>${opp ? side(opp) : ''}</div>
       <p class="mu-head">${headline}</p>
-      <dl class="mu-stakes"><div class="w"><dt>Clear every habit</dt><dd class="num">+${K}</dd></div><div class="l"><dt>Miss even one</dt><dd class="num">−${K}</dd></div></dl>
+      <dl class="mu-stakes"><div class="w"><dt>Clear every habit</dt><dd class="num">+${gainTxt(v, myId, opp)}</dd></div><div class="l"><dt>Miss even one</dt><dd class="num">−${K}</dd></div></dl>
       <ul class="rd-habits">${habits}</ul>${rival}</div>`;
     // ---- everyone's matchups: who's ahead in each pair, as filling bars ----
     const bar = (id) => `<span class="mu-bar" aria-hidden="true">${mm(id).habits.map((h, k) => `<i class="${k < done(id) ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -2458,7 +2539,7 @@
     ['u3', 'u5'].forEach(u => react('c5', u, '🔥')); ['u2', 'u4', 'u6', 'u8'].forEach(u => react('c6', u, '💪'));
     const lift = entries.find(x => x.photo_path === 'demo/proof-lift.jpg'); if (lift) ['u1', 'u3', 'u6'].forEach(u => react(lift.id, u, '🔥'));
     cloud.photos['demo/proof-lift.jpg'] = 'assets/demo/proof-lift.jpg'; cloud.photos['demo/proof-read.jpg'] = 'assets/demo/proof-read.jpg';
-    const d = { league: { id: EXAMPLE_ID, code: 'IRON28', name: 'Iron Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
+    const d = { league: { id: EXAMPLE_ID, code: 'INNER', name: 'The Inner Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone, punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone',
       reward_tier: 'sovereign', reward_text: 'Picks the next restaurant', created_by: 'u2', rules: 2 }, members, entries, votes, reactions };
     exampleCache = { day: new Date().toDateString(), d };
@@ -2467,7 +2548,7 @@
   function exampleCard() {
     const d = exampleLeague(), v = League.tableFromCloud(d, Cloud.today(d.league), 'u1');
     const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
-    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, `Day ${v.day + 1} / ${v.days} · #${rank} of ${v.members.length} · ${fmtCredits(v.chips.u1)} cr`);
+    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, `Demo · Day ${v.day + 1} / ${v.days} · #${rank} of ${v.members.length} · ${fmtCredits(v.chips.u1)} cr`);
   }
 
 
@@ -2574,7 +2655,7 @@
         ${cell('Days cleared', rate == null ? '—' : `${rate}%`, played ? `${cleared} of ${played}` : 'no days yet')}
         ${cell('Best run', best || '—', best ? `+${best * League.STAKE} credits` : 'no wins yet')}
       </dl>
-      <h3 class="pfx-h">Every day <span class="pfx-ld">Load <b class="num">${LOAD(m.habits)}</b></span></h3>
+      <h3 class="pfx-h">Every day <span class="pfx-ld"><b class="num">${League.dailyStake(m.habits)}</b> cr a day</span></h3>
       <ul class="pfx-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span>${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em>${Content.LEVEL_NAMES[League.habitLevel(h)]}</em></li>`).join('')}</ul>
       <h3 class="pfx-h">Matchups</h3>
       ${hist.length ? `<ol class="pfx-hist">${hist.map(h => `<li><span class="num">Day ${pad2(h.day + 1)}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="pfx-empty">No matchups settled yet. Results land after each day ends.</p>'}
@@ -2717,7 +2798,7 @@
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
     if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(prove|react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
-      toast('Iron Circle is view-only. Start your own league to play for real.'); return;
+      toast('The Inner Circle is a demo. Start your own league to play for real.'); return;
     }
 
     switch (a) {
@@ -2790,7 +2871,8 @@
         form.elements['t' + slot].value = btn.dataset.g; rebalance(form); if (form.dataset.form === 'cloud-create') updateTicket(form); Sfx.chip(); break;
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
-      case 'hero-start': growInto(btn, '#/leagues/new'); break;
+      case 'hero-start': if (!demoSeen()) { markDemo(); ui.demoTour = true; growInto(btn, '#/leagues/example'); } else growInto(btn, '#/leagues/new'); break;
+      case 'tour-own': endTour(); go('#/leagues/new'); break;
       case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
       case 'cf-unit': { const c = ui.cf; c.unit = btn.dataset.u; const [lo, hi] = DUR[c.unit]; c.n = Math.min(hi, Math.max(lo, c.n)); ui.noStagger = true; render(); break; }
       case 'cf-count': { const c = ui.cf; c.count = Math.min(15, Math.max(1, c.count + Number(btn.dataset.d))); ui.noStagger = true; render(); Sfx.chip(); break; }
@@ -3093,7 +3175,7 @@
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form).entries());
     const t = now();
-    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('Iron Circle is view-only. Start your own league to chat.'); return; }
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('The Inner Circle is a demo. Start your own league to chat.'); return; }
 
     switch (form.dataset.form) {
       case 'cf-name': {

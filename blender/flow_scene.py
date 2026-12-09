@@ -10,8 +10,8 @@ FRAMES = 192                         # 8 s loop at 24 fps
 
 # ---------- flow field: uniform stream + two cylinders (doublets) + circulation ----------
 U = 1.0; ALPHA = math.radians(-28)   # stream heads right and slightly down
-RINGS = [ (complex(0.0, 0.55), 3.05, -7.5),     # big ring (centre, radius, circulation)
-          (complex(-3.95, -2.95), 1.12, 3.0) ]  # small ring
+RINGS = [ (complex(0.0, 0.45), 3.3, -8.0),      # big ring (centre, radius, circulation); the page lines its content up with it
+          (complex(-4.75, -2.85), 1.25, 3.2) ]  # small ring
 def vel(z):
     d = U * cmath.exp(-1j * ALPHA)
     for c, R, G in RINGS:
@@ -40,11 +40,11 @@ def stream(z0, h=0.02, n=4000):
 # seeds: a line upstream, perpendicular to the stream, denser through the gap between the rings
 seeds = []
 perp = cmath.exp(1j * (ALPHA + math.pi/2)); back = -cmath.exp(1j * ALPHA)
-base = complex(-2.1, -1.2) + back * 11
-for i in range(84):
-    s = (i / 83 - 0.5) * 2
-    s = math.copysign(abs(s) ** 2.1, s)            # pack lines towards the middle
-    seeds.append(base + perp * s * 9.5 + perp * random.uniform(-.03, .03))
+base = complex(-2.4, -1.4) + back * 11
+for i in range(112):
+    s = (i / 111 - 0.5) * 2
+    s = math.copysign(abs(s) ** 1.45, s)           # a little denser through the middle, still filling the corners
+    seeds.append(base + perp * s * 12.5 + perp * random.uniform(-.03, .03))
 lines = []
 for z0 in seeds:
     p = stream(z0)
@@ -164,29 +164,59 @@ dl = [[z + 0.03j * cmath.exp(1j * ALPHA) for z in lines[i]] for i in dsel]
 ob_d = ribbon_mesh('dust', dl, [0.016] * len(dl), [random.uniform(.5, 1) for _ in dl], [random.random() for _ in dl])
 ob_d.data.materials.append(dust_mat()); ob_d.location.z = 0.01
 
-# the rings: a bright main stroke + a few fine concentric arcs
-rm = line_mat('rings', 0.55, 1.4, 11.0)
-rp, rw, rb, rph = [], [], [], []
-for c, R, _ in RINGS:
-    rp.append(circle(c, R * 1.004)); rw.append(0.034 if R > 2 else 0.026); rb.append(1.0); rph.append(random.random())
-    for k in range(5):
-        rr = R * (1.02 + 0.018 * k + random.uniform(0, .01))
-        a0 = random.uniform(0, 6.28); span = random.uniform(1.2, 3.6)
-        rp.append([c + rr * cmath.exp(1j * (a0 + span * t / 200)) for t in range(201)])
-        rw.append(0.008); rb.append(random.uniform(.25, .55)); rph.append(random.random())
-ob2 = ribbon_mesh('rings', rp, rw, rb, rph); ob2.data.materials.append(rm)
+# spin helper: k full turns per loop about the object's origin (seamless: frame FRAMES+1 == frame 1)
+def spin(ob, turns):
+    ob.rotation_euler.z = 0; ob.keyframe_insert('rotation_euler', index=2, frame=1)
+    ob.rotation_euler.z = 2 * math.pi * turns; ob.keyframe_insert('rotation_euler', index=2, frame=FRAMES + 1)
+    ad = ob.animation_data
+    try:
+        fcs = ad.action.fcurves
+    except Exception:
+        fcs = [fc for layer in ad.action.layers for strip in layer.strips for bag in strip.channelbags for fc in bag.fcurves]
+    for fc in fcs:
+        for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
+def local(polys, c): return [[z - c for z in pts] for pts in polys]
+def place(ob, c, z=0.0): ob.location = (c.real, c.imag, z)
 
-# bubbles where the stream leaves the small ring
-bm = line_mat('bubbles', 0.55, 0.0, 99.0)
-bp, bw, bb, bph = [], [], [], []
+# the rings: a bright main stroke + fine concentric arcs that slowly turn (small ring's arcs spin a full turn per loop)
+rm = line_mat('rings', 0.55, 1.4, 11.0)
+for ri, (c, R, _) in enumerate(RINGS):
+    ob = ribbon_mesh(f'ring{ri}', local([circle(c, R * 1.004)], c), [0.034 if R > 2 else 0.026], [1.0], [random.random()])
+    ob.data.materials.append(rm); place(ob, c)
+    for k in range(5 if R > 2 else 6):
+        rr = R * (1.02 + 0.02 * k + random.uniform(0, .01))
+        a0 = random.uniform(0, 6.28); span = random.uniform(1.0, 3.0)
+        arc = [c + rr * cmath.exp(1j * (a0 + span * t / 200)) for t in range(201)]
+        ob = ribbon_mesh(f'arc{ri}_{k}', local([arc], c), [0.008], [random.uniform(.3, .6)], [random.random()])
+        ob.data.materials.append(rm); place(ob, c)
+        if R < 2: spin(ob, (1 if k % 2 else -1))
+        elif k % 2: spin(ob, 1 if k % 4 == 1 else -1)
+
+# bubbles where the stream leaves the small ring: each a broken ring that spins on its own centre
+bm = line_mat('bubbles', 0.6, 0.0, 99.0)
 c2, R2, _ = RINGS[1]
-for i in range(46):
+nb = 0
+for i in range(52):
     t = random.random()
-    p = c2 + cmath.exp(1j * math.radians(-15)) * (R2 * 1.15 + t * 2.6) + complex(random.gauss(0, .35), random.gauss(0, .35) * (1 - t * .5))
+    p = c2 + cmath.exp(1j * math.radians(-12)) * (R2 * 1.15 + t * 2.8) + complex(random.gauss(0, .38), random.gauss(0, .38) * (1 - t * .5))
     if inside(p): continue
-    r = random.choice([.03, .04, .05, .07, .09, .12]) * (1.2 - t * .6)
-    bp.append(circle(p, r, 48)); bw.append(0.009); bb.append(random.uniform(.4, .9)); bph.append(0)
-ob3 = ribbon_mesh('bubbles', bp, bw, bb, bph); ob3.data.materials.append(bm)
+    r = random.choice([.035, .045, .06, .08, .1, .13]) * (1.25 - t * .6)
+    gap = random.uniform(.18, .32)                     # the missing slice that makes the turn visible
+    arc = [p + r * cmath.exp(1j * 2 * math.pi * (gap + (1 - gap) * k / 48)) for k in range(49)]
+    ring = circle(p, r * 1.0, 48)
+    br = random.uniform(.45, .95)
+    ob = ribbon_mesh(f'bub{i}', local([arc, ring], p), [0.011, 0.004], [br, br * .35], [0, 0])
+    ob.data.materials.append(bm); place(ob, p, 0.02)
+    spin(ob, random.choice([1, 1, 2, -1, -1, -2]))
+    nb += 1
+# a few tiny dots orbiting the small ring
+for k in range(3):
+    rr = R2 * (1.25 + .16 * k)
+    dots = [[c2 + rr * cmath.exp(1j * (a + d / 30.0)) for d in range(6)] for a in (k * 2.1, k * 2.1 + 3.1)]
+    ob = ribbon_mesh(f'orb{k}', local(dots, c2), [0.03, 0.03], [.9, .6], [0, 0])
+    ob.data.materials.append(bm); place(ob, c2, 0.02)
+    spin(ob, -1 if k % 2 else 1)
+print('BUBBLES', nb)
 
 # soft glow (compositor). Best effort: skipped if this Blender's compositor API differs.
 try:
