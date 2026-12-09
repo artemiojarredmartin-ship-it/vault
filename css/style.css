@@ -2339,3 +2339,12 @@ body.hero-home main.wrap { padding-bottom: 0; }
 .rd-leave-lobby:hover { border-color: #fff; background: rgba(255, 255, 255, .05); }
 .rd-leave-lobby:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
 @media (max-width: 560px) { .lgx-n:has(.lgx-leave) .lgx-box { padding-bottom: 2rem; } }
+
+/* v3.19 invite code row in the nav's active gold, with a soft glow */
+.lgx-code label { color: var(--metal-hi); text-shadow: 0 0 12px rgba(232, 204, 122, .45); }
+.lgx-code input { color: var(--metal-hi); border-bottom-color: rgba(232, 204, 122, .55); box-shadow: 0 6px 10px -8px rgba(232, 204, 122, .5); }
+.lgx-code input::placeholder { color: rgba(232, 204, 122, .4); }
+.lgx-code input:focus { border-bottom-color: var(--metal-hi); box-shadow: 0 8px 14px -8px rgba(232, 204, 122, .8); }
+.lgx-code button { color: var(--metal-hi); border-color: rgba(232, 204, 122, .6); box-shadow: 0 0 14px rgba(232, 204, 122, .18), inset 0 0 10px rgba(232, 204, 122, .08); }
+.lgx-code button:hover { border-color: var(--metal-hi); background: rgba(232, 204, 122, .1); box-shadow: 0 0 20px rgba(232, 204, 122, .35); }
+.lgx-code label { font-size: .7rem; letter-spacing: .16em; }
