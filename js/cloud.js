@@ -67,17 +67,17 @@
   async function startLeague(id) { return check(await client().rpc('start_league', { p_league: id })); }
   async function myLeagues() {
     if (!user) return [];
-    const rows = check(await client().from('members').select('league_id, leagues(id, name, code, tier, weeks, days, rules, habit_count, punish_tier, reward_tier, starts_on, tz, result, created_by)').eq('user_id', user.id));
+    const rows = check(await client().from('members').select('league_id, leagues(id, name, code, tier, weeks, days, rules, habit_count, punish_tier, reward_tier, starts_on, tz, result, created_by, min_level)').eq('user_id', user.id));
     return rows.map(r => r.leagues).filter(Boolean).sort((a, b) => String(b.starts_on || '9').localeCompare(String(a.starts_on || '9')));
   }
   // v3 leagues: any length, N habits from the catalog, creator-set stakes.
   const pickedJson = (list) => list.map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: String(h.title).trim().slice(0, 60), cat: h.cat || null, level: h.level || null }));
-  async function createLeagueV2({ name, days, habitCount, punish, reward, habits }) {
+  async function createLeagueV2({ name, days, habitCount, punish, reward, habits, minLevel }) {
     return check(await client().rpc('create_league_v2', {
       p_name: name, p_days: days, p_habit_count: habitCount,
       p_punish_tier: punish ? punish.tier : null, p_punish_text: punish ? punish.text : null,
       p_reward_tier: reward ? reward.tier : null, p_reward_text: reward ? reward.text : null,
-      p_habits: pickedJson(habits), p_tz: tz() }));
+      p_habits: pickedJson(habits), p_tz: tz(), p_min_level: minLevel || 1 }));
   }
   async function previewV2(code) { const rows = check(await client().rpc('preview_league_v2', { p_code: code })); return rows && rows[0] || null; }
   async function joinLeagueV2(code, habits) { return check(await client().rpc('join_league_v2', { p_code: code, p_habits: pickedJson(habits) })); }

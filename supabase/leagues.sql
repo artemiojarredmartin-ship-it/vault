@@ -391,3 +391,16 @@ grant execute on function public.join_league_v2(text, jsonb) to authenticated;
 grant execute on function public.preview_league_v2(text) to anon, authenticated; -- invite pages show the league before sign-in
 revoke execute on all functions in schema private from public, anon;
 grant execute on all functions in schema private to authenticated;
+
+-- =====================================================================
+-- v3.10: league minimum difficulty (applied as migration league_min_level)
+-- =====================================================================
+alter table public.leagues add column if not exists min_level int not null default 1 check (min_level between 1 and 4);
+create or replace function private.habits_meet_level(h jsonb, lvl int) returns boolean
+language sql immutable set search_path = '' as $$
+  select not exists (select 1 from jsonb_array_elements(h) x
+    where (case when coalesce(x->>'level', '') ~ '^[1-4]$' then (x->>'level')::int else 1 end) < coalesce(lvl, 1))
+$$;
+-- create_league_v2 gains p_min_level int default 1 (stored on the league, checked with habits_meet_level);
+-- join_league_v2 checks habits_meet_level(p_habits, g.min_level) for rules = 2;
+-- preview_league_v2 also returns min_level. Full bodies: see the migration in Supabase.

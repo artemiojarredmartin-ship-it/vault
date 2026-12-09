@@ -490,6 +490,11 @@
   function durationDays(n, unit) { n = Math.max(1, Math.round(Number(n) || 1)); return unit === 'months' ? n * 30 : unit === 'weeks' ? n * 7 : n; }
 
   // Build the v3 league view from database rows.
+  // Daily load: every habit counts its difficulty (1 Light .. 4 Elite). Same habit count + a league minimum keeps rivals level.
+  const habitLevel = (h) => { const l = Number(h && h.level); return l >= 1 && l <= 4 ? l : 1; };
+  const dailyLoad = (habits) => (habits || []).reduce((a, h) => a + habitLevel(h), 0);
+  const meetsMin = (habits, min) => (habits || []).every(h => habitLevel(h) >= (min || 1));
+
   function tableFromCloud(data, today, me) {
     const g = data.league;
     const days = g.days || g.weeks * 7;
@@ -499,7 +504,7 @@
       .map((m, i) => ({ id: m.user_id, name: (m.profile && m.profile.name) || 'Player', color: SEAT_COLORS[i % SEAT_COLORS.length], habits: m.habits || [] }));
     const ids = members.map(m => m.id);
     const v = {
-      v: 3, cloud: true, id: g.id, code: g.code, host: g.created_by, me, name: g.name, days, habitCount: g.habit_count || 3,
+      v: 3, cloud: true, id: g.id, code: g.code, host: g.created_by, me, name: g.name, days, habitCount: g.habit_count || 3, minLevel: g.min_level || 1,
       punishTier: g.punish_tier || (g.consequence ? 'mark' : null), punishText: g.punish_text || g.consequence || null,
       rewardTier: g.reward_tier || null, rewardText: g.reward_text || null,
       started: !!g.starts_on, day: Math.max(0, Math.min(today, days - 1)), finished: !!g.starts_on && today >= days,
@@ -563,6 +568,6 @@
     create, roundRobin, prove, endDay, sus, react, points, matchup, standings, pool, addCustom, finish, veto, markServed,
     fromCloud, susVerdict, cloudPool, screenPunishment, DAILY_CHIPS, chipsLeft, losers, consequenceTally, splitChips,
     member, weekOf, streakBefore,
-    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded
+    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin
   };
 });

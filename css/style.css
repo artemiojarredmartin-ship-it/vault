@@ -1928,3 +1928,55 @@ body.touring { overflow-x: hidden; }
 .rd-lounge .sec-r .rd-leave:hover { border-color: var(--cream); background: rgba(243, 234, 210, .06); }
 .rd-lounge .sec-r .rd-leave:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
 .rd-lounge.open .sec-head { align-items: center; }
+
+/* ---- v3.10 difficulty: pips, load, league minimum ---- */
+.pips { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; flex: none; }
+.pips i { width: 3px; background: rgba(243, 234, 210, .16); }
+.pips i:nth-child(1) { height: 4px; } .pips i:nth-child(2) { height: 6px; } .pips i:nth-child(3) { height: 8px; } .pips i:nth-child(4) { height: 11px; }
+.pips.p1 i.on { background: #d9d2c3; } .pips.p2 i.on { background: #f0b9a0; } .pips.p3 i.on { background: #ff6a3d; } .pips.p4 i.on { background: #ff2a2a; box-shadow: 0 0 6px rgba(255, 42, 42, .5); }
+
+/* create: minimum difficulty */
+.cf-q2 { margin: 1.4rem 0 .2rem; font: 400 .66rem/1.3 var(--display); letter-spacing: .14em; color: #fff; }
+.cf-min { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.cf-min button { all: unset; cursor: pointer; display: grid; gap: .45rem; padding: .75rem .7rem; border: 1px solid rgba(255, 255, 255, .14); transition: border-color .2s var(--ease), background .2s var(--ease); }
+.cf-min button:hover { border-color: rgba(255, 255, 255, .4); }
+.cf-min button.on { border-color: var(--hot, #ff3b2f); background: rgba(255, 59, 47, .08); }
+.cf-min button:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+.cf-min strong { font: 400 .62rem/1 var(--display); letter-spacing: .12em; color: #fff; font-weight: 400; }
+.cf-min small { font: 400 .52rem/1.4 var(--font); letter-spacing: .05em; color: rgba(255, 255, 255, .5); }
+.cf-note b { color: #fff; font-weight: 400; }
+@media (max-width: 560px) { .cf-min { grid-template-columns: repeat(2, 1fr); } }
+
+/* picker */
+.hp-load { display: block; margin-top: .4rem; font: 400 .56rem/1.3 var(--display); letter-spacing: .12em; color: rgba(255, 255, 255, .5); }
+.hp-load b { color: #fff; font-weight: 400; }
+.hp-chosen li .pips { margin-right: .2rem; }
+.hp-var.low { opacity: .35; cursor: not-allowed; }
+.hp-low { font: 400 .5rem/1 var(--display); letter-spacing: .12em; color: rgba(255, 255, 255, .55); white-space: nowrap; }
+.hp-minnote { margin: 0 0 .8rem; font: 400 .58rem/1.4 var(--display); letter-spacing: .12em; color: #ff6a3d; }
+.hp-own-lv button:disabled { opacity: .3; cursor: not-allowed; }
+
+/* league screen */
+.rv-ld { grid-column: 2; font: 400 .5rem/1 var(--display); letter-spacing: .14em; color: var(--faint); }
+.rv-ld .num { color: var(--cream); }
+.rv-p { grid-template-rows: auto auto auto; }
+.rv-p .gava { grid-row: 1 / 4; }
+.rd-fair { display: flex; align-items: baseline; flex-wrap: wrap; gap: .55rem; margin: 1rem 0 0; padding: .65rem .8rem; border: 1px solid var(--hair); background: rgba(243, 234, 210, .02);
+  font: 400 .54rem/1 var(--display); letter-spacing: .14em; color: var(--dim); }
+.rd-fair b { font: 300 .95rem/1 var(--display); color: #fff; }
+.rd-fair i { font-style: normal; color: var(--faint); }
+.rd-fair em { font-style: normal; margin-left: auto; color: var(--cream); }
+.rd2-you .rd-keyh:first-of-type { margin-top: 1.2rem; }
+.rd-habits li { grid-template-columns: 22px 1fr auto auto; }
+.rd-habits.rival li { padding: .5rem 0; }
+.rd-habits.rival .ht { color: var(--dim); font-size: .6rem; }
+.rd-habits .hd.wait { color: var(--faint); }
+.rd-mus li { grid-template-rows: auto auto; row-gap: .4rem; }
+.rd-mus .mu-ld { grid-column: 1 / -1; text-align: center; font: 400 .48rem/1 var(--display); letter-spacing: .16em; color: var(--faint); }
+.rd-mus li.me .mu-ld { color: var(--dim); }
+.rd-seats li { grid-template-columns: auto minmax(0, 9rem) 1fr auto; }
+.rd-seats .sl { font: 400 .52rem/1 var(--display); letter-spacing: .14em; color: var(--dim); white-space: nowrap; }
+.pfx-h { display: flex; justify-content: space-between; align-items: baseline; }
+.pfx-ld { color: var(--dim); letter-spacing: .14em; }
+.pfx-ld b { color: #fff; font-weight: 400; }
+.pfx-habits li { grid-template-columns: 18px 1fr auto auto; }

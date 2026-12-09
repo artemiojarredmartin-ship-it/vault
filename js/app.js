@@ -1609,6 +1609,10 @@
     minus: I('<path d="M5 12h14"/>')
   };
   const LEVEL = (l) => `<span class="lvl lvl-${l}">${Content.LEVEL_NAMES[l]}</span>`;
+  // difficulty as four small bars (Light 1 .. Elite 4), and a player's daily load (sum of their habits' levels)
+  const PIPS = (l) => `<span class="pips p${l}" aria-label="${Content.LEVEL_NAMES[l]}">${[1, 2, 3, 4].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span>`;
+  const LOAD = (habits) => League.dailyLoad(habits);
+  const LV_SUB = ['', 'Easy to keep up', 'Takes real effort', 'Pushes you daily', 'All in, no days off'];
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const durLabel = (n, unit) => `${n} ${n === 1 ? unit.slice(0, -1) : unit}`;
   const daysLabel = (d) => d % 30 === 0 && d >= 30 ? durLabel(d / 30, 'months') : d % 7 === 0 ? durLabel(d / 7, 'weeks') : durLabel(d, 'days');
@@ -1724,7 +1728,7 @@
 
   // ---------- create flow ----------
   const DUR = { days: [1, 90], weeks: [1, 26], months: [1, 12] };
-  function cf0() { return { step: 0, name: '', unit: 'weeks', n: 4, count: 3, pick: { p: false, r: false, none: false }, punish: { tier: 'mark', text: '' }, reward: { tier: 'sovereign', text: '' }, habits: [], openCat: null, confirmNone: false }; }
+  function cf0() { return { step: 0, name: '', unit: 'weeks', n: 4, count: 3, minLevel: 2, pick: { p: false, r: false, none: false }, punish: { tier: 'mark', text: '' }, reward: { tier: 'sovereign', text: '' }, habits: [], openCat: null, confirmNone: false }; }
   // The create page is a cross-section: a wireframe stack (js/stack.js) with one plane per step. Labels sit
   // beside the planes (finished ones are buttons that jump back), and a leader line runs from the lit plane
   // to the form panel.
@@ -1760,7 +1764,7 @@
     const pad = (i) => String(i).padStart(2, '0');
     const stakes = c.pick.none && !c.pick.p && !c.pick.r ? 'For pride' : [c.pick.p && League.PUNISH_TIERS[c.punish.tier].label, c.pick.r && League.REWARD_TIERS[c.reward.tier].label].filter(Boolean).join(' · ');
     const reached = Math.max(c.step, c.reached || 0), filled = (i) => i < reached;
-    const val = [filled(0) && esc(c.name), filled(1) && durLabel(c.n, c.unit), filled(2) && `${plural(c.count, 'habit')} each`, filled(3) && stakes, c.habits.length ? `${c.habits.length} / ${c.count}` : ''];
+    const val = [filled(0) && esc(c.name), filled(1) && durLabel(c.n, c.unit), filled(2) && `${plural(c.count, 'habit')} · ${Content.LEVEL_NAMES[c.minLevel]}+`, filled(3) && stakes, c.habits.length ? `${c.habits.length} / ${c.count}` : ''];
     const labs = CF_STEPS.map(([k, key], i) => {
       const st = i === c.step ? 'on' : i <= reached ? 'done' : '';
       const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
@@ -1791,7 +1795,7 @@
     const out = [`<span class="kicker">${c.step ? 'Your league' : 'New league'}</span>`];
     if (c.step > 0) out.push(`<button class="cf-title display" data-sum="name" ${ed(0)}>${esc(c.name)}</button>`);
     if (c.step > 1) out.push(`<button class="cf-sum" data-sum="dur" ${ed(1)}><span class="k">Campaign</span>${durLabel(c.n, c.unit)}</button>`);
-    if (c.step > 2) out.push(`<button class="cf-sum" data-sum="count" ${ed(2)}><span class="k">Habits</span>${plural(c.count, 'habit')} each</button>`);
+    if (c.step > 2) out.push(`<button class="cf-sum" data-sum="count" ${ed(2)}><span class="k">Habits</span>${plural(c.count, 'habit')} each · ${Content.LEVEL_NAMES[c.minLevel]} or harder</button>`);
     if (c.step > 3) out.push(`<button class="cf-sum cf-stakes" data-sum="stakes" ${ed(3)}><span class="k">Stakes</span>${stakesSummary(c.pick.p && c.punish.tier, c.pick.p && c.punish.text, c.pick.r && c.reward.tier, c.pick.r && c.reward.text)}</button>`);
     return out.join('');
   }
@@ -1818,6 +1822,9 @@
           <button type="button" class="step-btn" data-action="cf-count" data-d="1" aria-label="One more" ${c.count >= 15 ? 'disabled' : ''}>${ICON.plus}</button></div>
         <input type="range" class="gold-range" id="cf-count-n" name="count" min="1" max="15" step="1" value="${c.count}" style="--p:${(c.count - 1) / 14 * 100}%" aria-label="Habits per player">
         <p class="cf-note">Every player proves all of them, every day, to win their matchup.</p>
+        <h3 class="cf-q2 display">Minimum difficulty for every habit</h3>
+        <div class="cf-min" role="radiogroup" aria-label="Minimum difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${c.minLevel === l}" class="${c.minLevel === l ? 'on' : ''}" data-action="cf-min" data-l="${l}">${PIPS(l)}<strong class="display">${Content.LEVEL_NAMES[l]}</strong><small>${LV_SUB[l]}</small></button>`).join('')}</div>
+        <p class="cf-note">Nobody can pick a habit easier than this, so every rival carries a fair load. Daily minimum: <b class="num" id="cf-minload">${c.count * c.minLevel}</b> load (<span id="cf-minwhy">${plural(c.count, 'habit')}</span> × ${Content.LEVEL_NAMES[c.minLevel]}).</p>
         <button class="primary gilt cf-go" type="submit">Next</button></form>`;
     if (c.step === 3) {
       // plain words first; the tier names stay as small tags
@@ -1876,8 +1883,9 @@
     const by = {}; c.habits.forEach(h => { by[h.cat] = (by[h.cat] || 0) + 1; });
     const need = c.count, n = c.habits.length;
     return `<div class="hp">
-      <div class="hp-count ${n === need ? 'full' : ''}" role="status" aria-live="polite"><strong class="num">${n} / ${need}</strong> habits selected</div>
-      ${n ? `<ul class="hp-chosen">${c.habits.map((h, i) => `<li>${ICON[h.cat]}<span>${esc(h.title)}</span>${LEVEL(h.level)}<button type="button" data-action="hp-remove" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(h.title)}">${ICON.x}</button></li>`).join('')}</ul>` : ''}
+      <div class="hp-count ${n === need ? 'full' : ''}" role="status" aria-live="polite"><strong class="num">${n} / ${need}</strong> habits selected
+        <span class="hp-load">Daily load <b class="num">${LOAD(c.habits)}</b>${(c.minLevel || 1) > 1 ? ` · every habit ${Content.LEVEL_NAMES[c.minLevel]} or harder` : ''}</span></div>
+      ${n ? `<ul class="hp-chosen">${c.habits.map((h, i) => `<li>${ICON[h.cat]}<span>${esc(h.title)}</span>${PIPS(h.level)}${LEVEL(h.level)}<button type="button" data-action="hp-remove" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(h.title)}">${ICON.x}</button></li>`).join('')}</ul>` : ''}
       <div class="hp-grid">${Content.CATALOG.map(cat => `<button type="button" class="hp-tile ${by[cat.id] ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="${cat.id}" data-stagger>
           <span class="hp-ico">${ICON[cat.id]}</span><span class="hp-name">${esc(cat.label)}</span>${by[cat.id] ? `<span class="hp-badge num">${by[cat.id]}</span>` : ''}</button>`).join('')}
         <button type="button" class="hp-tile hp-custom ${by.custom ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="custom" data-stagger>
@@ -1885,16 +1893,16 @@
   }
   function customPanel(c, ctx) {
     const full = c.habits.length >= c.count;
-    const txt = c.customText || '', lvl = c.customLevel || Content.gradeHabit(txt);
+    const txt = c.customText || '', lvl = c.customLevel || Content.gradeHabit(txt), min = c.minLevel || 1, low = lvl < min;
     return `<div class="sheet-backdrop" data-action="hp-close" data-ctx="${ctx}"><div class="sheet hp-panel hp-own" role="dialog" aria-modal="true" aria-labelledby="hp-h">
       <div class="hp-panel-top"><span class="hp-ico">${ICON.custom}</span><h2 id="hp-h" class="display">Your own habit</h2>
         <span class="hp-count small"><strong class="num">${c.habits.length} / ${c.count}</strong></span>
         <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
       <label class="line-field">What will you do every day?<input id="hp-own-text" name="hp-own" maxlength="60" autocomplete="off" placeholder="e.g. Read 20 pages" value="${esc(txt)}"></label>
       <div class="hp-own-grade"><span class="k">Difficulty</span>
-        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}">${Content.LEVEL_NAMES[l]}</button>`).join('')}</div>
-        <p class="hp-own-note">${c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
-      <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full ? 'disabled' : ''}>${full ? `All ${c.count} picked` : 'Add habit'}</button></div></div>`;
+        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}</button>`).join('')}</div>
+        <p class="hp-own-note">${low && txt.trim() ? `That reads as ${Content.LEVEL_NAMES[lvl]}. This league needs ${Content.LEVEL_NAMES[min]} or harder, so make it tougher or set the level yourself.` : c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
+      <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full || (low && txt.trim()) ? 'disabled' : ''}>${full ? `All ${c.count} picked` : low && txt.trim() ? `Needs ${Content.LEVEL_NAMES[min]} or harder` : 'Add habit'}</button></div></div>`;
   }
   function catPanel(c, ctx) {
     if (c.openCat === 'custom') return customPanel(c, ctx);
@@ -1904,10 +1912,10 @@
       <div class="hp-panel-top"><span class="hp-ico">${ICON[cat.id]}</span><h2 id="hp-h" class="display">${esc(cat.label)}</h2>
         <span class="hp-count small"><strong class="num">${c.habits.length} / ${c.count}</strong></span>
         <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
-      <div class="hp-habits">${cat.habits.map((h, hi) => {
+      <div class="hp-habits">${(c.minLevel || 1) > 1 ? `<p class="hp-minnote">This league needs ${Content.LEVEL_NAMES[c.minLevel]} or harder.</p>` : ''}${cat.habits.map((h, hi) => {
         const cur = c.habits.find(x => x.cat === cat.id && x.hab === hi);
         return `<div class="hp-habit" data-stagger><div class="hp-hname">${esc(h.name)}${h.honor ? ' <span class="honor" title="A photo can’t fully prove this one. It runs on trust.">honor system</span>' : ''}</div>
-          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l; return `<button type="button" class="hp-var ${on ? 'on' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${!on && full && !cur ? 'disabled' : ''}>${LEVEL(l)}<span>${esc(t)}</span>${on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
+          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this league\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
       }).join('')}</div>
       <button class="primary gilt big-cta" data-action="hp-close" data-ctx="${ctx}">Done</button></div></div>`;
   }
@@ -1924,14 +1932,15 @@
     if (p.rules !== 2) return realInvite();
     if (p.started) return shell(`<h1 class="inv-title display">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><a class="btn ghost mt" href="#/leagues">My leagues</a>`);
     const j = ui.jp || (ui.jp = { count: p.habit_count, habits: [], openCat: null });
-    j.count = p.habit_count;
+    j.count = p.habit_count; j.minLevel = p.min_level || 1;
+    if (j.habits.some(h => h.level < j.minLevel)) j.habits = j.habits.filter(h => h.level >= j.minLevel);
     const signed = Cloud.profile();
     const ok = j.habits.length === j.count;
     return shell(`<p class="inv-lead">${p.host ? `${esc(p.host)} invites you to` : 'You’re invited to'}</p>
       <h1 class="inv-title display">${esc(p.name)}</h1>
-      <dl class="inv-facts"><div><dt>Season</dt><dd>${daysLabel(p.days)}</dd></div><div><dt>Habits</dt><dd>${plural(p.habit_count, 'habit')} each</dd></div><div><dt>Players</dt><dd>${p.members} so far</dd></div></dl>
+      <dl class="inv-facts"><div><dt>Season</dt><dd>${daysLabel(p.days)}</dd></div><div><dt>Habits</dt><dd>${plural(p.habit_count, 'habit')} each</dd></div><div><dt>Minimum</dt><dd>${Content.LEVEL_NAMES[p.min_level || 1]} or harder</dd></div><div><dt>Players</dt><dd>${p.members} so far</dd></div></dl>
       <div class="inv-stakes">${stakesSummary(p.punish_tier, p.punish_text, p.reward_tier, p.reward_text)}</div>
-      <p class="inv-rules">Every day you're matched against someone in the campaign. Prove all your habits with a live photo to take their credits. Both clear it, both stakes double. Both miss, the vault takes them.</p>
+      <p class="inv-rules">Every day you're matched against someone in the campaign. Prove all your habits with a live photo to take their credits. Both clear it, you both gain. Both miss, the vault takes them. Everyone picks ${plural(p.habit_count, 'habit')}, each ${Content.LEVEL_NAMES[p.min_level || 1]} or harder, so every matchup is a fair fight.</p>
       <form data-form="jp-join" class="cf-step wide join-step">
         <h2 class="cf-q display">Choose your ${plural(j.count, 'habit')}</h2>
         ${habitPicker(j, 'jp')}
@@ -2020,7 +2029,7 @@
       : `Bye day. Prove ${left.length === habits.length ? 'your' : `${left.length} more`} ${plural(left.length, 'habit').replace(/^\d+ /, '')} to keep your credits`;
     return `<section class="rd-today" aria-label="Today">
       <div class="rt-dots" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="rt-txt"><strong>${head}</strong><span>Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
+      <div class="rt-txt"><strong>${head}</strong><span>Your load today <b class="num">${LOAD(habits)}</b>${opp ? `, ${nameOf(opp)} <b class="num">${LOAD((v.members.find(m => m.id === opp) || {}).habits)}</b>` : ''}. Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
       ${next ? `<button class="rd-start rt-go" data-action="cl-prove" data-h="${esc(next.id)}" data-title="${esc(next.title)}" data-day="${day}">Prove ${esc(next.title)}</button>` : ''}
     </section>`;
   }
@@ -2029,7 +2038,7 @@
     const isHost = d.league.created_by === me(), n = v.members.length;
     const steps = [
       ['Create the league', 'Name, length and stakes are set.', true],
-      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}.`, true],
+      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}, daily load ${LOAD(meM(v).habits)}. Everyone's are ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.`, true],
       ['Invite friends', n > 1 ? `${plural(n, 'player')} in so far. More can join until it starts.` : 'Send the invite link. You need at least one friend.', n > 1],
       [isHost ? 'Start the campaign' : 'Host starts it', isHost ? 'When everyone is in, press Start. Day 1 begins today.' : 'The host presses Start when everyone is in.', false],
       ['Prove it daily', 'Each day you face one rival. Prove every habit with a live photo.', false],
@@ -2046,6 +2055,7 @@
       ['.rd-board', 'The leaderboard', 'Everyone starts with the same credits. Win your daily matchup to take credits from your rival. Fewest credits at the end pays the stakes.'],
       ['.rd-stage', 'One peak per player', 'The taller the peak, the better that player is doing. Your peak is red. Tap any name for their stats.'],
       ['.rd-today', 'Your job today', 'Prove each of your habits with a live photo before midnight. This bar always shows what is left.'],
+      ['.rd2-you', 'Your matchup', 'Your list and your rival\'s, side by side. Load shows how hard each list is (Light 1 to Elite 4 per habit), so you can see it is a fair fight.'],
       ['.rd2-mu', "Today's matchups", 'Every day you are paired with one rival. Clear all your habits while they miss and you take their credits. The key below shows every outcome.'],
       ['.rd2-trend', 'Credits over time', 'Each colour is a player. Tap a strand or a name to open their stats.'],
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
@@ -2168,6 +2178,7 @@
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
             <div><dt>Daily stake</dt><dd class="num">${League.STAKE}</dd></div>
+            <div><dt>Min level</dt><dd>${Content.LEVEL_NAMES[v.minLevel || 1]}+</dd></div>
             <div><dt>In the vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
             <div><dt>Invite code</dt><dd class="num">${esc(v.code || '')}</dd></div>
           </dl>
@@ -2213,22 +2224,28 @@
       : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} credits.` : `Clear every habit today to win ${League.STAKE} credits from ${opp ? nameOf(opp) : 'them'}.`;
     const habits = meM(v).habits.map(h => {
       const ok = mine.includes(h.id);
-      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>
+      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}
         ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `<button class="rd-prove" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
     }).join('');
-    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em></span>`;
+    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld">Load <span class="num">${LOAD(mm(id).habits)}</span></small></span>`;
+    const lA = LOAD(meM(v).habits), lB = opp ? LOAD(mm(opp).habits) : 0;
+    const fair = !opp ? '' : `<p class="rd-fair"><span>Daily load</span><b class="num">${lA}</b><i>vs</i><b class="num">${lB}</b><em>${lA === lB ? 'Even fight' : lA > lB ? `Your list is ${lA - lB} harder` : `${nameOf(opp)}'s list is ${lB - lA} harder`}</em></p>`;
+    const oppProved = opp ? v.provedToday(opp, day) : [];
+    const rival = !opp ? '' : `<h3 class="rd-keyh">${nameOf(opp)}'s list today</h3><ul class="rd-habits rival">${mm(opp).habits.map(h => { const ok = oppProved.includes(h.id);
+      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<span class="hd ${ok ? '' : 'wait'}">${ok ? ICON.check + 'Proved' : 'Not yet'}</span></li>`; }).join('')}</ul>`;
     const you = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Your matchup</h2><span class="rd-sub">Today</span></div>
-      <p class="rd-lede">You against one rival. Whoever proves every habit wins the day.</p>
+      <p class="rd-lede">You against one rival. Whoever proves every habit wins the day. Load is how hard each list is: Light 1, Steady 2, Hard 3, Elite 4 per habit.</p>
       <div class="rd-vs">${side(myId)}<i>${opp ? 'vs' : 'bye'}</i>${opp ? side(opp) : ''}</div>
-      <p class="rd-status">${status}</p>
-      <ul class="rd-habits">${habits}</ul></div>`;
+      ${fair}<p class="rd-status">${status}</p>
+      <h3 class="rd-keyh">Your list today</h3><ul class="rd-habits">${habits}</ul>${rival}</div>`;
     const row = (a, b) => {
       const ca = done(a) === need(a), cb = done(b) === need(b);
       return `<li class="${a === myId || b === myId ? 'me' : ''}"><span class="mu-a ${ca ? 'ok' : ''}">${nameOf(a)}<em class="num">${done(a)}/${need(a)}</em></span>
-        <i class="mu-x"></i><span class="mu-b ${cb ? 'ok' : ''}"><em class="num">${done(b)}/${need(b)}</em>${nameOf(b)}</span></li>`;
+        <i class="mu-x"></i><span class="mu-b ${cb ? 'ok' : ''}"><em class="num">${done(b)}/${need(b)}</em>${nameOf(b)}</span>
+        <small class="mu-ld num" aria-label="Daily load">Load ${LOAD(mm(a).habits)} · ${LOAD(mm(b).habits)}</small></li>`;
     };
     const list = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Today's matchups</h2><span class="rd-sub num">${pad2(sched.pairs.length)}</span></div>
-      <p class="rd-lede">Everyone's head-to-head today, with habits proved so far.</p>
+      <p class="rd-lede">Everyone's head-to-head today: habits proved so far, and how hard each list is.</p>
       <ol class="rd-mus">${sched.pairs.map(([a, b]) => row(a, b)).join('')}${sched.bye ? `<li class="bye"><span class="mu-a">${nameOf(sched.bye)}<em class="num">${done(sched.bye)}/${need(sched.bye)}</em></span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>
       <h3 class="rd-keyh">How a day scores</h3>${scoreKey()}
       <p class="rd-note">Clear means every one of your habits proved today. Results settle at midnight.</p></div>`;
@@ -2266,12 +2283,12 @@
     const url = inviteUrl(d.league.code), isHost = d.league.created_by === me(), first = v.schedule[0] || { pairs: [], bye: null };
     const invite = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Invite your friends</h2></div>
       <div class="rd-code num">${esc(d.league.code)}</div>
-      <p class="rd-status">Send the link. They pick their ${plural(v.habitCount, 'habit')} and join.</p>
+      <p class="rd-status">Send the link. They pick their ${plural(v.habitCount, 'habit')}, each ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder, and join.</p>
       <div class="rd-btns"><button class="rd-prove solid" data-action="cl-share" data-url="${esc(url)}" data-name="${esc(v.name)}">${ICON.share}<span>Share invite</span></button><button class="rd-prove" data-action="cl-copy" data-url="${esc(url)}">Copy link</button></div>
       ${isHost ? `<button class="rd-start" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for one more player' : `Start the campaign`}</button>
         <p class="rd-note">Day 1 starts today. Nobody can join after that.</p>` : '<p class="rd-note">Waiting for the host to start.</p>'}</div>`;
     const seats = `<div class="rd2-trend"><div class="rd-hrow"><h2 class="rd-h">In the campaign</h2><span class="rd-sub num">${pad2(v.members.length)}</span></div>
-      <ol class="rd-seats">${v.members.map(m => `<li class="${m.id === me() ? 'me' : ''}">${gava(m)}<span class="nm">${nameOf(m.id)}${m.id === v.host ? ' <i>host</i>' : ''}</span><span class="hb">${m.habits.map(h => esc(h.title)).join(' · ')}</span></li>`).join('')}</ol>
+      <ol class="rd-seats">${v.members.map(m => `<li class="${m.id === me() ? 'me' : ''}">${gava(m)}<span class="nm">${nameOf(m.id)}${m.id === v.host ? ' <i>host</i>' : ''}</span><span class="hb">${m.habits.map(h => esc(h.title)).join(' · ')}</span><span class="sl num">Load ${LOAD(m.habits)}</span></li>`).join('')}</ol>
       <button class="rd-leave" data-action="cl-leave">Leave league</button></div>`;
     const mus = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Day 1 matchups</h2></div>
       ${first.pairs.length ? `<ol class="rd-mus">${first.pairs.map(([a, b]) => `<li><span class="mu-a">${nameOf(a)}</span><i class="mu-x"></i><span class="mu-b">${nameOf(b)}</span></li>`).join('')}${first.bye ? `<li class="bye"><span class="mu-a">${nameOf(first.bye)}</span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>`
@@ -2282,7 +2299,7 @@
 
   function mockLeague(lobby) {
     const names = ['You', 'Marcus', 'Dev', 'Jordan', 'Theo', 'Kai'];
-    const H = [['Gym 45 min', 'move', 'hard'], ['Read 20 pages', 'read', 'steady'], ['In bed by 11', 'sleep', 'steady'], ['No phone after 10', 'phone', 'hard'], ['10k steps', 'move', 'steady'], ['Cold shower', 'mind', 'elite']];
+    const H = [['Gym 45 min', 'move', 3], ['Read 20 pages', 'read', 2], ['In bed by 11', 'sleep', 2], ['No phone after 10', 'phone', 3], ['10k steps', 'move', 2], ['Cold shower', 'mind', 4]];
     const start = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
     const members = names.map((n, i) => ({ user_id: 'u' + (i + 1), joined_at: '2026-12-0' + (i + 1), profile: { name: n },
       habits: [0, 1, 2].map(j => { const h = H[(i + j) % H.length]; return { id: `h${i}${j}`, title: h[0], cat: h[1], level: h[2] }; }) }));
@@ -2292,7 +2309,7 @@
       if (r() < skill[i]) entries.push({ id: `e${d}${i}${h.id}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day: d, created_at: new Date(Date.parse(start) + d * 864e5 + 5e7).toISOString() });
     }));
     return { league: { id: 'mock', code: 'K7Q2XM', name: 'The Fellas', days: 28, habit_count: 3, starts_on: lobby ? null : start, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone', reward_tier: null, created_by: 'u1', rules: 2 }, members, entries, votes: [], reactions: [] };
+      punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone', reward_tier: null, created_by: 'u1', rules: 2, min_level: 2 }, members, entries, votes: [], reactions: [] };
   }
 
   function lobbyView(v, d, nameOf) {
@@ -2398,8 +2415,8 @@
         ${cell('Days cleared', rate == null ? '—' : `${rate}%`, played ? `${cleared} of ${played}` : 'no days yet')}
         ${cell('Best run', best || '—', best ? `+${best * League.STAKE} credits` : 'no wins yet')}
       </dl>
-      <h3 class="pfx-h">Habits</h3>
-      <ul class="pfx-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span>${esc(h.title)}</span>${h.level ? `<em>${esc(h.level)}</em>` : ''}</li>`).join('')}</ul>
+      <h3 class="pfx-h">Every day <span class="pfx-ld">Load <b class="num">${LOAD(m.habits)}</b></span></h3>
+      <ul class="pfx-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span>${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em>${Content.LEVEL_NAMES[League.habitLevel(h)]}</em></li>`).join('')}</ul>
       <h3 class="pfx-h">Matchups</h3>
       ${hist.length ? `<ol class="pfx-hist">${hist.map(h => `<li><span class="num">Day ${pad2(h.day + 1)}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="pfx-empty">No matchups settled yet. Results land after each day ends.</p>'}
     </div></div>`;
@@ -2632,6 +2649,7 @@
         const st = pickerState(btn.dataset.ctx), cat = btn.dataset.c, hab = Number(btn.dataset.h), lvl = Number(btn.dataset.l);
         const def = Content.CATALOG.find(x => x.id === cat).habits[hab], title = def.levels.find(x => x[0] === lvl)[1];
         const i = st.habits.findIndex(x => x.cat === cat && x.hab === hab);
+        if (lvl < (st.minLevel || 1)) { toast(`This league needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         if (i >= 0 && st.habits[i].level === lvl) st.habits.splice(i, 1);
         else if (i >= 0) Object.assign(st.habits[i], { level: lvl, title });
         else if (st.habits.length < st.count) st.habits.push({ cat, hab, level: lvl, title });
@@ -2648,13 +2666,16 @@
       case 'tour-back': if (tour && tour.i) { tour.i--; tourStep(); } break;
       case 'tour-end': endTour(); break;
       case 'hero-code': { ui.heroCode = true; render(); const i = app.querySelector('.halo-code input'); if (i) i.focus(); break; }
+      case 'cf-min': { const c = ui.cf; c.minLevel = Number(btn.dataset.l); c.habits = c.habits.filter(h => h.level >= c.minLevel); ui.noStagger = true; render(); Sfx.chip(); break; }
       case 'hp-own-level': { const st = pickerState(btn.dataset.ctx); st.customLevel = Number(btn.dataset.l); ui.noStagger = true; render(); break; }
       case 'hp-own-add': {
         const st = pickerState(btn.dataset.ctx), inp = document.getElementById('hp-own-text');
         const title = String(inp ? inp.value : st.customText || '').trim();
         if (title.length < 2) { toast('Say what the habit is.'); if (inp) inp.focus(); break; }
         if (st.habits.length >= st.count) { toast(`That's all ${st.count}. Remove one to swap.`); break; }
-        st.habits.push({ cat: 'custom', hab: -1 - st.habits.length, level: st.customLevel || Content.gradeHabit(title), title: title.slice(0, 60) });
+        const lv = st.customLevel || Content.gradeHabit(title);
+        if (lv < (st.minLevel || 1)) { toast(`This league needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
+        st.habits.push({ cat: 'custom', hab: -1 - st.habits.length, level: lv, title: title.slice(0, 60) });
         st.customText = ''; st.customLevel = 0; st.openCat = null; ui.noStagger = true; render(); Sfx.chip(); break;
       }
       case 'hp-remove': { const st = pickerState(btn.dataset.ctx); st.habits.splice(Number(btn.dataset.i), 1); ui.noStagger = true; render(); break; }
@@ -2856,6 +2877,7 @@
       const c = ui.cf; c.count = Number(el.value);
       el.style.setProperty('--p', (c.count - 1) / 14 * 100 + '%');
       const o = document.getElementById('cf-count-read'); if (o) o.textContent = plural(c.count, 'habit');
+      const ml = document.getElementById('cf-minload'), mw = document.getElementById('cf-minwhy'); if (ml) ml.textContent = c.count * (c.minLevel || 1); if (mw) mw.textContent = plural(c.count, 'habit');
       app.querySelectorAll('[data-action="cf-count"]').forEach(b => { b.disabled = b.dataset.d === '-1' ? c.count <= 1 : c.count >= 15; });
     }
     if (el.name === 'ptext' && ui.cf) ui.cf.punish.text = el.value;
@@ -2896,7 +2918,7 @@
         if (c.habits.length !== c.count) { toast(`Pick exactly ${c.count}.`); break; }
         cloudDo(async () => {
           if (!Cloud.profile()) await ensureSignedIn(f.you);
-          return Cloud.createLeagueV2({ name: c.name, days: League.durationDays(c.n, c.unit), habitCount: c.count, punish: c.pick.p ? c.punish : null, reward: c.pick.r ? c.reward : null, habits: c.habits });
+          return Cloud.createLeagueV2({ name: c.name, days: League.durationDays(c.n, c.unit), habitCount: c.count, punish: c.pick.p ? c.punish : null, reward: c.pick.r ? c.reward : null, habits: c.habits, minLevel: c.minLevel || 1 });
         }, 'Your campaign is open. Now invite your friends.').then(async g => {
           if (!g) { render(); return; }
           // load the new league first, so the page lands complete instead of loading in front of you

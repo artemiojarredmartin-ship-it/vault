@@ -115,3 +115,11 @@ test('a rigged proof means the day is not complete', () => {
   assert.strictEqual(v.done.a[0], false);
   assert.strictEqual(v.feed[0].rigged, true);
 });
+
+test('daily load sums habit levels; minimum checks every habit', () => {
+  const hs = [{ level: 2 }, { level: 4 }, { level: null }];
+  assert.equal(L.dailyLoad(hs), 7);
+  assert.equal(L.meetsMin(hs, 1), true);
+  assert.equal(L.meetsMin(hs, 2), false);
+  assert.equal(L.meetsMin([{ level: 3 }, { level: 3 }], 3), true);
+});
