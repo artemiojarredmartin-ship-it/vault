@@ -81,6 +81,7 @@
   }
   async function previewV2(code) { const rows = check(await client().rpc('preview_league_v2', { p_code: code })); return rows && rows[0] || null; }
   async function joinLeagueV2(code, habits) { return check(await client().rpc('join_league_v2', { p_code: code, p_habits: pickedJson(habits) })); }
+  async function leaveLobby(id) { const r = await client().rpc('leave_lobby', { p_league: id }); check(r); return r.data; }
   async function leaveLeague(id) { check(await client().from('members').delete().eq('league_id', id).eq('user_id', user.id)); }
 
   // Everything needed to render one league.
@@ -193,7 +194,7 @@
 
   global.Cloud = {
     available, restore, signUp, rename, me: () => user, profile: () => profile,
-    createLeague, preview, joinLeague, createLeagueV2, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, load, today,
+    createLeague, preview, joinLeague, createLeagueV2, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, leaveLobby, load, today,
     postProof, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe
   };
 })(window);

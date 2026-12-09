@@ -2329,3 +2329,13 @@ body.hero-home main.wrap { padding-bottom: 0; }
 @media (max-width: 760px) { .lgx-vid { object-position: 38% 50%; } }
 .lgx-vid { opacity: .62; transform: translateY(-7%) scale(1.16); transform-origin: 50% 40%; }
 @media (max-width: 760px) { .lgx-vid { transform: none; opacity: .55; } }
+
+/* v3.18 leave a lobby: small text button on lobby cards + a clear one on the lobby page */
+.lgx-n { position: relative; }
+.lgx-leave { all: unset; cursor: pointer; position: absolute; bottom: .55rem; right: .65rem; z-index: 2; padding: .35rem .5rem; font: 400 .5rem/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); border: 1px solid transparent; }
+.lgx-leave:hover { color: #fff; border-color: var(--hair); background: rgba(0, 0, 0, .5); }
+.lgx-leave:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+.rd-leave-lobby { all: unset; cursor: pointer; margin-top: 1rem; align-self: flex-start; padding: .65rem 1rem; font: 400 .56rem/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--cream, #eee); border: 1px solid var(--hair); }
+.rd-leave-lobby:hover { border-color: #fff; background: rgba(255, 255, 255, .05); }
+.rd-leave-lobby:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+@media (max-width: 560px) { .lgx-n:has(.lgx-leave) .lgx-box { padding-bottom: 2rem; } }

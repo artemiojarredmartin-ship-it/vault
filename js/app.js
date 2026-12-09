@@ -1713,15 +1713,16 @@
         ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
       </div></section>`;
   }
-  function lgNode(href, name, line, extra) {
-    return `<li class="lgx-n"><a class="lgx-box" href="${href}"><span class="lgx-name">${esc(name)}</span><span class="lgx-line">${line}</span>${extra || ''}</a></li>`;
+  function lgNode(href, name, line, extra, after) {
+    return `<li class="lgx-n"><a class="lgx-box" href="${href}"><span class="lgx-name">${esc(name)}</span><span class="lgx-line">${line}</span>${extra || ''}</a>${after || ''}</li>`;
   }
   function leagueCard(g) {
     const s = cloud.summ[g.id];
     const days = g.days || g.weeks * 7, day = Cloud.today(g);
     const status = !g.starts_on ? 'Lobby · waiting for host' : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
     const tail = s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} cr` : s ? ` · ${plural(s.n, 'player')}` : '';
-    return lgNode(`#/leagues/${g.id}`, g.name, status + tail);
+    const leave = !g.starts_on ? `<button class="lgx-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
+    return lgNode(`#/leagues/${g.id}`, g.name, status + tail, '', leave);
   }
   async function loadSummaries() {
     const ls = cloud.leagues || [];
@@ -2376,10 +2377,11 @@
       <p class="rd-status">Send the link. They pick their ${plural(v.habitCount, 'habit')}, each ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder, and join.</p>
       <div class="rd-btns"><button class="rd-prove solid" data-action="cl-share" data-url="${esc(url)}" data-name="${esc(v.name)}">${ICON.share}<span>Share invite</span></button><button class="rd-prove" data-action="cl-copy" data-url="${esc(url)}">Copy link</button></div>
       ${isHost ? `<button class="rd-start" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for one more player' : `Start the campaign`}</button>
-        <p class="rd-note">Day 1 starts today. Nobody can join after that.</p>` : '<p class="rd-note">Waiting for the host to start.</p>'}</div>`;
+        <p class="rd-note">Day 1 starts today. Nobody can join after that.</p>` : '<p class="rd-note">Waiting for the host to start.</p>'}
+      <button class="rd-leave-lobby" data-action="lobby-leave" data-id="${esc(d.league.id)}" data-host="${isHost ? 1 : ''}" data-n="${v.members.length}">Leave lobby</button></div>`;
     const seats = `<div class="rd2-trend"><div class="rd-hrow"><h2 class="rd-h">In the campaign</h2><span class="rd-sub num">${pad2(v.members.length)}</span></div>
       <ol class="rd-seats">${v.members.map(m => `<li class="${m.id === me() ? 'me' : ''}">${gava(m)}<span class="nm">${nameOf(m.id)}${m.id === v.host ? ' <i>host</i>' : ''}</span><span class="hb">${m.habits.map(h => esc(h.title)).join(' · ')}</span><span class="sl num">Load ${LOAD(m.habits)}</span></li>`).join('')}</ol>
-      <button class="rd-leave" data-action="cl-leave">Leave league</button></div>`;
+</div>`;
     const mus = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Day 1 matchups</h2></div>
       ${first.pairs.length ? `<ol class="rd-mus">${first.pairs.map(([a, b]) => `<li><span class="mu-a">${nameOf(a)}</span><i class="mu-x"></i><span class="mu-b">${nameOf(b)}</span></li>`).join('')}${first.bye ? `<li class="bye"><span class="mu-a">${nameOf(first.bye)}</span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>`
         : '<p class="rd-note">Matchups appear once a second player joins.</p>'}
@@ -2892,6 +2894,18 @@
       }
       case 'cl-copy': navigator.clipboard.writeText(btn.dataset.url).then(() => toast('Link copied', 'win'), () => toast(btn.dataset.url)); break;
       case 'cl-start': cloudDo(() => Cloud.startLeague(cloud.current), 'Season on! Day 1 starts now.').then(r => { if (r) { Sfx.stake(); refreshLeague(); } }); break;
+      case 'lobby-leave': {
+        const id = btn.dataset.id, host = !!btn.dataset.host, n = Number(btn.dataset.n) || 0;
+        const msg = n === 1 ? 'Leave this lobby? You are the only one in it, so it will be removed.'
+          : host ? 'Leave this lobby? You are the host, so the next player who joined becomes host.' : 'Leave this lobby?';
+        if (!confirm(msg)) break;
+        cloudDo(() => Cloud.leaveLobby(id), 'You left the lobby.').then(r => {
+          if (!r) return;
+          cloud.summ = {}; cloud.summLoading = {};
+          if (cloud.current === id) closeLeague(); else Cloud.myLeagues().then(l => { cloud.leagues = l; render(); }).catch(() => {});
+        });
+        break;
+      }
       case 'cl-leave':
         if (confirm('Leave this league?')) cloudDo(() => Cloud.leaveLeague(cloud.current), 'You left the league.').then(() => closeLeague());
         break;
