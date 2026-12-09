@@ -127,3 +127,4 @@ v3.20:
 - Habit credits by level: League.LEVEL_CREDITS Light 5 / Steady 10 / Hard 15 / Elite 20. Daily stake = sum of your habits (League.dailyStake). settle(aDone, bDone, sa, sb): the winner takes the loser's stake, a double clear gains your own, a double miss loses your own. startChips = days × the biggest stake in the league.
 - Today's tasks page: #/leagues/<id>/today (ui.roomSub = 'today', tasksView). The today bar button links there.
 - My leagues video re-rendered: bigger centred ring, a fuller lower-left, spinning broken-ring bubbles and orbit dots. fitFlow() sizes and places the video so the ring is centred on the list and holds it (FLOW_RING constants must match RINGS[0] in blender/flow_scene.py), and pushes the list down if the ring top would be cut off. The invite row is compact and centred.
+v3.20.2 Credits scaled to the 10k start: LEVEL_CREDITS 50/100/150/200, every league starts at START_CREDITS = 10,000.
