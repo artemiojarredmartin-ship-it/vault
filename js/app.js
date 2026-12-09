@@ -3251,7 +3251,14 @@
     window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 40), { passive: true });
     playIntro(); // first visit and returning visits both open on the film
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        reg.update();
+        // an open tab or the home-screen app never reloads on its own, so look for a new version
+        // whenever it comes back to the front and every 10 minutes; a new one reloads the page (below)
+        const check = () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); };
+        document.addEventListener('visibilitychange', check);
+        setInterval(check, 10 * 60 * 1000);
+      }).catch(() => {});
       // when a new version takes over, reload once so the page shows it straight away
       let swReloaded = false;
       const hadController = !!navigator.serviceWorker.controller;
