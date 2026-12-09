@@ -2667,8 +2667,18 @@
     const f = app.querySelector('.cf-step input:not([type=range])'); if (f && next === 0) f.focus();
   }
 
+  // the range starts under the league header, so names, stakes and peaks never sit on top of each other
+  function fitPoster() {
+    const rd = app.querySelector('.rd'), meta = rd && rd.querySelector('.rd-meta');
+    if (!rd || !meta) return;
+    if (innerWidth <= 760) { rd.style.removeProperty('--rd-top'); return; }
+    const top = Math.round(meta.getBoundingClientRect().bottom - rd.getBoundingClientRect().top + 44);
+    if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
+  }
+  addEventListener('resize', fitPoster, { passive: true });
   function attachRidges() {
     if (!window.Ridge || !ui.rd) return;
+    fitPoster();
     const b = app.querySelector('[data-ridge="board"]');
     if (b) window.Ridge.attach(b, { peaks: ui.rd.peaks, tags: app.querySelector('.rd-tags') });
     const t = app.querySelector('[data-ridge="trend"]');

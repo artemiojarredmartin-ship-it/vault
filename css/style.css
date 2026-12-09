@@ -2197,3 +2197,17 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
   .lgx-code label { flex-basis: 100%; }
 }
 .rd-axis b { font: 400 .46rem/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); opacity: .8; margin-bottom: -.4rem; }
+
+/* v3.12 poster, cleaner: the range starts under the header (--rd-top is set from the header's height),
+   the gridlines only run where the range is, and the % scale gets its own strip on the left */
+@media (min-width: 761px) {
+  .rd-stage, .rd-tags { top: var(--rd-top, 19%); }
+  .rd-rules { -webkit-mask: linear-gradient(to bottom, transparent var(--rd-top, 19%), #000 var(--rd-top, 19%), #000 82%, transparent); mask: linear-gradient(to bottom, transparent var(--rd-top, 19%), #000 var(--rd-top, 19%), #000 82%, transparent); }
+  .rd-stage { -webkit-mask: linear-gradient(to right, rgba(0, 0, 0, .28) calc(var(--gutter) + 3.6rem), #000 calc(var(--gutter) + 8rem)); mask: linear-gradient(to right, rgba(0, 0, 0, .28) calc(var(--gutter) + 3.6rem), #000 calc(var(--gutter) + 8rem)); }
+  .rd-axis { position: absolute; grid-area: auto; height: auto; align-self: stretch; left: var(--gutter); top: calc(var(--rd-top, 19%) + 1.4rem); bottom: 24%; margin: 0; gap: 0; justify-content: space-between; }
+  .rd-axis b { margin: 0 0 -.6rem; }
+  .rd-meta .rd-stakes { max-width: 560px; }
+}
+/* a tie for first no longer stretches the name line into the next label */
+.rd-tag.lead b::after { content: none; }
+.rd-tag.lead em::after { content: " · 1st"; }
