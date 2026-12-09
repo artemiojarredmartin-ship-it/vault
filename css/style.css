@@ -2316,3 +2316,16 @@ body.hero-home main.wrap { padding-bottom: 0; }
     radial-gradient(36% 60% at 50% 44%, rgba(0, 0, 0, .42), rgba(0, 0, 0, .08) 75%, transparent),
     radial-gradient(130% 100% at 50% 50%, transparent 58%, rgba(0, 0, 0, .55)); }
 @media (prefers-reduced-motion: reduce) { .ls-glow, .ls-flow, .ls-flow path { animation: none; } .ls-flow { display: none; } }
+
+/* v3.17 My leagues: Blender-rendered flow lines (video loop) replace the stone texture and red streaks; grain stays */
+.lgx { background: #111113; }
+.lgx-bg, .lgx-streaks { display: none; }
+.lgx-flow { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+.lgx-vid { width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; opacity: .78; display: block; }
+.lgx::before { background:
+    radial-gradient(30% 44% at 50% 40%, rgba(17, 17, 19, .55), transparent 80%),
+    radial-gradient(130% 100% at 50% 50%, transparent 60%, rgba(0, 0, 0, .5)); }
+.lgx::after { opacity: .22; mix-blend-mode: overlay; }
+@media (max-width: 760px) { .lgx-vid { object-position: 38% 50%; } }
+.lgx-vid { opacity: .62; transform: translateY(-7%) scale(1.16); transform-origin: 50% 40%; }
+@media (max-width: 760px) { .lgx-vid { transform: none; opacity: .55; } }
