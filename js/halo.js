@@ -31,7 +31,7 @@ const TUNE = Object.assign({
   rimAlpha: 0.8,                 // outline brightness                   // per-point opacity (additive, so dense areas turn white)
   bloom: 0.8, bloomRadius: 0.55, bloomThreshold: 0.2,
   grain: 0.12, flicker: 0.018,   // film treatment
-  fill: 0.76                     // figure height as a share of the hero height
+  fill: 0.82                     // figure height as a share of the hero height
 }, window.HALO_TUNE || {});
 
 // ---------- the body as a distance field (units: the figure is ~7.9 tall, y up) ----------
@@ -661,7 +661,7 @@ const SHOTS = {
     { vh: 9.4,              fy: 0.3,  sx: 0.22,  sy: 0.5,   yaw: 0.34,  a: 1, r: 1 },
   ],
   tall: [
-    { vh: 7.95 / 0.54, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6, r: 0 },
+    { vh: 7.95 / 0.62, fy: 0.06, sx: 0,     sy: 0.33, yaw: 0,     a: 0.6, r: 0 },
     { vh: 8.6,         fy: 1.7,  sx: 0.06,  sy: 0.3,  yaw: 0.28,  a: 0.88, r: 0 },
     { vh: 5.0,         fy: 3.0,  sx: 0.02,  sy: 0.28, yaw: 0.18,  a: 0.8, r: 0 },
     { vh: 8.6,         fy: 1.2,  sx: -0.06, sy: 0.3,  yaw: 0.45,  a: 0.88, r: 0 },

@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><style>body{background:#0a0a0b;color:#eee;font-family:sans-serif;display:flex;gap:40px;flex-wrap:wrap;padding:30px}div{text-align:center}svg{display:block;margin:8px auto}</style>
+<script>
+const G=`<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf7ef"/><stop offset="1" stop-color="#9a958c"/></linearGradient></defs>`;
+const V={
+A:`<path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13Z" fill="none" stroke="url(#g)" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 2.5 28 9.5 16 16.5 4 9.5Z" fill="url(#g)"/><path d="M16 16.5v13" stroke="url(#g)" stroke-width="1.6"/><path d="M4 17.5l12 7 12-7" fill="none" stroke="#ff5a45" stroke-width="1.6"/>`,
+B:`<path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13Z" fill="none" stroke="url(#g)" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 9.5l12 7 12-7M16 16.5v13" fill="none" stroke="url(#g)" stroke-width="1.2" opacity=".55"/><path d="M8 11.8l8 4.7 8-4.7" fill="none" stroke="url(#g)" stroke-width="1.6"/><path d="M8 16.5l8 4.7 8-4.7" fill="none" stroke="url(#g)" stroke-width="1.6"/><path d="M8 21.2l8 4.7 8-4.7" fill="none" stroke="#ff5a45" stroke-width="1.8"/>`,
+C:`<path d="M9 3h14l6 6v14l-6 6H9l-6-6V9Z" fill="none" stroke="url(#g)" stroke-width="1.6"/><path d="M10 23 16 9l6 14h-3.6L16 17.2 13.6 23Z" fill="url(#g)"/><path d="M8 26.2h16" stroke="#ff5a45" stroke-width="1.6"/>`,
+D:`<rect x="3" y="3" width="26" height="26" rx="7" fill="none" stroke="url(#g)" stroke-width="1.6"/><path d="M8.5 23 16 8l7.5 15h-4.2L16 16.2 12.7 23Z" fill="url(#g)"/><circle cx="16" cy="21.4" r="1.6" fill="#ff5a45"/>`,
+E:`<path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13Z" fill="none" stroke="url(#g)" stroke-width="1.6" stroke-linejoin="round"/><path d="M10.2 21.5 16 9.5l5.8 12h-3.2L16 15.8l-2.6 5.7Z" fill="url(#g)"/><path d="M9 24.5l7 4 7-4" fill="none" stroke="#ff5a45" stroke-width="1.6"/>`,
+};
+for(const [k,v] of Object.entries(V)) document.write(`<div>${[64,32,22].map(s=>`<svg width="${s}" height="${s}" viewBox="0 0 32 32">${G}${v}</svg>`).join('')}${k}</div>`);
+</script>

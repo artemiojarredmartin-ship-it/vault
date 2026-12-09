@@ -204,13 +204,30 @@
       H('Walking', [[1, '15 min walk'], [2, '30 min walk'], [3, '60 min walk'], [4, '90 min walk or hike']]),
       H('Running', [[1, 'Run 1 mile'], [2, 'Run 3 km'], [3, 'Run 5 km'], [4, 'Run 10 km']]),
       H('Strength', [[1, '10 min bodyweight'], [2, 'Gym 45 min'], [3, 'Gym 60 min on a plan'], [4, 'Two sessions a day']]),
-      H('Push-ups', [[1, '20 push-ups'], [2, '50 push-ups'], [3, '100 push-ups'], [4, '200 push-ups']]),
       H('Yoga & stretching', [[1, '5 min stretch'], [2, '15 min yoga'], [3, '30 min yoga'], [4, '60 min class']]),
       H('Sport practice', [[2, 'Practice 30 min'], [3, 'Practice 60 min'], [4, 'Practice 90+ min']]),
       H('Cycling', [[1, '15 min ride'], [2, 'Ride 10 km'], [3, 'Ride 25 km'], [4, 'Ride 50 km']]),
       H('Swimming', [[2, 'Swim 15 min'], [3, 'Swim 1 km'], [4, 'Swim 2 km']]),
       H('Time outside', [[1, '10 min outside'], [2, '30 min of sunlight'], [3, '1 hour outside'], [4, 'Half-day hike']]),
       H('Cold showers', [[1, '30 sec cold shower'], [2, '2 min cold shower'], [3, '5 min cold shower']])
+    ] },
+    { id: 'cali', label: 'Calisthenics', habits: [
+      H('Push-ups', [[1, '20 push-ups'], [2, '50 push-ups'], [3, '100 push-ups'], [4, '200 push-ups']]),
+      H('Pull-ups', [[1, '5 pull-ups'], [2, '15 pull-ups'], [3, '30 pull-ups'], [4, '60 pull-ups']]),
+      H('Squats', [[1, '30 squats'], [2, '75 squats'], [3, '150 squats'], [4, '300 squats']]),
+      H('Dips', [[1, '10 dips'], [2, '25 dips'], [3, '50 dips'], [4, '100 dips']]),
+      H('Plank', [[1, '1 min plank'], [2, '3 min plank'], [3, '5 min plank'], [4, '10 min plank']]),
+      H('Burpees', [[1, '15 burpees'], [2, '40 burpees'], [3, '75 burpees'], [4, '150 burpees']]),
+      H('Lunges', [[1, '20 lunges'], [2, '50 lunges'], [3, '100 lunges'], [4, '200 lunges']]),
+      H('Sit-ups', [[1, '25 sit-ups'], [2, '50 sit-ups'], [3, '100 sit-ups'], [4, '200 sit-ups']]),
+      H('Jumping jacks', [[1, '50 jumping jacks'], [2, '150 jumping jacks'], [3, '300 jumping jacks']]),
+      H('Mountain climbers', [[1, '40 mountain climbers'], [2, '100 mountain climbers'], [3, '200 mountain climbers']]),
+      H('Wall sit', [[1, '1 min wall sit'], [2, '3 min wall sit'], [3, '5 min wall sit']]),
+      H('Hollow hold', [[1, '30 sec hollow hold'], [2, '1 min hollow hold'], [3, '3 min hollow hold']]),
+      H('Pistol squats', [[2, '10 pistol squats'], [3, '25 pistol squats'], [4, '50 pistol squats']]),
+      H('Handstand', [[2, '1 min handstand practice'], [3, '10 min handstand practice'], [4, '20 handstand push-ups']]),
+      H('Muscle-ups', [[3, '5 muscle-ups'], [4, '20 muscle-ups']]),
+      H('L-sit', [[2, '30 sec L-sit'], [3, '1 min L-sit'], [4, '3 min L-sit']])
     ] },
     { id: 'eat', label: 'Eating & drinking', habits: [
       H('Water', [[1, 'Drink 2L water'], [2, 'Drink 3L water'], [3, '3L water, no sugary drinks']]),
@@ -339,5 +356,30 @@
     return out.filter((h, i) => out.indexOf(h) === i);
   }
 
-  global.Content = { DESTINATIONS, PROMPTS, LEARN, TEMPLATES, CHALLENGE_CATEGORIES, challengeCategory, pickChallenge, GOALS, LEVELS, suggestionsFor, CATALOG, LEVEL_NAMES };
+  // Grades a habit someone typed themselves: Light 1 … Elite 4. A first pass that reads the numbers and
+  // words in it (time, distance, reps, early hours, "no"/"every"), compared with the catalog's own levels.
+  function gradeHabit(text) {
+    const t = String(text || '').toLowerCase();
+    if (!t.trim()) return 1;
+    // a close match in the catalog wins
+    for (const cat of CATALOG) for (const h of cat.habits) for (const [l, v] of h.levels) if (v.toLowerCase() === t.trim()) return l;
+    let score = 1.4;
+    const num = (re) => { const m = re.exec(t); return m ? parseFloat(m[1].replace(',', '')) : null; };
+    const hours = num(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b/), mins = num(/(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutes)\b/);
+    const time = (hours || 0) * 60 + (mins || 0);
+    if (time) score = time >= 120 ? 4 : time >= 60 ? 3.2 : time >= 30 ? 2.4 : time >= 15 ? 1.8 : 1.2;
+    const km = num(/(\d+(?:\.\d+)?)\s*(?:km|k)\b/), mi = num(/(\d+(?:\.\d+)?)\s*(?:mi|mile|miles)\b/);
+    const dist = (km || 0) + (mi || 0) * 1.6;
+    if (dist) score = Math.max(score, dist >= 15 ? 4 : dist >= 8 ? 3.3 : dist >= 4 ? 2.6 : 1.8);
+    const reps = !time && !dist ? num(/(\d{2,4})\b/) : null;
+    if (reps) score = Math.max(score, reps >= 200 ? 4 : reps >= 100 ? 3.2 : reps >= 40 ? 2.4 : 1.6);
+    const am = num(/\b(\d{1,2})(?::\d{2})?\s*am\b/);
+    if (am) score = Math.max(score, am <= 5 ? 4 : am <= 6 ? 3.2 : am <= 7 ? 2.4 : 1.6);
+    if (/\b(no|zero|quit|without|never)\b/.test(t)) score += 0.6;
+    if (/\b(every|all|twice|two|double|each)\b/.test(t)) score += 0.5;
+    if (/\b(marathon|fast|fasting|ice bath|ironman|cold plunge)\b/.test(t)) score += 1.2;
+    return Math.max(1, Math.min(4, Math.round(score)));
+  }
+
+  global.Content = { gradeHabit, DESTINATIONS, PROMPTS, LEARN, TEMPLATES, CHALLENGE_CATEGORIES, challengeCategory, pickChallenge, GOALS, LEVELS, suggestionsFor, CATALOG, LEVEL_NAMES };
 })(window);

@@ -5,7 +5,8 @@ const Core = require('../js/core.js');
 const { HOUR, DAY, MIN, RULES } = Core;
 const T0 = 1_800_000_000_000; // fixed "now"
 
-function fresh() { return Core.blank(); }
+// the rule tests use a small 100-credit wallet so stake caps are easy to hit; the real start is RULES.STARTING_CREDITS
+function fresh() { const s = Core.blank(); s.wallet.credits = 100; Object.assign(s.ledger[0], { delta: 100, balanceAfter: 100 }); return s; }
 function ok(state) { assert.deepEqual(Core.checkInvariants(state), [], 'invariants'); }
 function bet(state, over = {}, now = T0) {
   return Core.placeBet(state, Object.assign({
@@ -15,7 +16,7 @@ function bet(state, over = {}, now = T0) {
 }
 
 test('starting state is consistent', () => {
-  const s = fresh();
+  const s = Core.blank();
   assert.equal(s.wallet.credits, RULES.STARTING_CREDITS);
   ok(s);
 });
@@ -320,7 +321,7 @@ test('simple mode: a missed bet just loses its chips, no vault entry', () => {
   assert.equal(ev[0].type, 'lost');
   assert.equal(s.bets[0].status, 'lost');
   assert.equal(s.vault.length, 0);
-  assert.equal(Core.balances(s).wallet, RULES.STARTING_CREDITS - 10);
+  assert.equal(Core.balances(s).wallet, 90);
   assert.equal(Core.balances(s).lost, 10);
   assert.equal(Core.stats(s).lost, 1);
   Core.tick(s, T0 + 30 * HOUR); // idempotent

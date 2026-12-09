@@ -8,6 +8,8 @@
 (function () {
   const root = document.getElementById('boot');
   if (!root) return;
+  // ?noboot skips the loading screen (handy when testing)
+  if (/[?&]noboot\b/.test(location.search)) { root.remove(); window.__booting = false; addEventListener('load', () => window.dispatchEvent(new Event('boot-done'))); return; }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.__booting = true;
   document.body.classList.add('booting');

@@ -1,6 +1,6 @@
 /* Vault — stage: motion helpers for the card-room UI.
  *  Stage.ambient(variant)      the animated page background (room | felt | chips | lounge)
- *  Stage.transition(fn)        cinematic page change (View Transitions API when available)
+ *  Stage.transition(fn, opts)  page change through a short dark veil (opts.brand: with the logo)
  *  Stage.resolve(from, sel, fn) "dissolve and resolve": the element scatters and blurs out, fn() re-renders,
  *                               then the element at `sel` travels in from where `from` was (FLIP)
  *  Stage.stagger(root)         staggered entrance for [data-stagger] children
@@ -25,53 +25,40 @@
   }
 
   // ---------- page transitions ----------
-  // Page change: the screen breaks into fine pixels that settle over it (in a sweep, or spreading from a point),
-  // the page swaps underneath, then the pixels clear away top to bottom behind a soft scan line.
-  function transition(fn) {
-    if (document.documentElement.classList.contains('no-vt')) { fn(); return; }
-    pixelSwap(fn);
-  }
+  // Quiet by default: the page dips into a dark veil and the next one rises out of it (about half a second).
+  // For the big moments (opening a new league, landing in it) opts.brand shows the mark and wordmark on the veil
+  // with a fine line drawing under them while the next page gets ready.
   let swapping = false;
-  function pixelSwap(fn, opts) {
+  function transition(fn, opts) {
     opts = opts || {};
-    if (reduced() || swapping) { const r = fn(); if (r && r.then) r.then(() => opts.after && opts.after()); else if (opts.after) opts.after(); return; }
+    const html = document.documentElement;
+    const finish = () => { if (opts.after) opts.after(); };
+    if (html.classList.contains('no-vt') || reduced() || swapping) { const r = fn(); if (r && r.then) r.then(finish); else finish(); return; }
     swapping = true;
-    const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), n = W < 700 ? 9 : 12;
-    const C = Math.ceil(W / n), R = Math.ceil(H / n);
-    const cv = document.createElement('canvas'); cv.className = 'px-swap'; cv.width = W * dpr; cv.height = H * dpr; cv.setAttribute('aria-hidden', 'true');
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    document.body.appendChild(cv);
-    const o = opts.from, md = o ? Math.max(Math.hypot(o.x, o.y), Math.hypot(W - o.x, o.y), Math.hypot(o.x, H - o.y), Math.hypot(W - o.x, H - o.y)) : 1;
-    const inKey = new Float32Array(C * R), outKey = new Float32Array(C * R);
-    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-      const i = r * C + c, j = Math.random() * 0.22;
-      inKey[i] = (o ? Math.hypot(c * n + n / 2 - o.x, r * n + n / 2 - o.y) / md : r / R) * 0.78 + j;
-      outKey[i] = (r / R) * 0.78 + Math.random() * 0.22;
+    const v = document.createElement('div');
+    v.className = 'pg-veil' + (opts.brand ? ' brand' : '');
+    v.setAttribute('aria-hidden', 'true');
+    if (opts.brand) {
+      const mk = document.querySelector('.site-header .brand-mark'), wm = document.querySelector('.site-header .brand-text');
+      v.innerHTML = `<div class="pg-brand">${mk ? mk.innerHTML : ''}${wm ? wm.innerHTML : ''}</div><i class="pg-line"></i>`;
     }
-    const bg = opts.bg || '#08080a', edge = 'rgba(243,236,222,0.07)';
-    const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-    function paint(keys, front, covering, scan) {
-      g.clearRect(0, 0, W, H);
-      for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
-        const k = keys[r * C + c], x = c * n, y = r * n;
-        const on = covering ? k < front : k >= front;
-        if (on) { g.fillStyle = bg; g.fillRect(x, y, n, n); }
-        if (Math.abs(k - front) < 0.03) { g.fillStyle = edge; g.fillRect(x + 1, y + 1, n - 2, n - 2); }
-      }
-      if (scan) {
-        const y = Math.max(0, Math.min(H, ((front - 0.11) / 0.78) * H));
-        const gr = g.createLinearGradient(0, y - 26, 0, y + 2); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,248,236,0.09)');
-        g.fillStyle = gr; g.fillRect(0, y - 26, W, 28); g.fillStyle = 'rgba(255,250,240,0.45)'; g.fillRect(0, y, W, 1);
-      }
-    }
-    const run = (ms, step) => new Promise(res => { const t0 = performance.now(); (function f(now) { const p = Math.min(1, (now - t0) / ms); step(smooth(p)); if (p < 1) requestAnimationFrame(f); else res(); })(t0); });
-    run(opts.cover || 300, e => paint(inKey, e * 1.06, true, false))
-      .then(() => { g.fillStyle = bg; g.fillRect(0, 0, W, H); return fn(); })
-      .then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
-      .then(() => { if (opts.after) opts.after(); return run(opts.reveal || 620, e => paint(outKey, e * 1.06, false, true)); })
+    document.body.appendChild(v);
+    const inMs = opts.brand ? 320 : 190, outMs = opts.brand ? 520 : 300, hold = opts.brand ? 700 : 0;
+    const t0 = performance.now();
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: inMs, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
+    wait(inMs + 10)
+      .then(() => fn())
+      .then(() => wait(Math.max(0, hold - (performance.now() - t0))))
+      .then(() => { window.scrollTo({ top: 0 }); finish(); v.classList.add('out');
+        const a = document.getElementById('app');
+        if (a) a.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: outMs + 160, easing: EASE });
+        v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: outMs, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
+        return wait(outMs + 20); })
       .catch(() => {})
-      .finally(() => { cv.remove(); swapping = false; });
+      .finally(() => { v.remove(); swapping = false; });
   }
+  function pixelSwap(fn, opts) { transition(fn, opts); }   // older name, kept for callers
 
   // ---------- dissolve and resolve ----------
   function scatterGhost(from) {
@@ -132,6 +119,48 @@
     ], { duration: 720, delay: 160, easing: EASE, fill: 'backwards' });
   }
 
+  // glide: an answer travels from where it was typed to where it now lives (the layer's label), in one
+  // smooth move. The real label stays hidden until the travelling copy lands on it, then they swap.
+  function glide(from, sel, fn) {
+    let ghost = null, r0 = null;
+    if (from && !reduced()) {
+      r0 = from.getBoundingClientRect();
+      const cs = getComputedStyle(from);
+      const text = from.matches('input, textarea') ? from.value : from.textContent;
+      ghost = document.createElement('div');
+      ghost.className = 'stage-glide';
+      ghost.textContent = text;
+      const padL = parseFloat(cs.paddingLeft) || 0, padT = parseFloat(cs.paddingTop) || 0;
+      Object.assign(ghost.style, { position: 'fixed', left: (r0.left + padL) + 'px', top: (r0.top + padT) + 'px', margin: 0, zIndex: 80, pointerEvents: 'none',
+        font: cs.font, letterSpacing: cs.letterSpacing, color: cs.color, whiteSpace: 'nowrap', transformOrigin: '0 0', lineHeight: cs.lineHeight });
+      document.body.appendChild(ghost);
+      if (from.matches('input, textarea')) from.style.color = 'transparent';
+    }
+    fn();
+    const host = sel && document.querySelector(sel);
+    const to = host && (host.querySelector('.stk-v') || host);
+    if (!to) { if (ghost) ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished.then(() => ghost.remove()); return; }
+    if (!ghost) { to.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 }); return; }
+    // wait a frame so the label has been placed beside its layer (timer fallback for background tabs)
+    let went = false;
+    const run = () => { if (went) return; went = true; land(); };
+    requestAnimationFrame(run); setTimeout(run, 60);
+    function land() {
+      const r1 = to.getBoundingClientRect(), g = ghost.getBoundingClientRect();
+      const k = Math.max(.3, Math.min(1.5, r1.height / Math.max(1, g.height)));
+      const dx = (r1.right - g.width * k) - g.left, dy = r1.top - g.top;   // labels are right-aligned
+      const toCol = getComputedStyle(to).color;
+      const dur = 900;
+      to.animate([{ opacity: 0 }, { opacity: 0, offset: .86 }, { opacity: 1 }], { duration: dur, easing: 'linear' });
+      ghost.animate([
+        { transform: 'translate(0,0) scale(1)', color: ghost.style.color },
+        { transform: `translate(${dx}px, ${dy}px) scale(${k})`, color: toCol }
+      ], { duration: dur * .9, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' });
+      ghost.animate([{ opacity: 1 }, { opacity: 1, offset: .85 }, { opacity: 0 }], { duration: dur, fill: 'forwards' }).finished.then(() => ghost.remove());
+      setTimeout(() => ghost.remove(), dur + 400);
+    }
+  }
+
   // ---------- staggered entrance ----------
   function stagger(root) {
     if (!root || reduced()) return;
@@ -144,5 +173,5 @@
     el.animate([{ opacity: 0, transform: 'translateY(14px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 520, delay: delay || 0, easing: EASE, fill: 'backwards' });
   }
 
-  global.Stage = { ambient, transition, pixelSwap, resolve, stagger, enter, reduced, EASE };
+  global.Stage = { ambient, transition, pixelSwap, resolve, glide, stagger, enter, reduced, EASE };
 })(window);

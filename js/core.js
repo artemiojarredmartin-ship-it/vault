@@ -12,7 +12,7 @@
   const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
   const RULES = {
-    STARTING_CREDITS: 100,
+    STARTING_CREDITS: 10000,
     MAX_STAKE_BY_TIER: { 0: 10, 1: 50, 2: 200, 3: 1000 },
     COOLING_OFF_MS: 10 * MIN,
     DECAY_MS: 30 * DAY,
