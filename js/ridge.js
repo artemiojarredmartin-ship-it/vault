@@ -112,6 +112,10 @@ function size(R) {
   if (R.keep < 1) R.camera.setViewOffset(R.w, R.h, R.w * (1 - R.keep) / 2, 0, R.w, R.h); else R.camera.clearViewOffset();
   R.camera.updateProjectionMatrix();
   R.mat.uniforms.uScale.value = R.h * Math.min(2, devicePixelRatio || 1) / 2 / Math.tan(R.camera.fov * Math.PI / 360);
+  if (R.kind === 'board' && R.lastPeaks && R.floorFor) {
+    const want = Math.max(R.span / 2 + 1.5, floorHalf(R, R.span));
+    if (want > R.floorFor * 1.08 || want < R.floorFor * 0.7) { buildBoard(R, R.lastPeaks); R.mat.uniforms.uGrow.value = 1; }
+  }
   frameCam(R, 0); draw(R, 0);
 }
 
@@ -131,7 +135,14 @@ function frameCam(R, t) {
 }
 
 // ---------- geometry ----------
+// how far the ground has to reach (half-width, world units) so it runs past both screen edges at this size
+function floorHalf(R, span) {
+  const aspect = (R.w || 1) / (R.h || 1), tv = Math.tan(R.camera.fov * Math.PI / 360), th = tv * aspect;
+  const dist = Math.max(span * (R.w < 700 ? 0.6 : 0.45) / th, 8.3 * 0.92 / tv, 11);
+  return (dist + 4.2) * th * 1.18;
+}
 function buildBoard(R, peaks) {
+  R.lastPeaks = peaks;
   const n = peaks.length;
   const span = Math.max(9, Math.min(19, 4 + n * 2.6));
   const step = n > 1 ? (span - 4) / (n - 1) : 0;
@@ -142,13 +153,15 @@ function buildBoard(R, peaks) {
     return { id: p.id, x: n > 1 ? -((span - 4) / 2) + i * step + (r() - 0.5) * step * 0.25 : 0, z: (i % 2 ? -0.7 : 0.6) + (r() - 0.5) * 0.6,
       w: Math.max(1.0, Math.min(2.0, (step || 3.6) * 0.56)), seed: r() * 100 };
   });
-  const N = small ? 70000 : 170000, X = span / 2 + 1.5, Z = 4.2;
+  // the range keeps its density; the ground now runs edge to edge, with extra dots for the extra width
+  const X0 = span / 2 + 1.5, X = Math.max(X0, floorHalf(R, span)), Z = 4.2;
+  R.floorFor = X;
+  const N0 = small ? 70000 : 170000, NP = Math.round(N0 * 0.66), NF = Math.min(Math.round(N0 * 0.48 * X / X0), small ? 110000 : 260000), N = NP + NF;
   const pos = new Float32Array(N * 3), base = new Float32Array(N), rnd = new Float32Array(N), spray = new Float32Array(N),
     pk = new Float32Array(N * 2), sh = new Float32Array(N * 2), lt = new Float32Array(N);
   for (let k = 0; k < N; k++) {
     let x, z;
-    const u = Math.random();
-    if (u < 0.34 || !n) { x = (Math.random() * 2 - 1) * X; z = (Math.random() * 2 - 1) * Z; }
+    if (k >= NP || !n) { x = (Math.random() * 2 - 1) * X; z = (Math.random() * 2 - 1) * Z; }
     else { const p = R.peaks[Math.floor(Math.random() * n)]; x = p.x + gauss() * p.w * 0.95; z = p.z + gauss() * p.w * 0.9; }
     x = Math.max(-X, Math.min(X, x)); z = Math.max(-Z, Math.min(Z, z));
     // the floor: low rolling ground that falls away at the edges
@@ -169,7 +182,7 @@ function buildBoard(R, peaks) {
     rnd[k] = Math.random();
     pk[k * 2] = b0; pk[k * 2 + 1] = b1; sh[k * 2] = s0; sh[k * 2 + 1] = s1;
     spray[k] = s0 > 0.35 && Math.random() < 0.07 ? Math.random() : 0;
-    lt[k] = lit;
+    lt[k] = s0 < 0.05 ? Math.min(1, lit + 0.3) : lit;   // open ground away from the peaks reads a touch brighter
   }
   setGeo(R, pos, base, rnd, spray, pk, sh, lt);
 }
