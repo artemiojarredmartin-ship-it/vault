@@ -1691,7 +1691,7 @@
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
     const ls = (signed && cloud.leagues) || [];
     const live = ls.filter(g => g.starts_on).length, lobby = ls.length - live;
-    const target = !cloud.ready ? 'Loading campaigns' : `${live} active${lobby ? ` · ${lobby} in lobby` : ''} · 1 sample`;
+    const target = !cloud.ready ? 'Loading campaigns' : `${live + 1} active${lobby ? ` · ${lobby} in lobby` : ''}`;
     const nodes = (cloud.ready ? ls.map(leagueCard).join('') : '<li class="lgx-n"><span class="lgx-box skeleton"></span></li>') + exampleCard();
     const err = cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the league server. Check your connection and reload.</p>` : '';
     return `<section class="lgx">
@@ -1699,12 +1699,12 @@
       <span class="lgx-tag" aria-hidden="true">LG-${String(ls.length + 1).padStart(2, '0')}</span>
       <div class="lgx-col">
         <h1 class="lgx-title">My leagues</h1>
-        <p class="lgx-target">${BRK}<span>${target}</span>${BRK}</p>${err}
+        <p class="lgx-target"><span>${target}</span></p>${err}
         <ol class="lgx-chain">${nodes}
           <li class="lgx-n lgx-new"><a class="lgx-box" href="#/leagues/new">${ICON.plus}<span>Start a league</span></a></li>
         </ol>
         <form data-form="cloud-code" class="lgx-code"><label for="join-code">Have an invite code</label><input id="join-code" name="code" maxlength="6" placeholder="______" autocapitalize="characters" autocomplete="off" required><button type="submit">Join</button></form>
-        <p class="lgx-foot">${signed ? `Playing as ${esc(Cloud.profile().name)} · ` : ''}Iron Circle is a sample with made-up players</p>
+        ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
       </div></section>`;
   }
   function lgNode(href, name, line, extra) {
@@ -2243,7 +2243,7 @@
       <div class="rd-in">
         <header class="rd-meta">
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.started ? 'live' : 'lobby'}">How it works</button></div>
-          <h1 class="rd-title">${esc(v.name)}${v.id === 'example' ? '<span class="rd-extag">Sample</span>' : ''}</h1>
+          <h1 class="rd-title">${esc(v.name)}</h1>
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
@@ -2459,7 +2459,7 @@
   function exampleCard() {
     const d = exampleLeague(), v = League.tableFromCloud(d, Cloud.today(d.league), 'u1');
     const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
-    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, `Day ${v.day + 1} / ${v.days} · #${rank} of ${v.members.length} · ${fmtCredits(v.chips.u1)} cr`, '<span class="lgx-flag">Sample</span>');
+    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, `Day ${v.day + 1} / ${v.days} · #${rank} of ${v.members.length} · ${fmtCredits(v.chips.u1)} cr`);
   }
 
 
@@ -2709,7 +2709,7 @@
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
     if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(prove|react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
-      toast('Iron Circle is a sample league. Start your own to play for real.'); return;
+      toast('Iron Circle is view-only. Start your own league to play for real.'); return;
     }
 
     switch (a) {
@@ -3073,7 +3073,7 @@
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form).entries());
     const t = now();
-    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('Iron Circle is a sample league. Start your own to chat for real.'); return; }
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('Iron Circle is view-only. Start your own league to chat.'); return; }
 
     switch (form.dataset.form) {
       case 'cf-name': {
