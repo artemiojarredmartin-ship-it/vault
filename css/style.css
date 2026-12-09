@@ -2406,3 +2406,20 @@ a.rt-go .num { opacity: .65; }
 }
 /* v3.20.3 walkthrough dims less, so the demo league stays readable behind it */
 .tour-spot { box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 30px rgba(243, 234, 210, .12) inset; }
+
+/* v3.21 invite code sits inside the small ring (placed by fitFlow); inline under the list when that ring is off screen */
+.lgx-code.in-ring { position: absolute; margin: 0; transform: translate(-50%, -50%); z-index: 2; flex-wrap: wrap; justify-content: center; animation: none; }
+.lgx-code.in-ring label { flex-basis: 100%; font-size: .52rem; line-height: 1.5; }
+.lgx-code.in-ring input { width: 5.4rem; }
+/* lots of leagues: two columns of squares that scroll inside the ring */
+.lgx-grid { grid-template-columns: 1fr 1fr; gap: 12px; width: min(100%, 340px); max-height: 336px; overflow-y: auto; padding: 2px; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+.lgx-grid::-webkit-scrollbar { display: none; }
+.lgx-grid .lgx-n + .lgx-n { padding-top: 0; }
+.lgx-grid .lgx-n::before { content: none !important; }
+.lgx-grid .lgx-box { aspect-ratio: 1; align-content: center; padding: .8rem; gap: .5rem; }
+.lgx-grid .lgx-name { font-size: .72rem; line-height: 1.3; }
+.lgx-grid .lgx-line { font-size: .5rem; line-height: 1.6; }
+.lgx-tail { width: min(100%, 340px); margin-top: 1.2rem; }
+.lgx-grid { width: min(100%, 300px); max-height: 300px; gap: 10px; }
+.lgx-tail { width: min(100%, 300px); }

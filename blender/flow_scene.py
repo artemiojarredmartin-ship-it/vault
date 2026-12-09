@@ -22,12 +22,12 @@ def vel(z):
     return v
 def inside(z):
     return any(abs(z - c) < R * 1.003 for c, R, _ in RINGS)
-def stream(z0, h=0.02, n=4000):
+def stream(z0, h=0.02, n=4000, sgn=1):
     pts = []; z = z0; entered = False
     for _ in range(n):
         def f(p):
             v = vel(p); m = abs(v) or 1e-9
-            return v / m
+            return sgn * v / m
         k1 = f(z); k2 = f(z + h/2*k1); k3 = f(z + h/2*k2); k4 = f(z + h*k3)
         z = z + h/6 * (k1 + 2*k2 + 2*k3 + k4)
         if inside(z): break
@@ -49,6 +49,17 @@ lines = []
 for z0 in seeds:
     p = stream(z0)
     if len(p) > 40: lines.append(p)
+# extra lines through the quiet wake right of / below the big ring (traced both ways from a seed inside it)
+def near(z, d=0.11):
+    return any(min(abs(z - q) for q in L[::6]) < d for L in lines)
+extra = 0
+for k in range(70):
+    z0 = complex(random.uniform(2.2, 8.2), random.uniform(-5.0, 1.6))
+    if inside(z0) or abs(z0 - RINGS[0][0]) < RINGS[0][1] * 1.08 or near(z0): continue
+    back_ = stream(z0, sgn=-1); fwd = stream(z0)
+    p = back_[::-1] + [z0] + fwd
+    if len(p) > 60: lines.append(p); extra += 1
+print('EXTRA', extra)
 
 # ---------- mesh: camera-facing ribbons with arc length in UV ----------
 def ribbon_mesh(name, polys, widths, bright, phase):

@@ -129,3 +129,8 @@ v3.20:
 - My leagues video re-rendered: bigger centred ring, a fuller lower-left, spinning broken-ring bubbles and orbit dots. fitFlow() sizes and places the video so the ring is centred on the list and holds it (FLOW_RING constants must match RINGS[0] in blender/flow_scene.py), and pushes the list down if the ring top would be cut off. The invite row is compact and centred.
 v3.20.2 Credits scaled to the 10k start: LEVEL_CREDITS 50/100/150/200, every league starts at START_CREDITS = 10,000.
 v3.20.3 Demo walkthrough: flag is now vault.demo2 (everyone gets it once more), step 1 spotlights the whole poster so the populated league shows, the dim is lighter (.5), and finishing the setup questions also lands in the demo.
+v3.21:
+- Invite code sits inside the SMALL ring: fitFlow() computes the small ring's screen spot (FLOW_RING.sx/sy/sr, from RINGS[1]) and positions `.lgx-code.in-ring` there. It falls back inline under the list when that ring is off screen (phones).
+- 5+ campaigns: `.lgx-grid` shows two columns of squares that scroll inside the ring (max-height 300) so the ring doesn't keep growing. Start a campaign sits in `.lgx-tail`.
+- Render: extra streamlines traced both ways through the empty wake right of / below the big ring (stream(..., sgn=-1)).
+- User-facing wording "league(s)" → "campaign(s)" everywhere visible (nav, titles, buttons, toasts, meta). Code names, routes (#/leagues), CSS classes, DB tables and RPCs keep "league".

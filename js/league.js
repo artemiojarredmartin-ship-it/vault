@@ -18,7 +18,7 @@
       'Buy the winner a drink or snack',
       'Change your profile picture to one the group picks, for a week',
       'Wear an outfit the group picks for a day',
-      'Post "I lost the league" in the group chat, no excuses allowed',
+      'Post "I lost the campaign" in the group chat, no excuses allowed',
       'Let the winner name your next three bets'
     ] },
     medium: { label: 'Medium', items: [
@@ -33,7 +33,7 @@
       'Plain rice and water for a day',
       'Group picks a (washable) hair color for a weekend',
       'Record a dramatic apology speech for the group, minimum 60 seconds',
-      'Cook dinner for the whole league'
+      'Cook dinner for the whole campaign'
     ] }
   };
   const TIER_ORDER = ['mild', 'medium', 'spicy'];

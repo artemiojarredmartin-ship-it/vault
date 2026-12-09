@@ -13,7 +13,7 @@
   function available() { return !!(global.supabase && global.supabase.createClient); }
   function client() {
     if (!sb) {
-      if (!available()) throw new Error('Can\'t reach the league server. Check your connection.');
+      if (!available()) throw new Error('Can\'t reach the campaign server. Check your connection.');
       sb = global.supabase.createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'vault.auth' } });
     }
     return sb;

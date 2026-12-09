@@ -411,7 +411,7 @@
   // new angle at every scroll step while each chapter explains a bit more (js/story.js + js/halo.js);
   // the start button comes at the end. Without it (signed-in pages) it's the single still hero.
   const STORY = [
-    { k: 'The league', t: 'Start a league<br>with your friends.', p: 'Everyone picks the habits they keep putting off: gym, sleep, study, screen time. Send one link and you are in.',
+    { k: 'The campaign', t: 'Start a campaign<br>with your friends.', p: 'Everyone picks the habits they keep putting off: gym, sleep, study, screen time. Send one link and you are in.',
       d: [['Players', '2+'], ['Campaign', 'Up to 1 year'], ['Habits', 'Up to 15']] },
     { k: 'The proof', t: 'Prove it with<br>a live photo.', p: 'Each day you get a random challenge, like holding up three fingers. Two minutes, camera only. Friends can call a proof rigged.',
       d: [['Window', '2 min'], ['Uploads', 'None'], ['Judges', 'Friends']] },
@@ -425,7 +425,7 @@
     const story = !!(opts && opts.story);
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
-    const label = solo ? 'Place my first bet' : 'Start a league';
+    const label = solo ? 'Place my first bet' : 'Start a campaign';
     const act = `<button class="halo-btn" ${cta}>${label}</button>
         ${ui.heroCode ? `<form class="halo-code" data-form="cloud-code"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" autocomplete="off" aria-label="Invite code" required><button type="submit">Join</button></form>`
           : `<button type="button" class="halo-link" data-action="hero-code">Have an invite code?</button>`}`;
@@ -476,17 +476,17 @@
       <div class="ob-grid">${Content.GOALS.map(g => opt('ob-goal', g.id, g.label, '', ob.goals.includes(g.id))).join('')}</div>
       <button class="primary big-cta" data-action="ob-next" ${ob.goals.length ? '' : 'disabled'}>Continue</button>`;
     else if (ob.step === 2) body = `<h1 class="ob-q">How do you want to play?</h1>
-      <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A league with my friends.', ob.mode === 'friends')}
+      <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A campaign with my friends.', ob.mode === 'friends')}
         ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet credits on myself and keep my streak.', ob.mode === 'solo')}
-        ${opt('ob-mode', 'both', 'Both', 'A league with friends, plus my own solo bets.', ob.mode === 'both')}</div>`;
+        ${opt('ob-mode', 'both', 'Both', 'A campaign with friends, plus my own solo bets.', ob.mode === 'both')}</div>`;
     else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
       <div class="ob-list">${Content.LEVELS.map(l => opt('ob-level', l.id, l.label, l.sub, ob.level === l.id)).join('')}</div>`;
     else {
       const ideas = Content.suggestionsFor(ob.goals, ob.level).slice(0, Math.min(3, ob.goals.length + 1));
       body = `<h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
         <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
-        <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet credits on yourself and prove it before the deadline.' : 'Your league splits 10 credits a day across habits like these.'}</p>
-        <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my league'}</button>`;
+        <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet credits on yourself and prove it before the deadline.' : 'Your campaign splits 10 credits a day across habits like these.'}</p>
+        <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my campaign'}</button>`;
     }
     const fresh = ob.shown !== ob.step; ob.shown = ob.step; // fade only when arriving at a new question
     return `<section class="ob" aria-live="polite">${top}<div class="ob-body${fresh ? ' ob-in' : ''}">${body}</div>
@@ -684,7 +684,7 @@
             <input type="checkbox" data-action="sound-toggle" ${state.settings.sound !== false ? 'checked' : ''}></label></div>
         ${phoneCard()}
         <div class="card"><h2>Back up your solo bets</h2>
-          <p class="small muted">${state.bets.length} solo bet${state.bets.length === 1 ? '' : 's'} on this device, with proof photos. Leagues are saved online and don't need a backup.</p>
+          <p class="small muted">${state.bets.length} solo bet${state.bets.length === 1 ? '' : 's'} on this device, with proof photos. Campaigns are saved online and don't need a backup.</p>
           <div class="row"><button data-action="export">Download a backup</button><button data-action="import">Restore a backup…</button>
             <input type="file" id="import-file" accept="application/json,.json" class="hidden"></div></div>
         ${DEV ? `<div class="card"><h2>Try it <span class="pill">dev</span></h2>
@@ -701,10 +701,10 @@
             <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button>
           </div></div>` : ''}
         <div class="card"><h2>Danger zone</h2>
-          <p class="small muted">Delete your solo bets, settings and proof photos from this device. Your leagues stay. Cannot be undone.</p>
+          <p class="small muted">Delete your solo bets, settings and proof photos from this device. Your campaigns stay. Cannot be undone.</p>
           <button class="danger" data-action="reset">Delete all data</button></div>
         <details class="card about"><summary><h2>About and credits</h2></summary>
-          <p class="small muted">Vault runs on play credits only. Leagues sync between friends; solo bets stay on this device. Open source (MIT).</p>
+          <p class="small muted">Vault runs on play credits only. Campaigns sync between friends; solo bets stay on this device. Open source (MIT).</p>
           <p class="small muted">Sample photos: Victor Freitas and Fernando Hernandez on Unsplash.</p></details>
       </div>`;
   }
@@ -728,7 +728,7 @@
     const tierLabel = League.PUNISHMENTS[lg.tier].label;
     return `<div class="page-head"><div><h1>${esc(lg.name)}</h1>
         <p class="muted">${lg.finished ? 'Season over' : `Week ${wk + 1} of ${lg.weeks} · Day ${lg.day % 7 + 1} of 7`} · ${tierLabel} punishments</p></div>
-        <button class="ghost sm" data-action="lg-mode" data-m="">‹ Real leagues</button></div>
+        <button class="ghost sm" data-action="lg-mode" data-m="">‹ Real campaigns</button></div>
       ${lg.finished ? finaleCard(table) : ''}
       <div class="felt matchup">
         <div class="eyebrow" style="color:var(--gold-hi)">Week ${wk + 1} matchup${lg.finished ? ' · final' : ''}</div>
@@ -770,13 +770,13 @@
       <details class="card mt punish-list"><summary><strong>Punishment list</strong> · ${tierLabel}</summary>
         <ul class="small">${League.pool(lg).map(p => `<li>${esc(p)}</li>`).join('')}</ul>
         <form data-form="lg-custom" class="mt">
-          <label>Suggest your own <span class="hint">the league votes; nothing unsafe, public or over $${League.MONEY_CAP}</span>
+          <label>Suggest your own <span class="hint">the campaign votes; nothing unsafe, public or over $${League.MONEY_CAP}</span>
             <div class="row" style="flex-wrap:nowrap"><input name="text" maxlength="120" placeholder="e.g. Wear a cape to class" required>
             <select name="tier" style="max-width:8.5rem">${League.TIER_ORDER.map(t => `<option value="${t}" ${t === lg.tier ? 'selected' : ''}>${League.PUNISHMENTS[t].label}</option>`).join('')}</select></div></label>
           <div><button type="submit">Put it to a vote</button></div>
         </form>
       </details>
-      <div class="row mt"><button class="ghost sm danger" data-action="lg-reset">End demo league</button></div>`;
+      <div class="row mt"><button class="ghost sm danger" data-action="lg-reset">End demo campaign</button></div>`;
   }
 
   function feedHtml() {
@@ -828,7 +828,7 @@
   }
 
   function leagueSetup() {
-    return `<div class="page-head"><div><h1>League demo</h1><p class="muted">Play a season against 5 pretend friends.</p></div><button class="ghost sm" data-action="lg-mode" data-m="">‹ Real leagues</button></div>
+    return `<div class="page-head"><div><h1>Campaign demo</h1><p class="muted">Play a season against 5 pretend friends.</p></div><button class="ghost sm" data-action="lg-mode" data-m="">‹ Real campaigns</button></div>
       <div class="felt intro">
         <div class="eyebrow" style="color:var(--gold-hi)">How it works</div>
         <h2>Your friends. Your habits. One loser.</h2>
@@ -841,7 +841,7 @@
       </div>
       <div class="card mt">
         <form data-form="league-create">
-          <label>League name <input name="name" value="The Fellas" maxlength="40" required></label>
+          <label>Campaign name <input name="name" value="The Fellas" maxlength="40" required></label>
           <div class="form-row">
             <label>Your habit 1 <input name="h1" value="Up by 7am" maxlength="60" required></label>
             <label>Your habit 2 <input name="h2" value="Read 20 pages" maxlength="60"></label>
@@ -851,7 +851,7 @@
             ${League.TIER_ORDER.map(t => `<label class="tier-opt"><input type="radio" name="tier" value="${t}" ${t === 'medium' ? 'checked' : ''}>
               <span><strong>${League.PUNISHMENTS[t].label}</strong><small>${esc(League.PUNISHMENTS[t].items[0])}</small><small>${esc(League.PUNISHMENTS[t].items[1])}</small></span></label>`).join('')}
           </fieldset>
-          <div class="card soft small"><strong>House rules.</strong> Everyone sees the punishment list before joining. Punishments stay inside the group. Each loser gets one veto. Nothing dangerous, illegal, sexual or over $${League.MONEY_CAP}. You can suggest your own once the league starts.</div>
+          <div class="card soft small"><strong>House rules.</strong> Everyone sees the punishment list before joining. Punishments stay inside the group. Each loser gets one veto. Nothing dangerous, illegal, sexual or over $${League.MONEY_CAP}. You can suggest your own once the campaign starts.</div>
           <div class="invite"><span class="small muted">Invite link</span><code>vault.app/join/GRIND-7Q2</code><span class="pill">demo</span></div>
           <button class="primary big-cta" type="submit">Start the season with 5 demo friends</button>
         </form>
@@ -951,7 +951,7 @@
     cloud.preview = null; cloud.preview2 = null; cloud.previewErr = null;
     try {
       const p2 = await Cloud.previewV2(code);
-      if (!p2) cloud.previewErr = 'No league with that code.';
+      if (!p2) cloud.previewErr = 'No campaign with that code.';
       else { cloud.preview2 = p2; if (p2.rules !== 2) cloud.preview = await Cloud.preview(code); }
     } catch (err) { cloud.previewErr = err.message; }
     if (cloud.joinCode === code && ui.tab === 'join') render();
@@ -989,37 +989,37 @@
       notifyNew(d);
       const need = d.entries.map(e => e.photo_path).filter(p => p && !cloud.photos[p]);
       if (need.length) Object.assign(cloud.photos, await Cloud.photoUrls(need));
-    } catch (err) { cloud.loadErr = /JSON object|0 rows|no rows/i.test(err.message) ? 'This league doesn’t exist, or you’re not in it.' : err.message; cloud.data = null; }
+    } catch (err) { cloud.loadErr = /JSON object|0 rows|no rows/i.test(err.message) ? 'This campaign doesn’t exist, or you’re not in it.' : err.message; cloud.data = null; }
     if ((ui.tab === 'room') && !(ui.sheet && ui.sheet.kind === 'prove-league')) render();
   }
 
   function league() {
     if (ui.lgMode === 'demo') return lg ? demoLeague() : leagueSetup();
     cloudBoot();
-    const head = (sub) => `<div class="page-head"><div><h1>League</h1><p class="muted">${sub}</p></div></div>`;
-    if (!cloud.ready) return heroStill() + '<div class="card"><p class="mb0 muted">Loading your leagues…</p></div>';
-    if (!Cloud.available()) return head('Play with real friends') + `<div class="card"><p>Can't reach the league server right now. Check your connection and reload.</p><button data-action="lg-mode" data-m="demo">Try the demo instead</button></div>`;
+    const head = (sub) => `<div class="page-head"><div><h1>Campaign</h1><p class="muted">${sub}</p></div></div>`;
+    if (!cloud.ready) return heroStill() + '<div class="card"><p class="mb0 muted">Loading your campaigns…</p></div>';
+    if (!Cloud.available()) return head('Play with real friends') + `<div class="card"><p>Can't reach the campaign server right now. Check your connection and reload.</p><button data-action="lg-mode" data-m="demo">Try the demo instead</button></div>`;
     if (cloud.joinCode) return realInvite();
     if (!Cloud.profile()) return realSignup();
     if (cloud.current) return realLeague();
     return realHome();
   }
 
-  const defaultLeagueName = () => state.settings.name ? `${state.settings.name}'s league` : 'The Fellas';
+  const defaultLeagueName = () => state.settings.name ? `${state.settings.name}'s campaign` : 'The Fellas';
   // One form starts a league: your name (if new here), league name, habits from setup, season, vibe.
   function createCard(signedIn) {
     const known = !!(state.settings.profile && state.settings.profile.level);
     const lvl = (Content.LEVELS.find(l => l.id === (state.settings.profile || {}).level) || {}).tier || 'medium';
-    const card = `<div class="card" id="league-create"><h2>Start your league</h2>
+    const card = `<div class="card" id="league-create"><h2>Start your campaign</h2>
         <form data-form="cloud-create">
           ${signedIn ? '' : youField('your friends')}
-          <label>League name <input name="name" value="${esc(defaultLeagueName())}" maxlength="40" required></label>
+          <label>Campaign name <input name="name" value="${esc(defaultLeagueName())}" maxlength="40" required></label>
           ${habitInputs()}
           ${state.settings.profile ? '' : '<p class="small muted mb0">Not sure what to pick? <a href="#league" data-action="open-setup">Answer 5 quick questions</a> and Vault suggests habits.</p>'}
           <label>Season length <select name="weeks"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3" selected>3 weeks</option><option value="4">4 weeks</option></select></label>
           ${known ? `<details class="known"><summary>Consequences: <strong>${esc(League.PUNISHMENTS[lvl].label)}</strong> <span class="from">(from your setup)</span> <span class="change">Change</span></summary>${tierPicker(lvl)}</details>` : tierPicker(lvl)}
           <p class="small muted mb0">Your group picks the exact consequence before day one. Nothing dangerous, illegal or public, and nothing that costs over $${League.MONEY_CAP}.</p>
-          <button class="primary big-cta" type="submit">Create league &amp; get invite link</button>
+          <button class="primary big-cta" type="submit">Create campaign &amp; get invite link</button>
           ${signedIn ? '' : '<p class="small muted mb0">No email or password. Vault remembers you in this browser.</p>'}
         </form></div>`;
     return `<div class="create mt"><div>${card}${signedIn ? '' : codeCard()}</div><div class="ticket-col">${ticketHtml()}<p class="ticket-note">This is the card your friends see when you send the link.</p></div></div>`;
@@ -1031,7 +1031,7 @@
     const hs = d.habits.length ? d.habits.map(h => `<li><span>${esc(h.title)}</span><span>${h.chips} credits</span></li>`).join('') : '<li class="empty-h"><span>Your habits show up here</span><span></span></li>';
     const tier = (League.PUNISHMENTS[d.tier] || League.PUNISHMENTS.medium).label;
     return `<div class="ticket" data-ticket><div class="ticket-top"><span>${d.host ? esc(d.host) + ' invites you to' : 'You’re invited to'}</span>${ticketMark}</div>
-      <div class="ticket-name">${esc(d.name || 'Your league')}</div>
+      <div class="ticket-name">${esc(d.name || 'Your campaign')}</div>
       <ul class="ticket-habits">${hs}</ul>
       <dl class="ticket-foot"><div><dt>Season</dt><dd>${d.weeks} week${d.weeks == 1 ? '' : 's'}</dd></div><div><dt>Last place</dt><dd>${tier} consequence</dd></div></dl></div>`;
   }
@@ -1069,7 +1069,7 @@
           <li><strong>Maya missed her 11pm phone curfew</strong> on a bye day. Her stake went to the vault. Thirty-four days to climb back.</li>
         </ul>
       </div>
-      <div class="app-frame" role="group" aria-label="Sample league screen">
+      <div class="app-frame" role="group" aria-label="Sample campaign screen">
         <div class="af-top"><strong>The Fellas</strong><span>Day 9 of 42 · 4 players</span></div>
         <div class="on-line"><span class="small muted">The Mark</span><strong>Last place cooks Sunday dinner for everyone</strong></div>
         <table class="ledger standings demo-table"><thead><tr><th>#</th><th>Player</th><th class="n">Credits</th><th class="n">W–L</th></tr></thead>
@@ -1102,7 +1102,7 @@
 
   function realSignup() {
     const first = !state.settings.profile;
-    return `${heroStill({ story: true })}${first ? liveDemo() + seasonStrip() : ''}<section class="land" aria-label="Start a league">${createCard(false)}</section>`;
+    return `${heroStill({ story: true })}${first ? liveDemo() + seasonStrip() : ''}<section class="land" aria-label="Start a campaign">${createCard(false)}</section>`;
   }
 
   // A friend opened an invite link: show the league first, ask only what joining needs.
@@ -1110,7 +1110,7 @@
     const p = cloud.preview, signed = !!Cloud.profile();
     const notNow = `<button class="ghost sm" data-action="cl-cancel-join">Not now</button>`;
     const shell = (inner) => `<section class="invite"><div class="invite-art" aria-hidden="true"><img src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div><div class="invite-body">${inner}</div></section>`;
-    if (cloud.previewErr) return shell(`<h1 class="inv-title">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Check the code with your friend and try again.</p>${codeForm()}<div class="row mt"><button class="ghost sm" data-action="cl-cancel-join">Start my own league</button></div>`);
+    if (cloud.previewErr) return shell(`<h1 class="inv-title">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Check the code with your friend and try again.</p>${codeForm()}<div class="row mt"><button class="ghost sm" data-action="cl-cancel-join">Start my own campaign</button></div>`);
     if (!p) return shell(`<h1 class="inv-title">Opening your invite…</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode)}</span></p>`);
     if (p.started) return shell(`<h1 class="inv-title">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><div class="row mt">${notNow}</div>`);
     return shell(`<h1 class="inv-title"><span class="inv-from">${p.host ? `${esc(p.host)} invited you to` : 'You’re invited to'}</span>${esc(p.name)}</h1>
@@ -1128,7 +1128,7 @@
   function realHome() {
     const ls = cloud.leagues || [];
     const status = (g) => !g.starts_on ? 'Lobby · waiting to start' : g.result ? 'Season over' : 'In season';
-    return `${heroStill()}<div class="page-head" id="league-home"><div><h1>Your leagues</h1><p class="muted">Signed in as <strong>${esc(Cloud.profile().name)}</strong></p></div></div>
+    return `${heroStill()}<div class="page-head" id="league-home"><div><h1>Your campaigns</h1><p class="muted">Signed in as <strong>${esc(Cloud.profile().name)}</strong></p></div></div>
       ${ls.length ? `<div class="stack">${ls.map(g => `<button class="quick-prove" data-action="cl-open" data-id="${g.id}">
           <span class="qp-main"><span class="qp-title">${esc(g.name)}</span><span class="small muted">${status(g)} · ${League.PUNISHMENTS[g.tier].label}</span></span>
           <span class="qp-go" aria-hidden="true">›</span></button>`).join('')}</div>` : ''}
@@ -1137,8 +1137,8 @@
 
   function realLeague() {
     const d = cloud.data;
-    const back = `<button class="ghost sm" data-action="cl-back">‹ Leagues</button>`;
-    if (!d) return `<div class="page-head"><div><h1>League</h1><p class="muted">Loading…</p></div>${back}</div>`;
+    const back = `<button class="ghost sm" data-action="cl-back">‹ Campaigns</button>`;
+    if (!d) return `<div class="page-head"><div><h1>Campaign</h1><p class="muted">Loading…</p></div>${back}</div>`;
     const myId = me();
     const v = League.fromCloud(d, Cloud.today(d.league), myId);
     const isHost = d.league.created_by === myId;
@@ -1162,7 +1162,7 @@
         ${(() => { const voted = v.votes.length >= v.members.length; return isHost ? `<button class="primary big-cta mt" data-action="cl-start" ${v.members.length < 2 || !voted ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for at least one friend…' : !voted ? `Waiting on votes (${v.votes.length} of ${v.members.length})` : `Start the season (${v.members.length} players)`}</button>
           <p class="hint">Day 1 is today. Once it starts, nobody else can join and the consequence is locked.</p>`
         : `<div class="card soft mt"><p class="mb0">Waiting for the host to start the season.</p></div>`; })()}
-        <div class="row mt"><button class="ghost sm danger" data-action="cl-leave">Leave league</button></div>`;
+        <div class="row mt"><button class="ghost sm danger" data-action="cl-leave">Leave campaign</button></div>`;
     }
 
     const wk = Math.min(v.weeks - 1, Math.floor(v.day / 7));
@@ -1182,7 +1182,7 @@
       const mine = League.points(v, myId, wk);
       board = `<div class="felt matchup"><div class="eyebrow" style="color:var(--gold-hi)">Week ${wk + 1} · bye week</div>
         <div class="vs"><div class="side">${ava(you, true)}<div class="who">You</div><div class="num">${mine}</div></div><div class="vs-mid">VS</div>
-          <div class="side"><span class="ava big" style="--ava:#555">≈</span><div class="who">League average</div><div class="num">${avg}</div></div></div>
+          <div class="side"><span class="ava big" style="--ava:#555">≈</span><div class="who">Campaign average</div><div class="num">${avg}</div></div></div>
         <div class="mu-status">Odd number of players: beat the average to get the W.</div></div>`;
     }
     const today = v.finished ? '' : `<div class="card mt">
@@ -1305,7 +1305,7 @@
         <div class="row">${chLive ? '<button type="button" data-action="retake">Retake</button>' : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
     else if (!chLive) photo = `<div class="challenge-card sealed"><div class="seal" aria-hidden="true">?</div>
         <span class="eyebrow">Live challenge · ${esc(cat.label)}</span>
-        <p class="mb0">${ch ? 'Time ran out. Draw a new one when you\'re ready.' : 'A random action to do on camera. Your league sees the photo and can call sus.'}</p>
+        <p class="mb0">${ch ? 'Time ran out. Draw a new one when you\'re ready.' : 'A random action to do on camera. Your campaign sees the photo and can call sus.'}</p>
         <p class="small muted">You'll have <strong>2 minutes</strong> to take the photo.</p>
         <button type="button" class="primary big-cta" data-action="cl-reveal">${ch ? 'Draw a new challenge' : 'I\'m ready, reveal it'}</button></div>`;
     else photo = `<div class="challenge-card live">
@@ -1320,7 +1320,7 @@
       <button class="ghost close" data-action="close-sheet" aria-label="Close">✕</button>
       <h2>Prove it</h2><p><strong>${esc(s.title)}</strong> · today only</p>
       <form data-form="cloud-proof">${photo}
-        ${ready ? `<button class="primary big-cta" type="submit" ${cloud.busy ? 'disabled' : ''}>Post to the league</button>` : ''}
+        ${ready ? `<button class="primary big-cta" type="submit" ${cloud.busy ? 'disabled' : ''}>Post to the campaign</button>` : ''}
       </form></div></div>`;
   }
 
@@ -1695,8 +1695,8 @@
   // ---------- My Leagues ----------
   // red light streaks behind My leagues (drift slowly; light travels along the main ones)
   // My leagues background: a seamless 8 s Blender render (blender/flow_scene.py) of flow lines around two rings
-  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=2" disablepictureinpicture>
-    <source src="assets/bg/flow.mp4?v=2" type="video/mp4"></video></div>`;
+  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=3" disablepictureinpicture>
+    <source src="assets/bg/flow.mp4?v=3" type="video/mp4"></video></div>`;
   const BRK = '<svg class="brk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 9v6M9 12h6"/></svg>';
   function leaguesView() {
     cloudBoot();
@@ -1705,15 +1705,16 @@
     const live = ls.filter(g => g.starts_on).length, lobby = ls.length - live;
     const target = !cloud.ready ? 'Loading campaigns' : `${live + 1} active${lobby ? ` · ${lobby} in lobby` : ''}`;
     const nodes = (cloud.ready ? ls.map(leagueCard).join('') : '<li class="lgx-n"><span class="lgx-box skeleton"></span></li>') + exampleCard();
-    const err = cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the league server. Check your connection and reload.</p>` : '';
+    const many = ls.length + 1 >= 5;   // lots of leagues: two columns of squares that scroll inside the ring, so the ring never grows
+    const err = cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the campaign server. Check your connection and reload.</p>` : '';
     return `<section class="lgx">
       ${LGX_FLOW}
       <span class="lgx-tag" aria-hidden="true">LG-${String(ls.length + 1).padStart(2, '0')}</span>
       <div class="lgx-col">
-        <h1 class="lgx-title">My leagues</h1>
+        <h1 class="lgx-title">My campaigns</h1>
         <p class="lgx-target"><span>${target}</span></p>${err}
-        <ol class="lgx-chain">${nodes}
-          <li class="lgx-n lgx-new"><a class="lgx-box" href="#/leagues/new">${ICON.plus}<span>Start a league</span></a></li>
+        ${many ? `<ol class="lgx-chain lgx-grid">${nodes}</ol><ol class="lgx-chain lgx-tail">` : `<ol class="lgx-chain">${nodes}`}
+          <li class="lgx-n lgx-new"><a class="lgx-box" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a></li>
         </ol>
         <form data-form="cloud-code" class="lgx-code"><label for="join-code">Have an invite code</label><input id="join-code" name="code" maxlength="6" placeholder="______" autocapitalize="characters" autocomplete="off" required><button type="submit">Join</button></form>
         ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
@@ -1721,25 +1722,41 @@
   }
   // Line the rendered ring up with the list: the video is placed so the big ring is centred on the content
   // and wide enough to hold it, while still covering the whole section. Ring in the render: centre (50%, 45.5%), radius 3.3/16 of the width.
-  const FLOW_RING = { fx: 0.5, fy: (5 - 0.45) / 10, r: 3.3 / 16, ar: 10 / 16 };
+  const FLOW_RING = { fx: 0.5, fy: (5 - 0.45) / 10, r: 3.3 / 16, ar: 10 / 16,
+    sx: (8 - 4.75) / 16, sy: (5 + 2.85) / 10, sr: 1.25 / 16 };   // small ring: centre (-4.75, -2.85), radius 1.25
   function fitFlow() {
-    const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col');
+    const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
     if (!box || !vid || !col) return;
-    for (let pass = 0; pass < 2; pass++) {
+    const { fx, fy, r, ar } = FLOW_RING;
+    const place = () => {
       const B = box.getBoundingClientRect();
-      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-box, .lgx-code')].map(e => e.getBoundingClientRect()).filter(r => r.width);
-      if (!rs.length) return;
-      const L = Math.min(...rs.map(r => r.left)) - B.left, R = Math.max(...rs.map(r => r.right)) - B.left;
-      const T = Math.min(...rs.map(r => r.top)) - B.top, Bo = Math.max(...rs.map(r => r.bottom)) - B.top;
+      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-chain, .lgx-err')].map(e => e.getBoundingClientRect()).filter(q => q.width);
+      if (code && !code.classList.contains('in-ring')) rs.push(code.getBoundingClientRect());
+      if (!rs.length) return null;
+      const T = Math.min(...rs.map(q => q.top)) - B.top, Bo = Math.max(...rs.map(q => q.bottom)) - B.top;
       const cx = B.width / 2, cy = (T + Bo) / 2;
-      const need = Math.max(...rs.flatMap(r => [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]
+      const need = Math.max(...rs.flatMap(q => [[q.left, q.top], [q.right, q.top], [q.left, q.bottom], [q.right, q.bottom]]
         .map(([x, y]) => Math.hypot(x - B.left - cx, y - B.top - cy)))) + (innerWidth < 700 ? 10 : 34);
-      const { fx, fy, r, ar } = FLOW_RING;
-      let w = Math.max(need / r, cx / fx, (B.width - cx) / (1 - fx), cy / fy / ar, (B.height - cy) / (1 - fy) / ar);
-      const h = w * ar, ringTop = cy - w * r;
-      Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: (cx - fx * w) + 'px', top: (cy - fy * h) + 'px' });
-      // keep the top of the ring on screen: push the list down if it would be cut off
-      if (pass === 0 && ringTop < 14) { col.style.paddingTop = ((parseFloat(col.style.paddingTop) || 0) + 14 - ringTop) + 'px'; continue; }
+      const w = Math.max(need / r, cx / fx, (B.width - cx) / (1 - fx), cy / fy / ar, (B.height - cy) / (1 - fy) / ar);
+      const h = w * ar, left = cx - fx * w, top = cy - fy * h;
+      Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
+      return { B, cx, cy, w, h, left, top, ringTop: cy - w * r };
+    };
+    for (let pass = 0; pass < 3; pass++) {
+      const g = place(); if (!g) return;
+      // keep the top of the big ring on screen: push the list down if it would be cut off
+      if (g.ringTop < 14 && pass < 2) { col.style.paddingTop = ((parseFloat(col.style.paddingTop) || 0) + 14 - g.ringTop) + 'px'; continue; }
+      if (code) {
+        const sx = g.left + FLOW_RING.sx * g.w, sy = g.top + FLOW_RING.sy * g.h, sr = FLOW_RING.sr * g.w;
+        const fits = sr >= 82 && sx - sr * .75 > 0 && sy + sr * .6 < g.B.height && sx + sr < g.B.width / 2 - 200;
+        const was = code.classList.contains('in-ring');
+        if (fits) {
+          const C = col.getBoundingClientRect();
+          code.classList.add('in-ring');
+          Object.assign(code.style, { left: (sx - (C.left - g.B.left)) + 'px', top: (sy - (C.top - g.B.top)) + 'px', width: Math.min(sr * 1.6, 220) + 'px' });
+        } else { code.classList.remove('in-ring'); code.style.cssText = ''; }
+        if (was !== fits && pass < 2) continue;   // the list changed height: place the video again
+      }
       break;
     }
   }
@@ -1824,12 +1841,12 @@
       const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
       return `<li class="stk-lab ${st}" data-i="${i}" data-keep-style>${i !== c.step && i <= reached ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Go to ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('');
-    return `<section class="cf stk" data-step="${c.step}" aria-label="Start a league" style="--sev:${cfSeverity(c).toFixed(3)}">
+    return `<section class="cf stk" data-step="${c.step}" aria-label="Start a campaign" style="--sev:${cfSeverity(c).toFixed(3)}">
       <div class="stk-bg" aria-hidden="true" data-keep><i class="stk-grid"></i><i class="stk-glow"></i><i class="stk-grain"></i></div>
       <div class="stk-stage" aria-hidden="true" data-keep></div>
       <svg class="stk-lead" aria-hidden="true" data-keep><path/><circle class="stk-halo" r="5"/><circle class="stk-dot" r="1.6"/><rect class="stk-end" width="3" height="3"/></svg>
-      <div class="stk-top" aria-hidden="true"><i></i><span>League setup</span><i></i></div>
-      <ol class="stk-labs" aria-label="Your league so far">${labs}</ol>
+      <div class="stk-top" aria-hidden="true"><i></i><span>Campaign setup</span><i></i></div>
+      <ol class="stk-labs" aria-label="Your campaign so far">${labs}</ol>
       <div class="stk-panel">
         <p class="stk-kick" aria-label="Step ${c.step + 1} of ${CF_STEPS.length}"><span>${pad(c.step + 1)}</span><span class="stk-of">/ ${pad(CF_STEPS.length)}</span></p>
         <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
@@ -1846,7 +1863,7 @@
   }
   function summaryStack(c) {
     const ed = (to) => `data-action="cf-edit" data-to="${to}" title="Change"`;
-    const out = [`<span class="kicker">${c.step ? 'Your league' : 'New league'}</span>`];
+    const out = [`<span class="kicker">${c.step ? 'Your campaign' : 'New campaign'}</span>`];
     if (c.step > 0) out.push(`<button class="cf-title display" data-sum="name" ${ed(0)}>${esc(c.name)}</button>`);
     if (c.step > 1) out.push(`<button class="cf-sum" data-sum="dur" ${ed(1)}><span class="k">Campaign</span>${durLabel(c.n, c.unit)}</button>`);
     if (c.step > 2) out.push(`<button class="cf-sum" data-sum="count" ${ed(2)}><span class="k">Habits</span>${plural(c.count, 'habit')} each · ${Content.LEVEL_NAMES[c.minLevel]} or harder</button>`);
@@ -1856,7 +1873,7 @@
   function cfStep(c) {
     const dots = '';
     if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
-        <label class="cf-q display" for="cf-name">Title your league</label>
+        <label class="cf-q display" for="cf-name">Title your campaign</label>
         <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Fellas" value="${esc(c.name)}">
         <button class="primary gilt cf-go" type="submit">Next</button>
         <div class="cf-or"><span>or skip the setup</span></div>
@@ -1915,7 +1932,7 @@
             ${c.pick.r ? stakeDetail(c, 'r') : ''}</div>
           <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
         </div>
-        ${any ? `<label class="cf-terms"><input type="checkbox" name="terms" ${c.terms ? 'checked' : ''}><span>Everyone agrees to it, and it's legal and safe. <small>By ticking this you accept the league terms.</small></span></label>` : ''}
+        ${any ? `<label class="cf-terms"><input type="checkbox" name="terms" ${c.terms ? 'checked' : ''}><span>Everyone agrees to it, and it's legal and safe. <small>By ticking this you accept the campaign terms.</small></span></label>` : ''}
         <button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Next</button></form>`;
     }
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
@@ -1978,7 +1995,7 @@
   function noneModal() {
     return `<div class="modal-back" data-action="cf-none-cancel"><div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="none-h" aria-describedby="none-p">
       <div class="modal-ico">${ICON.neither}</div><h2 id="none-h" class="display">Are you sure?</h2>
-      <p id="none-p" class="muted">Leagues with a punishment or a reward on the line are far more likely to stick with it. Adding one makes you more likely to succeed.</p>
+      <p id="none-p" class="muted">Campaigns with a punishment or a reward on the line are far more likely to stick with it. Adding one makes you more likely to succeed.</p>
       <div class="modal-acts"><button class="primary gilt" data-action="cf-none-cancel" autofocus>Add stakes</button><button class="ghost" data-action="cf-none-ok">Continue without</button></div></div></div>`;
   }
 
@@ -2005,7 +2022,7 @@
       <label class="line-field">What will you do every day?<input id="hp-own-text" name="hp-own" maxlength="60" autocomplete="off" placeholder="e.g. Read 20 pages" value="${esc(txt)}"></label>
       <div class="hp-own-grade"><span class="k">Difficulty</span>
         <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} cr</small></button>`).join('')}</div>
-        <p class="hp-own-note">${low && txt.trim() ? `That reads as ${Content.LEVEL_NAMES[lvl]}. This league needs ${Content.LEVEL_NAMES[min]} or harder, so make it tougher or set the level yourself.` : c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
+        <p class="hp-own-note">${low && txt.trim() ? `That reads as ${Content.LEVEL_NAMES[lvl]}. This campaign needs ${Content.LEVEL_NAMES[min]} or harder, so make it tougher or set the level yourself.` : c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
       <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full || (low && txt.trim()) ? 'disabled' : ''}>${full ? `All ${c.count} picked` : low && txt.trim() ? `Needs ${Content.LEVEL_NAMES[min]} or harder` : 'Add habit'}</button></div></div>`;
   }
   function catPanel(c, ctx) {
@@ -2016,10 +2033,10 @@
       <div class="hp-panel-top"><span class="hp-ico">${ICON[cat.id]}</span><h2 id="hp-h" class="display">${esc(cat.label)}</h2>
         <span class="hp-count small"><strong class="num">${c.habits.length} / ${c.count}</strong></span>
         <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
-      <div class="hp-habits">${(c.minLevel || 1) > 1 ? `<p class="hp-minnote">This league needs ${Content.LEVEL_NAMES[c.minLevel]} or harder.</p>` : ''}${cat.habits.map((h, hi) => {
+      <div class="hp-habits">${(c.minLevel || 1) > 1 ? `<p class="hp-minnote">This campaign needs ${Content.LEVEL_NAMES[c.minLevel]} or harder.</p>` : ''}${cat.habits.map((h, hi) => {
         const cur = c.habits.find(x => x.cat === cat.id && x.hab === hi);
         return `<div class="hp-habit" data-stagger><div class="hp-hname">${esc(h.name)}${h.honor ? ' <span class="honor" title="A photo can’t fully prove this one. It runs on trust.">honor system</span>' : ''}</div>
-          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this league\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
+          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this campaign\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
       }).join('')}</div>
       <button class="primary gilt big-cta" data-action="hp-close" data-ctx="${ctx}">Done</button></div></div>`;
   }
@@ -2034,7 +2051,7 @@
       <form data-form="cloud-code" class="code-inline mt"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Open</button></form>`);
     const p = cloud.preview2;
     if (p.rules !== 2) return realInvite();
-    if (p.started) return shell(`<h1 class="inv-title display">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><a class="btn ghost mt" href="#/leagues">My leagues</a>`);
+    if (p.started) return shell(`<h1 class="inv-title display">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><a class="btn ghost mt" href="#/leagues">My campaigns</a>`);
     const j = ui.jp || (ui.jp = { count: p.habit_count, habits: [], openCat: null });
     j.count = p.habit_count; j.minLevel = p.min_level || 1;
     if (j.habits.some(h => h.level < j.minLevel)) j.habits = j.habits.filter(h => h.level >= j.minLevel);
@@ -2056,12 +2073,12 @@
   // ---------- league page ----------
   function roomView() {
     cloudBoot();
-    const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a>`;
+    const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My campaigns</span></a>`;
     const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
     if (ui.roomId === EXAMPLE_ID) { cloud.data = exampleLeague(); cloud.current = EXAMPLE_ID; return leagueScreen(cloud.data); }
     if (MOCK && ui.roomId === 'mock') { if (!cloud.data || cloud.data.league.id !== 'mock') cloud.data = mockLeague(!!MOCK[1]); cloud.current = 'mock'; return leagueScreen(cloud.data); }
     if (!cloud.ready) return loading;
-    if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server.</p></div>`;
+    if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the campaign server.</p></div>`;
     if (!Cloud.profile()) return back + `<div class="panel empty-state"><h2 class="display">This campaign is private.</h2><p class="muted">Open the invite link your friend sent to join.</p></div>`;
     if (cloud.current !== ui.roomId) {
       if (cloud.opening !== ui.roomId) { cloud.opening = ui.roomId; Promise.resolve().then(() => openLeague(ui.roomId)).finally(() => { cloud.opening = null; }); }
@@ -2074,7 +2091,7 @@
   }
 
   function legacyRoom(d) {
-    const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a>`;
+    const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My campaigns</span></a>`;
     const myId = me();
     const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
     const meM = v.members.find(m => m.id === myId);
@@ -2103,7 +2120,7 @@
     const meM = v.members.find(m => m.id === myId);
     v.members.forEach(m => { m.color = pcol(v, m.id); });
     const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
-    if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
+    if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My campaigns</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
     if (ui.roomSub === 'today' && v.started && !v.finished) return tasksView(v, nameOf);
     const out = [posterView(v, d, nameOf)];
     if (!v.started) out.push(startSteps(v, d), lobbyBand(v, d, nameOf));
@@ -2179,7 +2196,7 @@
   function startSteps(v, d) {
     const isHost = d.league.created_by === me(), n = v.members.length;
     const steps = [
-      ['Create the league', 'Name, length and stakes are set.', true],
+      ['Create the campaign', 'Name, length and stakes are set.', true],
       ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}, worth ${League.dailyStake(meM(v).habits)} credits a day. Everyone's are ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.`, true],
       ['Invite friends', n > 1 ? `${plural(n, 'player')} in so far. More can join until it starts.` : 'Send the invite link. You need at least one friend.', n > 1],
       [isHost ? 'Start the campaign' : 'Host starts it', isHost ? 'When everyone is in, press Start. Day 1 begins today.' : 'The host presses Start when everyone is in.', false],
@@ -2199,19 +2216,19 @@
       ['.rd-today', 'Your job today', 'Open Today\'s tasks to see exactly what to do. Prove each habit with a live photo before midnight.'],
       ['.rd2-trend', 'Credits over time', 'Credits are the score. Clear your list and you gain; miss one habit and you lose. Most credits at the end wins.'],
       ['.rd2-you', 'Your matchup', () => `Your rival for today and your list. ${creditScale()} Harder habits put more on the line.`],
-      ['.rd2-mu', 'Everyone today', 'Every pair in the league, filling up as habits get proved. You get a new rival every day.'],
+      ['.rd2-mu', 'Everyone today', 'Every pair in the campaign, filling up as habits get proved. You get a new rival every day.'],
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
     ],
     demo: [
-      ['.rd', 'Welcome to The Inner Circle', 'A demo campaign with 8 players, halfway through 28 days. Every peak is a player and its height is how disciplined they have been. This is what a good league looks like.'],
+      ['.rd', 'Welcome to The Inner Circle', 'A demo campaign with 8 players, halfway through 28 days. Every peak is a player and its height is how disciplined they have been. This is what a good campaign looks like.'],
       ['.rd-stage', 'One peak per player', 'Peaks grow each day a player clears every habit and shrink when they miss. Your peak is red. Tap any name for their stats.'],
       ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings.'],
       ['.rd-today', 'Today\'s tasks', 'Your list for today. Open it to see each habit, what it is worth and what is left. Prove each one with a live photo before midnight.'],
       ['.rd2-trend', 'Credits over time', 'Credits are the score. Clear your list and you gain; miss one habit and you lose. Most credits at the end wins.'],
       ['.rd2-you', 'Your matchup', () => `One rival a day. ${creditScale()} Clear yours while they miss and their credits are yours.`],
-      ['.rd2-mu', 'Everyone today', 'Every pair in the league, filling up as habits get proved.'],
+      ['.rd2-mu', 'Everyone today', 'Every pair in the campaign, filling up as habits get proved.'],
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. If a proof looks fake, the group votes it rigged and it stops counting.'],
-      ['.rd-help', 'Ready for your own?', 'Tap How it works any time for a refresher. When you\'re ready, start a league and invite your friends.'],
+      ['.rd-help', 'Ready for your own?', 'Tap How it works any time for a refresher. When you\'re ready, start a campaign and invite your friends.'],
     ],
     lobby: [
       ['.rd-steps', 'Getting started', 'Your checklist. Finish each step and the campaign is ready to go.'],
@@ -2242,7 +2259,7 @@
         <span class="tour-n num">${pad2(tour.i + 1)} / ${pad2(tour.steps.length)}</span>
         <h2 id="tour-h">${title}</h2><p>${body}</p>
         <div class="tour-act"><button class="tour-skip" data-action="tour-end">${last ? 'Close' : 'Skip'}</button>
-          <span>${tour.i ? '<button class="tour-btn ghost" data-action="tour-back">Back</button>' : ''}<button class="tour-btn" data-action="${last ? (tour.kind === 'demo' ? 'tour-own' : 'tour-end') : 'tour-next'}">${last ? (tour.kind === 'demo' ? 'Start my league' : 'Got it') : 'Next'}</button></span></div></div>`;
+          <span>${tour.i ? '<button class="tour-btn ghost" data-action="tour-back">Back</button>' : ''}<button class="tour-btn" data-action="${last ? (tour.kind === 'demo' ? 'tour-own' : 'tour-end') : 'tour-next'}">${last ? (tour.kind === 'demo' ? 'Start my campaign' : 'Got it') : 'Next'}</button></span></div></div>`;
     setTimeout(tourPlace, Stage.reduced() ? 0 : 420);
     tourPlace();
     const b = tourRoot.querySelector('.tour-btn:last-child'); if (b) b.focus({ preventScroll: true });
@@ -2333,7 +2350,7 @@
       <div class="rd-tags" data-keep></div>
       <div class="rd-in">
         <header class="rd-meta">
-          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
+          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
@@ -2567,7 +2584,7 @@
           <div class="small muted">${m.habits.map(h => esc(h.title)).join(' · ')}</div></div></div>`).join('')}</div>
         ${isHost ? `<button class="primary gilt big-cta mt" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for at least one friend…' : `Start the campaign (${plural(v.members.length, 'player')})`}</button>
           <p class="hint">Day 1 starts today. Once the season starts, nobody else can join.</p>` : `<p class="panel soft mt">Waiting for the host to deal the first hand.</p>`}
-        <div class="row mt"><button class="ghost sm danger" data-action="cl-leave">Leave league</button></div></section>`;
+        <div class="row mt"><button class="ghost sm danger" data-action="cl-leave">Leave campaign</button></div></section>`;
   }
 
   function matchupView(v, nameOf) {
@@ -2801,7 +2818,7 @@
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
     if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(prove|react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
-      toast('The Inner Circle is a demo. Start your own league to play for real.'); return;
+      toast('The Inner Circle is a demo. Start your own campaign to play for real.'); return;
     }
 
     switch (a) {
@@ -2906,7 +2923,7 @@
         const st = pickerState(btn.dataset.ctx), cat = btn.dataset.c, hab = Number(btn.dataset.h), lvl = Number(btn.dataset.l);
         const def = Content.CATALOG.find(x => x.id === cat).habits[hab], title = def.levels.find(x => x[0] === lvl)[1];
         const i = st.habits.findIndex(x => x.cat === cat && x.hab === hab);
-        if (lvl < (st.minLevel || 1)) { toast(`This league needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
+        if (lvl < (st.minLevel || 1)) { toast(`This campaign needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         if (i >= 0 && st.habits[i].level === lvl) st.habits.splice(i, 1);
         else if (i >= 0) Object.assign(st.habits[i], { level: lvl, title });
         else if (st.habits.length < st.count) st.habits.push({ cat, hab, level: lvl, title });
@@ -2946,7 +2963,7 @@
         if (title.length < 2) { toast('Say what the habit is.'); if (inp) inp.focus(); break; }
         if (st.habits.length >= st.count) { toast(`That's all ${st.count}. Remove one to swap.`); break; }
         const lv = st.customLevel || Content.gradeHabit(title);
-        if (lv < (st.minLevel || 1)) { toast(`This league needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
+        if (lv < (st.minLevel || 1)) { toast(`This campaign needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         st.habits.push({ cat: 'custom', hab: -1 - st.habits.length, level: lv, title: title.slice(0, 60) });
         st.customText = ''; st.customLevel = 0; st.openCat = null; ui.noStagger = true; render(); Sfx.chip(); break;
       }
@@ -2972,8 +2989,8 @@
       case 'cl-open': go('#/leagues/' + btn.dataset.id); break;
       case 'cl-back': closeLeague(); break;
       case 'cl-share': {
-        const url = btn.dataset.url, text = `Join my Vault league "${btn.dataset.name}". Bet on yourself, last place does the punishment.`;
-        if (navigator.share) navigator.share({ title: 'Vault league', text, url }).catch(() => {});
+        const url = btn.dataset.url, text = `Join my Vault campaign "${btn.dataset.name}". Bet on yourself, last place does the punishment.`;
+        if (navigator.share) navigator.share({ title: 'Vault campaign', text, url }).catch(() => {});
         else navigator.clipboard.writeText(text + ' ' + url).then(() => toast('Invite copied. Paste it in your group chat.', 'win'), () => toast(url));
         break;
       }
@@ -2992,7 +3009,7 @@
         break;
       }
       case 'cl-leave':
-        if (confirm('Leave this league?')) cloudDo(() => Cloud.leaveLeague(cloud.current), 'You left the league.').then(() => closeLeague());
+        if (confirm('Leave this campaign?')) cloudDo(() => Cloud.leaveLeague(cloud.current), 'You left the campaign.').then(() => closeLeague());
         break;
       case 'cl-prove': {
         ui.sheet = { kind: 'prove-league', league: cloud.current, habit: btn.dataset.h, title: btn.dataset.title, day: Number(btn.dataset.day) };
@@ -3050,7 +3067,7 @@
         Sfx.win(); render(); break;
       }
       case 'lg-new': case 'lg-reset':
-        if (a === 'lg-new' || confirm('End this demo league? Its scores and feed will be deleted.')) { lg = null; saveLeague(); render(); }
+        if (a === 'lg-new' || confirm('End this demo campaign? Its scores and feed will be deleted.')) { lg = null; saveLeague(); render(); }
         break;
       case 'add-chip': {
         const f = btn.closest('form'); if (!f) break;
@@ -3178,7 +3195,7 @@
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form).entries());
     const t = now();
-    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('The Inner Circle is a demo. Start your own league to chat.'); return; }
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('The Inner Circle is a demo. Start your own campaign to chat.'); return; }
 
     switch (form.dataset.form) {
       case 'cf-name': {
@@ -3290,7 +3307,7 @@
           const habits = readHabits(f);
           if (!Cloud.profile()) await ensureSignedIn(f.you);
           return Cloud.createLeague({ name: f.name, tier: f.tier, weeks: Number(f.weeks), habits });
-        }, 'League created. Now invite your friends.').then(g => { if (g) { Sfx.stake(); openLeague(g.id); } });
+        }, 'Campaign created. Now invite your friends.').then(g => { if (g) { Sfx.stake(); openLeague(g.id); } });
         break;
       case 'cloud-invite':
         cloudDo(async () => {
@@ -3325,7 +3342,7 @@
         cloudDo(() => Cloud.postProof(s2.league, s2.habit, s2.day, s2.ch && s2.ch.text, s2.shot)).then(id => {
           if (!id) { render(); return; }
           ui.sheet = null; Camera.stop();
-          payout({ kicker: 'Posted to the league', amount: 10, sub: `${s2.title} · your friends can see it now` });
+          payout({ kicker: 'Posted to the campaign', amount: 10, sub: `${s2.title} · your friends can see it now` });
           Sfx.win(); celebrate(); refreshLeague();
         });
         render();
