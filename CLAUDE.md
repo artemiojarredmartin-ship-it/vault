@@ -134,3 +134,4 @@ v3.21:
 - 5+ campaigns: `.lgx-grid` shows two columns of squares that scroll inside the ring (max-height 300) so the ring doesn't keep growing. Start a campaign sits in `.lgx-tail`.
 - Render: extra streamlines traced both ways through the empty wake right of / below the big ring (stream(..., sgn=-1)).
 - User-facing wording "league(s)" → "campaign(s)" everywhere visible (nav, titles, buttons, toasts, meta). Code names, routes (#/leagues), CSS classes, DB tables and RPCs keep "league".
+v3.21.3 freshCheck(): on load and on return to the front, fetch index.html (no-store); if its app.js?v= is newer than the running one, clear caches, update the SW and reload once (sessionStorage guard).

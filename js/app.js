@@ -3389,5 +3389,23 @@
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !swReloaded) { swReloaded = true; location.reload(); } });
     }
+    // belt and braces: ask the server which version is live; if this page is older, wipe the saved copy and reload once
+    (function freshCheck() {
+      const mine = ((document.querySelector('script[src*="js/app.js"]') || {}).src || '').match(/v=([\d.]+)/);
+      if (!mine || location.hostname === 'localhost') return;
+      const run = () => fetch('./index.html?fresh=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(html => {
+        const live = (html.match(/js\/app\.js\?v=([\d.]+)/) || [])[1];
+        if (!live || live === mine[1]) return;
+        let tried = ''; try { tried = sessionStorage.getItem('vault.fresh') || ''; } catch (e) { /* ignore */ }
+        if (tried === live) return;
+        try { sessionStorage.setItem('vault.fresh', live); } catch (e) { /* ignore */ }
+        Promise.all([
+          'caches' in window ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : null,
+          navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.update().catch(() => {})))) : null
+        ]).finally(() => location.reload());
+      }).catch(() => {});
+      run();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });
+    })();
   })();
 })();
