@@ -1794,7 +1794,7 @@
         <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
       </div>
       <div class="stk-legend" aria-hidden="true" style="--sev:${cfSeverity(c).toFixed(3)}"><span class="lg-k">Intensity</span><span>Light</span><i><b></b></i><span>Elite</span></div>
-      ${c.confirmNone ? noneModal() : ''}${c.openCat ? catPanel(c, 'cf') : ''}
+      ${c.confirmNone ? noneModal() : ''}${c.openCat ? catPanel(c, 'cf') : ''}${c.presetOpen ? presetSheet(c) : ''}
     </section>`;
   }
   function stakesSummary(punishTier, punishText, rewardTier, rewardText) {
@@ -1817,7 +1817,9 @@
     if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
         <label class="cf-q display" for="cf-name">Title your league</label>
         <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Fellas" value="${esc(c.name)}">
-        <button class="primary gilt cf-go" type="submit">Next</button></form>`;
+        <button class="primary gilt cf-go" type="submit">Next</button>
+        <div class="cf-or"><span>or skip the setup</span></div>
+        <button type="button" class="cf-preset-open" data-action="cf-presets"><span class="t">Use a ready-made campaign</span><span class="s">7 focuses, Light to Elite. Everything filled in.</span></button></form>`;
     if (c.step === 1) {
       const [lo, hi] = DUR[c.unit];
       return `<form data-form="cf-dur" class="cf-step">${dots}
@@ -1884,6 +1886,54 @@
       <button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button>
       ${signed ? '' : '<p class="hint">No email or password. Vault remembers you in this browser.</p>'}</form>`;
   }
+
+  // ---------- ready-made campaigns ----------
+  // Seven focuses × four difficulties. Each habit exists at every level in the catalog, so one focus scales cleanly:
+  // Light = 2 habits / 2 weeks, Steady = 3 / 4 weeks, Hard = 3 / 6 weeks, Elite = 4 / 2 months. Stakes scale too.
+  const PRESET_FOCUS = [
+    { id: 'body', name: 'Iron Month', icon: 'move', blurb: 'Move every day and get stronger.', habits: [['move', 'Steps'], ['move', 'Strength'], ['cali', 'Push-ups'], ['move', 'Running']] },
+    { id: 'mind', name: 'Clear Head', icon: 'mind', blurb: 'Calmer mind, less scrolling, more reading.', habits: [['mind', 'Meditation'], ['read', 'Pages'], ['screen', 'Social media'], ['morning', 'Wake-up time']] },
+    { id: 'sleep', name: 'Early Risers', icon: 'sleep', blurb: 'Fix your sleep and own your mornings.', habits: [['sleep', 'Bedtime'], ['morning', 'Wake-up time'], ['screen', 'Screen time'], ['move', 'Walking']] },
+    { id: 'study', name: "Dean's List", icon: 'school', blurb: 'Show up for school every single day.', habits: [['school', 'Study time'], ['school', 'Focus blocks'], ['school', 'Flashcards'], ['read', 'Pages']] },
+    { id: 'offline', name: 'Offline', icon: 'screen', blurb: 'Less phone, more real life.', habits: [['screen', 'Screen time'], ['screen', 'Social media'], ['move', 'Time outside'], ['read', 'Pages']] },
+    { id: 'maker', name: 'Maker Mode', icon: 'create', blurb: 'Build a skill and make things.', habits: [['create', 'Practice a skill'], ['create', 'Creative writing'], ['create', 'Drawing'], ['screen', 'Social media']] },
+    { id: 'reset', name: 'Full Reset', icon: 'read', blurb: 'A bit of everything: body, mind, sleep.', habits: [['move', 'Steps'], ['read', 'Pages'], ['mind', 'Meditation'], ['sleep', 'Bedtime']] },
+  ];
+  const PRESET_LEVEL = {
+    1: { count: 2, unit: 'weeks', n: 2, p: ['mark', 'Buys the next round of coffee'], r: ['sovereign', 'Picks the next restaurant'] },
+    2: { count: 3, unit: 'weeks', n: 4, p: ['mark', 'Cooks dinner for everyone'], r: ['sovereign', 'Chooses the next movie night'] },
+    3: { count: 3, unit: 'weeks', n: 6, p: ['reckoning', 'Does 100 burpees on video'], r: ['gilded', 'Gets a free coffee from everyone'] },
+    4: { count: 4, unit: 'months', n: 2, p: ['ruin', 'Wears a shirt the group picks for a day'], r: ['laurel', 'Skips their chores for a week'] },
+  };
+  function presetOf(focus, level) {
+    const L = PRESET_LEVEL[level];
+    const habits = focus.habits.slice(0, L.count).map(([cat, name]) => {
+      const c = Content.CATALOG.find(x => x.id === cat), hab = c ? c.habits.findIndex(h => h.name === name) : -1;
+      const lv = hab >= 0 ? (c.habits[hab].levels.find(x => x[0] === level) || c.habits[hab].levels.find(x => x[0] >= level) || c.habits[hab].levels.slice(-1)[0]) : null;
+      return lv ? { cat, hab, level: lv[0], title: lv[1] } : null;
+    }).filter(Boolean);
+    return { focus, level, L, habits };
+  }
+  function presetSheet(c) {
+    const lv = c.presetLevel || 2;
+    const cards = PRESET_FOCUS.map(f => {
+      const pr = presetOf(f, lv);
+      return `<li><button type="button" class="pre-card" data-action="cf-preset" data-f="${f.id}" data-l="${lv}">
+        <span class="pre-top"><span class="pre-ico">${ICON[f.icon] || ''}</span><strong class="display">${esc(f.name)}</strong>${PIPS(lv)}</span>
+        <span class="pre-blurb">${esc(f.blurb)}</span>
+        <span class="pre-habits">${pr.habits.map(h => `<span>${esc(h.title)}</span>`).join('')}</span>
+        <span class="pre-meta num">${durLabel(pr.L.n, pr.L.unit)} · ${plural(pr.habits.length, 'habit')} · load ${League.dailyLoad(pr.habits)}</span>
+        <span class="pre-stake">Last place: ${esc(pr.L.p[1].toLowerCase())}</span>
+        <span class="pre-use">Use this</span></button></li>`;
+    }).join('');
+    return `<div class="sheet-backdrop" data-action="cf-presets-close"><div class="sheet pre-sheet" role="dialog" aria-modal="true" aria-labelledby="pre-h">
+      <div class="pre-head"><h2 id="pre-h" class="display">Ready-made campaigns</h2>
+        <button class="ghost close" data-action="cf-presets-close" aria-label="Close">${ICON.x}</button></div>
+      <p class="pre-sub">Pick a difficulty, then a focus. Everything is filled in for you: length, habits, minimum level and stakes. You can still change any of it.</p>
+      <div class="pre-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lv === l}" class="${lv === l ? 'on' : ''}" data-action="cf-preset-lv" data-l="${l}">${PIPS(l)}<strong>${Content.LEVEL_NAMES[l]}</strong><small>${LV_SUB[l]}</small></button>`).join('')}</div>
+      <ul class="pre-list">${cards}</ul></div></div>`;
+  }
+
   function noneModal() {
     return `<div class="modal-back" data-action="cf-none-cancel"><div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="none-h" aria-describedby="none-p">
       <div class="modal-ico">${ICON.neither}</div><h2 id="none-h" class="display">Are you sure?</h2>
@@ -2685,6 +2735,20 @@
       case 'tour-back': if (tour && tour.i) { tour.i--; tourStep(); } break;
       case 'tour-end': endTour(); break;
       case 'hero-code': { ui.heroCode = true; render(); const i = app.querySelector('.halo-code input'); if (i) i.focus(); break; }
+      case 'cf-presets': { ui.cf.presetOpen = true; ui.cf.presetLevel = ui.cf.presetLevel || 2; render(); break; }
+      case 'cf-presets-close': { if (btn.classList.contains('sheet-backdrop') && e.target !== btn) break; ui.cf.presetOpen = false; render(); break; }
+      case 'cf-preset-lv': { ui.cf.presetLevel = Number(btn.dataset.l); ui.noStagger = true; render(); break; }
+      case 'cf-preset': {
+        const c = ui.cf, f = PRESET_FOCUS.find(x => x.id === btn.dataset.f), lv = Number(btn.dataset.l);
+        if (!f) break;
+        const pr = presetOf(f, lv), nameEl = document.getElementById('cf-name'), typed = nameEl ? nameEl.value.trim() : '';
+        Object.assign(c, { name: typed || c.name || f.name, unit: pr.L.unit, n: pr.L.n, count: pr.habits.length, minLevel: lv, habits: pr.habits,
+          pick: { p: true, r: true, none: false }, punish: { tier: pr.L.p[0], text: pr.L.p[1] }, reward: { tier: pr.L.r[0], text: pr.L.r[1] },
+          sdone: { p: true, r: true }, terms: false, presetOpen: false, preset: f.id, step: 3, reached: 3 });
+        render(); Sfx.chip(); toast(`${f.name} loaded. Check the stakes, tick the box, then finalize.`);
+        if (window.Stack) { window.Stack.step(3); window.Stack.severity(cfSeverity(c)); stackTexts(); }
+        break;
+      }
       case 'cf-min': { const c = ui.cf; c.minLevel = Number(btn.dataset.l); c.habits = c.habits.filter(h => h.level >= c.minLevel); ui.noStagger = true; render(); Sfx.chip(); break; }
       case 'hp-own-level': { const st = pickerState(btn.dataset.ctx); st.customLevel = Number(btn.dataset.l); ui.noStagger = true; render(); break; }
       case 'hp-own-add': {
