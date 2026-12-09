@@ -2273,3 +2273,16 @@ body.hero-home main.wrap { padding-bottom: 0; }
   body.hero-home .halo-hero .halo-copy { bottom: calc(3% + 8rem); }
   body.hero-home .halo-hero .halo-title { font-size: clamp(1.45rem, 6.6vw, 1.9rem); }
 }
+
+/* v3.15 My leagues background: the scratched stone texture, washed evenly with the brand red */
+.lgx { background: #070606 url("../assets/bg/leagues-texture.webp?v=1") center / cover no-repeat; }
+.lgx-bg { inset: 0; filter: none; opacity: .55; mix-blend-mode: color; background: linear-gradient(#ff3b2f, #ff3b2f); }
+.lgx-bg i { display: none; }
+/* a second, soft red glow so the colour sits in the texture rather than on top of it */
+.lgx-bg::after { content: ""; position: absolute; inset: 0; mix-blend-mode: normal; }
+.lgx::before { background:
+    linear-gradient(rgba(0, 0, 0, .18), rgba(0, 0, 0, .18)),
+    radial-gradient(42% 70% at 50% 46%, rgba(0, 0, 0, .55), rgba(0, 0, 0, .15) 75%, transparent),
+    radial-gradient(130% 100% at 50% 50%, transparent 60%, rgba(0, 0, 0, .55)); mix-blend-mode: normal; }
+.lgx-box { background: rgba(0, 0, 0, .42); }
+.lgx-new .lgx-box { box-shadow: 14px 12px 0 -1px #0a0606, 14px 12px 0 0 var(--hair-lo); background: rgba(0, 0, 0, .55); }
