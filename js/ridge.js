@@ -126,6 +126,8 @@ function frameCam(R, t) {
   const needW = (R.span * (board ? (R.w < 700 ? 0.6 : 0.45) : 0.5) / (R.keep || 1)) / Math.tan(fovH / 2);
   const needH = (Math.max(board ? 6.4 : 0, R.top) * (board ? 0.92 : 1.0)) / Math.tan(R.camera.fov * Math.PI / 360);
   const dist = Math.max(needW, needH, board ? 11 : 8);
+  // the credits chart: when the box is wider than the strands, stretch them so day 1 and the last day meet the box edges
+  if (!board) { const k = Math.max(1, Math.min(3, dist * Math.tan(fovH / 2) * 0.96 / (TX + 0.5))); R.sx = k; if (R.pts) R.pts.scale.x = k; if (R.lines) R.lines.scale.x = k; }
   R.mx += (R.tx - R.mx) * 0.04; R.my += (R.ty - R.my) * 0.04;
   const sway = reduced ? 0 : Math.sin(t * 0.07) * (board ? 0.1 : 0.05);
   const a = sway + R.mx * (board ? 0.12 : 0.06), el = (board ? 0.2 : 0.3) - R.my * 0.05;
@@ -257,7 +259,7 @@ function pickLane(R, cx, cy) {
     if (j % 2) return;                                     // skip the faint "days to play" guides
     const a = ln.geometry.attributes.position, sy = R.lines.scale.y;
     for (let k = 0; k < a.count; k += 4) {
-      tmp.set(a.getX(k), a.getY(k) * sy, a.getZ(k)).project(R.camera);
+      tmp.set(a.getX(k) * (R.sx || 1), a.getY(k) * sy, a.getZ(k)).project(R.camera);
       const dx = (tmp.x + 1) / 2 * R.w - px, dy = (1 - tmp.y) / 2 * R.h - py, d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = j / 2; }
     }
@@ -352,7 +354,7 @@ function draw(R, t) {
   }
 }
 function loop(R) {
-  if (!R.running) return;
+  if (!R.running) { R.raf = 0; return; }
   if (!R.vis || document.hidden) { R.raf = 0; return; }
   const t = (performance.now() - T0) / 1000;
   frameCam(R, t); draw(R, t);
@@ -372,7 +374,7 @@ function attach(el, data) {
   if (R.el !== el || !el.contains(R.canvas)) {
     if (R.el) { R.ro.unobserve(R.el); R.io.unobserve(R.el); }
     const fresh = R.el === null || !document.body.contains(R.el);
-    R.el = el; el.appendChild(R.canvas);
+    R.el = el; el.appendChild(R.canvas); R.vis = true; if (R.raf) { cancelAnimationFrame(R.raf); R.raf = 0; }
     R.ro.observe(el); R.io.observe(el);
     // first open of the page: the range rises; a re-render inside the page keeps it standing
     if (fresh && !reduced) { R.growT = performance.now(); R.mat.uniforms.uGrow.value = 0; if (kind === 'board') R.hCur.fill(0); }
@@ -383,7 +385,7 @@ function attach(el, data) {
   requestAnimationFrame(() => el.classList.add('on'));
   kick(R);
 }
-function detach() { Object.values(inst).forEach(R => { R.running = false; if (R.el) { R.ro.unobserve(R.el); R.io.unobserve(R.el); } R.el = null; }); }
+function detach() { Object.values(inst).forEach(R => { R.running = false; if (R.raf) cancelAnimationFrame(R.raf); R.raf = 0; if (R.el) { R.ro.unobserve(R.el); R.io.unobserve(R.el); } R.el = null; }); }
 
 document.addEventListener('visibilitychange', () => Object.values(inst).forEach(kick));
 window.Ridge = { attach, detach };

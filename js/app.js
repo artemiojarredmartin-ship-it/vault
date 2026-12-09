@@ -2126,12 +2126,12 @@
   // A few spotlighted stops over the real screen. Opens once per kind (lobby, live) and from "How it works".
   const TOURS = {
     live: [
-      ['.rd-stage', 'One peak per player', 'The taller the peak, the better that player is doing. Your peak is red. Tap any name for their stats.'],
-      ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings. Everyone starts with the same credits; win your daily matchup to take credits from your rival.'],
+      ['.rd-stage', 'One peak per player', 'Peaks grow each day a player clears every habit and shrink when they miss. Your peak is red. Tap any name for their stats.'],
+      ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings.'],
       ['.rd-today', 'Your job today', 'Prove each of your habits with a live photo before midnight. This bar always shows what is left.'],
-      ['.rd2-you', 'Your matchup', 'Your list and your rival\'s, side by side. Load shows how hard each list is (Light 1 to Elite 4 per habit), so you can see it is a fair fight.'],
-      ['.rd2-mu', "Today's matchups", 'Every day you are paired with one rival. Clear all your habits while they miss and you take their credits. The key below shows every outcome.'],
-      ['.rd2-trend', 'Credits over time', 'Each colour is a player. Tap a strand or a name to open their stats.'],
+      ['.rd2-trend', 'Credits over time', `Credits are the score. Clear your list: +${League.STAKE}. Miss one habit: −${League.STAKE}. Most credits at the end wins.`],
+      ['.rd2-you', 'Your matchup', 'Your rival for today and your list. Load shows how hard each list is (Light 1 to Elite 4 per habit), so you can see it is a fair fight.'],
+      ['.rd2-mu', 'Everyone today', 'Every pair in the league, filling up as habits get proved. You get a new rival every day.'],
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
     ],
     lobby: [
@@ -2286,51 +2286,59 @@
   }
 
   function matchBand(v, nameOf) {
-    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
+    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null }, K = League.STAKE;
     const mm = (id) => v.members.find(m => m.id === id);
     const done = (id) => v.provedToday(id, day).length, need = (id) => mm(id).habits.length;
     const t = trendData(v, nameOf); ui.rd = Object.assign(ui.rd || {}, { trend: t });
     const dayTicks = [1, Math.round(t.span / 2), t.span];
-    const trend = `<div class="rd2-trend"><div class="rd-hrow"><h2 class="rd-h">Credits over time</h2><span class="rd-sub num">Day ${pad2(Math.min(v.day + 1, v.days))} of ${pad2(v.days)}</span></div>
+    // ---- credits over time: the score of the whole campaign, so it leads ----
+    const myC = v.chips[myId], rk = rankOf(v, myId), dl = lastDelta(v, myId), n = v.members.length;
+    const leader = v.rows[0], gap = leader && leader.id !== myId ? leader.chips - myC : 0;
+    const ord = (x) => x + (x % 10 === 1 && x % 100 !== 11 ? 'st' : x % 10 === 2 && x % 100 !== 12 ? 'nd' : x % 10 === 3 && x % 100 !== 13 ? 'rd' : 'th');
+    const why = `Credits are the score. Clear your list each day to gain them, miss and you lose them. Most credits on day ${v.days} wins${v.punishText ? `; last place ${esc(v.punishText.charAt(0).toLowerCase() + v.punishText.slice(1))}` : ''}.`;
+    const trend = `<div class="rd2-trend"><div class="ct-head">
+        <div><h2 class="ct-title">Credits over time</h2><p class="ct-why">${why}</p></div>
+        <dl class="ct-me">
+          <div><dt>Your credits</dt><dd class="num big">${fmtCredits(myC)}</dd></div>
+          <div><dt>Place</dt><dd class="num">${ord(rk)}<em>/${n}</em></dd></div>
+          <div><dt>Last day</dt><dd class="num ${dl > 0 ? 'pos' : dl < 0 ? 'neg' : ''}">${dl == null ? '·' : dl > 0 ? `+${dl}` : dl}</dd></div>
+          <div><dt>${gap > 0 ? 'Behind 1st' : 'Lead'}</dt><dd class="num">${gap > 0 ? gap : (v.rows[1] ? myC - v.rows[1].chips : 0)}</dd></div>
+        </dl></div>
       <div class="rd-tbox"><div class="rd-tstage" data-keep data-ridge="trend"></div><div class="rd-lanes" data-keep></div></div>
       <div class="rd-days num" aria-hidden="true">${dayTicks.map(x => `<span>Day ${x}</span>`).join('')}</div>
-      <p class="rd-note">Tap a strand or a name to see that player's stats.</p></div>`;
+      <p class="rd-note">Each strand is a player. Tap a name to see their stats.</p></div>`;
     if (v.finished) return `<section class="rd2 solo">${trend}</section>`;
+    // ---- your matchup: one rival, one line on what's at stake, your list ----
     const pair = sched.pairs.find(p => p.includes(myId));
     const opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
-    const mine = v.provedToday(myId, day), cleared = mine.length === need(myId);
+    const mine = v.provedToday(myId, day), left = need(myId) - mine.length, cleared = left === 0;
     const theirs = opp ? done(opp) === need(opp) : false;
-    const status = !opp ? (cleared ? 'Bye day, cleared. Your credits are safe.' : 'Bye day. Clear your habits to keep your credits.')
-      : cleared && theirs ? 'You both cleared. You both gain.' : cleared ? `You've cleared. If ${nameOf(opp)} misses, you take ${League.STAKE} credits.`
-      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} credits.` : `Clear every habit today to win ${League.STAKE} credits from ${opp ? nameOf(opp) : 'them'}.`;
+    const headline = !opp ? (cleared ? 'Bye day, and you cleared. Credits safe.' : `No rival today. Clear your list to keep your credits.`)
+      : cleared ? (theirs ? `You both cleared. +${K} each.` : `Cleared. You're +${K} today${opp ? `, ${nameOf(opp)} still has ${need(opp) - done(opp)} to go` : ''}.`)
+      : `Prove ${plural(left, 'more habit')} to take +${K} today.`;
     const habits = meM(v).habits.map(h => {
       const ok = mine.includes(h.id);
       return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}
         ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `<button class="rd-prove" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
     }).join('');
     const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld">Load <span class="num">${LOAD(mm(id).habits)}</span></small></span>`;
-    const lA = LOAD(meM(v).habits), lB = opp ? LOAD(mm(opp).habits) : 0;
-    const fair = !opp ? '' : `<p class="rd-fair"><span>Daily load</span><b class="num">${lA}</b><i>vs</i><b class="num">${lB}</b><em>${lA === lB ? 'Even fight' : lA > lB ? `Your list is ${lA - lB} harder` : `${nameOf(opp)}'s list is ${lB - lA} harder`}</em></p>`;
     const oppProved = opp ? v.provedToday(opp, day) : [];
-    const rival = !opp ? '' : `<h3 class="rd-keyh">${nameOf(opp)}'s list today</h3><ul class="rd-habits rival">${mm(opp).habits.map(h => { const ok = oppProved.includes(h.id);
-      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<span class="hd ${ok ? '' : 'wait'}">${ok ? ICON.check + 'Proved' : 'Not yet'}</span></li>`; }).join('')}</ul>`;
+    const rival = !opp ? '' : `<p class="mu-rival"><span>${nameOf(opp)}</span>${mm(opp).habits.map(h => `<i class="${oppProved.includes(h.id) ? 'ok' : ''}">${esc(h.title)}</i>`).join('')}</p>`;
     const you = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Your matchup</h2><span class="rd-sub">Today</span></div>
-      <p class="rd-lede">You against one rival. Whoever proves every habit wins the day. Load is how hard each list is: Light 1, Steady 2, Hard 3, Elite 4 per habit.</p>
       <div class="rd-vs">${side(myId)}<i>${opp ? 'vs' : 'bye'}</i>${opp ? side(opp) : ''}</div>
-      ${fair}<p class="rd-status">${status}</p>
-      <h3 class="rd-keyh">Your list today</h3><ul class="rd-habits">${habits}</ul>${rival}</div>`;
-    const row = (a, b) => {
-      const ca = done(a) === need(a), cb = done(b) === need(b);
-      return `<li class="${a === myId || b === myId ? 'me' : ''}"><span class="mu-a ${ca ? 'ok' : ''}">${nameOf(a)}<em class="num">${done(a)}/${need(a)}</em></span>
-        <i class="mu-x"></i><span class="mu-b ${cb ? 'ok' : ''}"><em class="num">${done(b)}/${need(b)}</em>${nameOf(b)}</span>
-        <small class="mu-ld num" aria-label="Daily load">Load ${LOAD(mm(a).habits)} · ${LOAD(mm(b).habits)}</small></li>`;
-    };
-    const list = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Today's matchups</h2><span class="rd-sub num">${pad2(sched.pairs.length)}</span></div>
-      <p class="rd-lede">Everyone's head-to-head today: habits proved so far, and how hard each list is.</p>
-      <ol class="rd-mus">${sched.pairs.map(([a, b]) => row(a, b)).join('')}${sched.bye ? `<li class="bye"><span class="mu-a">${nameOf(sched.bye)}<em class="num">${done(sched.bye)}/${need(sched.bye)}</em></span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>
-      <h3 class="rd-keyh">How a day scores</h3>${scoreKey()}
-      <p class="rd-note">Clear means every one of your habits proved today. Results settle at midnight.</p></div>`;
-    return `<section class="rd2">${you}${trend}${list}</section>`;
+      <p class="mu-head">${headline}</p>
+      <dl class="mu-stakes"><div class="w"><dt>Clear every habit</dt><dd class="num">+${K}</dd></div><div class="l"><dt>Miss even one</dt><dd class="num">−${K}</dd></div></dl>
+      <ul class="rd-habits">${habits}</ul>${rival}</div>`;
+    // ---- everyone's matchups: who's ahead in each pair, as filling bars ----
+    const bar = (id) => `<span class="mu-bar" aria-hidden="true">${mm(id).habits.map((h, k) => `<i class="${k < done(id) ? 'on' : ''}"></i>`).join('')}</span>`;
+    const row = (a, b) => `<li class="${a === myId || b === myId ? 'me' : ''}">
+        <span class="mu-a ${done(a) === need(a) ? 'ok' : ''}"><b>${nameOf(a)}</b>${bar(a)}</span><i class="mu-x">vs</i>
+        <span class="mu-b ${done(b) === need(b) ? 'ok' : ''}">${bar(b)}<b>${nameOf(b)}</b></span></li>`;
+    const list = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Everyone today</h2><span class="rd-sub num">${pad2(sched.pairs.length)} pairs</span></div>
+      <p class="rd-lede">New rival every day. Bars fill as habits get proved.</p>
+      <ol class="rd-mus">${sched.pairs.map(([a, b]) => row(a, b)).join('')}${sched.bye ? `<li class="bye"><span class="mu-a"><b>${nameOf(sched.bye)}</b>${bar(sched.bye)}</span><i class="mu-x"></i><span class="mu-b"><b>Bye</b></span></li>` : ''}</ol>
+      <p class="rd-note">Results lock at midnight.</p></div>`;
+    return `<section class="rd2">${trend}${you}${list}</section>`;
   }
 
   function statsBand(v, nameOf) {
