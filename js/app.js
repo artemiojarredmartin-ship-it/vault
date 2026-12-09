@@ -503,6 +503,8 @@
     }
     Storage.save(state);
     ui.lgMode = null; cloud.current = null;
+    // first time through: straight into the demo league and its walkthrough
+    if (!demoSeen()) { markDemo(); ui.demoTour = true; go('#/leagues/example'); window.scrollTo({ top: 0 }); return; }
     setTab('league');
     window.scrollTo({ top: 0 });
     playIntro(); // the cinematic reveal, straight after the setup questions
@@ -2201,7 +2203,7 @@
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
     ],
     demo: [
-      ['.rd-meta', 'Welcome to The Inner Circle', 'A demo campaign: 8 players, day 14 of 28. Look around, nothing here is real. This is what a good campaign looks like.'],
+      ['.rd', 'Welcome to The Inner Circle', 'A demo campaign with 8 players, halfway through 28 days. Every peak is a player and its height is how disciplined they have been. This is what a good league looks like.'],
       ['.rd-stage', 'One peak per player', 'Peaks grow each day a player clears every habit and shrink when they miss. Your peak is red. Tap any name for their stats.'],
       ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings.'],
       ['.rd-today', 'Today\'s tasks', 'Your list for today. Open it to see each habit, what it is worth and what is left. Prove each one with a live photo before midnight.'],
@@ -2254,15 +2256,16 @@
     Object.assign(spot.style, { left: Math.max(6, r.left - pad) + 'px', top: top + 'px', width: Math.min(vw - 12, r.width + pad * 2) + 'px', height: Math.max(40, bottom - top) + 'px' });
     const cw = card.offsetWidth, ch = card.offsetHeight;
     let y = bottom + 14; if (y + ch > vh - 12) y = top - ch - 14; if (y < 12) y = Math.max(12, vh - ch - 16);
+    if (r.height > vh * 0.7) y = Math.min(vh - ch - 16, 76);   // a whole-screen stop (the demo poster): keep the card up top, off the peaks
     const x = Math.min(vw - cw - 12, Math.max(12, r.left + r.width / 2 - cw / 2));
     card.style.left = x + "px"; card.style.top = y + "px";
   }
   addEventListener('resize', tourPlace); addEventListener('scroll', () => { if (tour) requestAnimationFrame(tourPlace); }, { passive: true });
   addEventListener('keydown', (e) => { if (!tour) return; if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight') { if (tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } } else if (e.key === 'ArrowLeft' && tour.i) { tour.i--; tourStep(); } });
-  function demoSeen() { try { return !!localStorage.getItem('vault.demo'); } catch (e) { return true; } }
-  function markDemo() { try { localStorage.setItem('vault.demo', '1'); } catch (e) { /* private mode */ } }
+  function demoSeen() { try { return !!localStorage.getItem('vault.demo2'); } catch (e) { return true; } }
+  function markDemo() { try { localStorage.setItem('vault.demo2', '1'); } catch (e) { /* private mode */ } }
   function maybeTour() {
-    if (ui.roomId === EXAMPLE_ID && ui.demoTour && !ui.roomSub && app.querySelector('.rd-meta')) {
+    if (ui.roomId === EXAMPLE_ID && ui.demoTour && !ui.roomSub && app.querySelector('.rd')) {
       ui.demoTour = false; clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour) startTour('demo'); }, 1800); return;
     }
     if (ui.roomId === EXAMPLE_ID) return;

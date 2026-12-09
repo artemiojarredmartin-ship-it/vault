@@ -2404,3 +2404,5 @@ a.rt-go .num { opacity: .65; }
   .tk-go, .tk-done { grid-column: 2; justify-self: start; }
   .tk-t span { flex-wrap: wrap; white-space: nowrap; }
 }
+/* v3.20.3 walkthrough dims less, so the demo league stays readable behind it */
+.tour-spot { box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 30px rgba(243, 234, 210, .12) inset; }
