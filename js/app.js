@@ -1451,11 +1451,11 @@
     setHeaderHeight();
     animateCounts();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
+    else if (tour) endTour();
+    else if (window.Ridge) window.Ridge.detach();
     if (ui.tab === 'leagues') { fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
     const fv = app.querySelector('.lgx-vid');
     if (fv) { fv.muted = true; if (matchMedia('(prefers-reduced-motion: reduce)').matches) fv.pause(); else if (fv.paused) fv.play().catch(() => {}); }
-    else if (tour) endTour();
-    else if (window.Ridge) window.Ridge.detach();
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;

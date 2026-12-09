@@ -93,6 +93,9 @@ function create(kind) {
     R.canvas.addEventListener('pointerleave', () => hoverLane(R, -1));
     R.canvas.addEventListener('click', (e) => { const i = pickLane(R, e.clientX, e.clientY); if (i >= 0) dispatchEvent(new CustomEvent('ridge-pick', { detail: { id: R.laneIds[i] } })); });
   }
+  // phones drop WebGL when memory is tight; let it come back and redraw instead of staying blank
+  R.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
+  R.canvas.addEventListener('webglcontextrestored', () => { R.last = 0; if (R.data) { if (kind === 'board') setBoard(R, R.data); else setTrend(R, R.data); } paint(R); kick(R); }, false);
   R.ro = new ResizeObserver(() => size(R));
   R.io = new IntersectionObserver(es => { R.vis = es[0].isIntersecting; if (R.vis) kick(R); }, { rootMargin: '120px' });
   R.vis = true;
@@ -356,12 +359,27 @@ function draw(R, t) {
 function loop(R) {
   if (!R.running) { R.raf = 0; return; }
   if (!R.vis || document.hidden) { R.raf = 0; return; }
-  const t = (performance.now() - T0) / 1000;
-  frameCam(R, t); draw(R, t);
+  paint(R);
   const settled = reduced && Math.abs(R.mx - R.tx) < 0.002 && Math.abs(R.my - R.ty) < 0.002;
   R.raf = settled ? 0 : requestAnimationFrame(() => loop(R));
 }
 function kick(R) { if (R.running && !R.raf) R.raf = requestAnimationFrame(() => loop(R)); }
+// one frame right now, without waiting for the browser's animation clock
+function paint(R) {
+  if (!R.ok || !R.el) return;
+  try { const t = (performance.now() - T0) / 1000; frameCam(R, t); draw(R, t); R.last = performance.now(); } catch (e) { console.warn("ridge paint", e); }
+}
+// Safety net: if frames stop arriving (page opened in the background, a paused animation clock, a missed
+// visibility event) the range would sit flat. Every ~0.7 s, any attached range that hasn't drawn lately draws itself.
+setInterval(() => Object.values(inst).forEach(R => {
+  if (!R.running || !R.el || !document.body.contains(R.el)) return;
+  if (performance.now() - (R.last || 0) < 900) return;
+  const r = R.el.getBoundingClientRect();
+  if (r.bottom > -120 && r.top < innerHeight + 120) R.vis = true;
+  if (R.w < 2 || Math.abs(R.w - r.width) > 1 || Math.abs(R.h - r.height) > 1) size(R);
+  R.el.classList.add('on');
+  paint(R); if (R.raf) { cancelAnimationFrame(R.raf); R.raf = 0; } kick(R);
+}), 700);
 const T0 = performance.now();
 
 const inst = {};
@@ -379,14 +397,16 @@ function attach(el, data) {
     // first open of the page: the range rises; a re-render inside the page keeps it standing
     if (fresh && !reduced) { R.growT = performance.now(); R.mat.uniforms.uGrow.value = 0; if (kind === 'board') R.hCur.fill(0); }
   }
+  R.data = data || {};
   if (kind === 'board') setBoard(R, data || {}); else setTrend(R, data || {});
   R.running = true;
   size(R);
-  requestAnimationFrame(() => el.classList.add('on'));
+  paint(R);                                   // draw straight away, even before the first animation frame
+  requestAnimationFrame(() => el.classList.add('on')); setTimeout(() => el.classList.add('on'), 120);
   kick(R);
 }
 function detach() { Object.values(inst).forEach(R => { R.running = false; if (R.raf) cancelAnimationFrame(R.raf); R.raf = 0; if (R.el) { R.ro.unobserve(R.el); R.io.unobserve(R.el); } R.el = null; }); }
 
 document.addEventListener('visibilitychange', () => Object.values(inst).forEach(kick));
-window.Ridge = { attach, detach };
+window.Ridge = { attach, detach, _inst: inst };
 window.dispatchEvent(new Event('ridge-ready'));
