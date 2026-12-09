@@ -2067,3 +2067,42 @@ body.touring { overflow-x: hidden; }
 .pre-list > li { display: block; min-width: 0; }
 .pre-card { width: 100%; }
 .pre-list { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); }
+
+/* ---- v3.11 home: one steady reveal rhythm ----
+   Every element comes in the same way (fade + 10px rise), at the same speed, the same gap apart, in the original order.
+   Hero after the loading screen: lines, headline, mark, frame, button, scroll cue, chapter numbers.
+   Each scroll chapter: number, title lines, text, data rows / button. */
+:root { --rv: 1.2s; --rv-gap: .16s; --rv-ease: cubic-bezier(.22, .8, .24, 1); }
+@keyframes rv-in { from { opacity: 0; transform: translateY(10px); } }
+.halo-hero .halo-lines { animation: halo-fade var(--rv) var(--rv-ease) .2s both; }
+.halo-hero .halo-copy { animation: rv-in var(--rv) var(--rv-ease) calc(.4s + var(--rv-gap) * 1) both; }
+.halo-hero .halo-mark { animation: rv-in var(--rv) var(--rv-ease) calc(.4s + var(--rv-gap) * 2) both; }
+.halo-hero .halo-frame { animation: halo-fade var(--rv) var(--rv-ease) calc(.4s + var(--rv-gap) * 3) both; }
+.halo-hero .halo-act { animation: rv-in var(--rv) var(--rv-ease) calc(.4s + var(--rv-gap) * 4) both; }
+.halo-scroll .hs-cue { animation: rv-in var(--rv) var(--rv-ease) calc(.4s + var(--rv-gap) * 5) both; }
+.hs-rail button { animation: rv-in var(--rv) var(--rv-ease) both; animation-delay: calc(.4s + var(--rv-gap) * (6 + var(--k, 0))); }
+body.intro-reveal .hstill .anim { animation-duration: var(--rv); }
+
+/* leaving a chapter: everything fades together, quickly and evenly */
+.hs-ch .hs-kick, .hs-ch .hs-body, .hs-ch .hs-act { transform: translateY(10px); filter: none; transition: opacity .4s var(--rv-ease), transform .4s var(--rv-ease); }
+.hs-ch .hs-ln > span { transition: transform .4s var(--rv-ease); }
+.hs-ch .hs-row { transform: translateY(10px); transition: opacity .4s var(--rv-ease), transform .4s var(--rv-ease); }
+.hs-ch .hs-row::before { transition: transform .4s var(--rv-ease); }
+.halo-scroll .halo-copy > * { transition: opacity .4s var(--rv-ease), transform .4s var(--rv-ease), filter .4s var(--rv-ease); }
+/* entering: one item every --rv-gap, each taking --rv (kick 0, title lines 1-2, text 3, rows 4+, button after the text) */
+.hs-ch .hs-kick { --dl: 0s; }
+.hs-ch .hs-body { --dl: calc(var(--rv-gap) * 3); }
+.hs-ch .hs-act { --dl: calc(var(--rv-gap) * 4); }
+.halo-scroll[data-ch="1"] [data-i="1"] :is(.hs-kick, .hs-body, .hs-act), .halo-scroll[data-ch="2"] [data-i="2"] :is(.hs-kick, .hs-body, .hs-act),
+.halo-scroll[data-ch="3"] [data-i="3"] :is(.hs-kick, .hs-body, .hs-act), .halo-scroll[data-ch="4"] [data-i="4"] :is(.hs-kick, .hs-body, .hs-act) {
+  transition: opacity var(--rv) var(--rv-ease) var(--dl, 0s), transform var(--rv) var(--rv-ease) var(--dl, 0s); }
+.halo-scroll[data-ch="1"] [data-i="1"] .hs-ln > span, .halo-scroll[data-ch="2"] [data-i="2"] .hs-ln > span,
+.halo-scroll[data-ch="3"] [data-i="3"] .hs-ln > span, .halo-scroll[data-ch="4"] [data-i="4"] .hs-ln > span { transition: transform var(--rv) var(--rv-ease) calc(var(--rv-gap) * (1 + var(--j))); }
+.halo-scroll[data-ch="1"] [data-i="1"] .hs-row, .halo-scroll[data-ch="2"] [data-i="2"] .hs-row,
+.halo-scroll[data-ch="3"] [data-i="3"] .hs-row, .halo-scroll[data-ch="4"] [data-i="4"] .hs-row { transform: none; transition: opacity var(--rv) var(--rv-ease) calc(var(--rv-gap) * (4 + var(--j))), transform var(--rv) var(--rv-ease) calc(var(--rv-gap) * (4 + var(--j))); }
+.halo-scroll[data-ch="1"] [data-i="1"] .hs-row::before, .halo-scroll[data-ch="2"] [data-i="2"] .hs-row::before,
+.halo-scroll[data-ch="3"] [data-i="3"] .hs-row::before, .halo-scroll[data-ch="4"] [data-i="4"] .hs-row::before { transition: transform var(--rv) var(--rv-ease) calc(var(--rv-gap) * (4 + var(--j))); }
+@media (prefers-reduced-motion: reduce) {
+  .halo-hero .halo-lines, .halo-hero .halo-copy, .halo-hero .halo-mark, .halo-hero .halo-frame, .halo-hero .halo-act, .halo-scroll .hs-cue, .hs-rail button { animation: none; }
+  .hs-ch *, .hs-ch .hs-ln > span, .hs-ch .hs-row, .hs-ch .hs-row::before { transition-duration: .01s !important; transition-delay: 0s !important; transform: none !important; }
+}
