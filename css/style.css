@@ -2106,3 +2106,12 @@ body.intro-reveal .hstill .anim { animation-duration: var(--rv); }
   .halo-hero .halo-lines, .halo-hero .halo-copy, .halo-hero .halo-mark, .halo-hero .halo-frame, .halo-hero .halo-act, .halo-scroll .hs-cue, .hs-rail button { animation: none; }
   .hs-ch *, .hs-ch .hs-ln > span, .hs-ch .hs-row, .hs-ch .hs-row::before { transition-duration: .01s !important; transition-delay: 0s !important; transform: none !important; }
 }
+
+/* ---- v3.11 example league in My leagues ---- */
+.lg-ex { margin-top: 2.4rem; }
+.lg-exh { display: flex; align-items: center; gap: .8rem; margin: 0 0 .8rem; font: 400 .6rem/1.4 var(--font); letter-spacing: .06em; color: var(--text-2); }
+.lg-exh span { padding: .3rem .5rem; border: 1px solid var(--line-3); font: 400 .52rem/1 var(--display); letter-spacing: .16em; color: var(--metal-hi); }
+.lg-card-ex { border-style: dashed; }
+.rd-extag { display: inline-block; vertical-align: middle; margin-left: .9rem; padding: .35rem .55rem; border: 1px solid rgba(243, 234, 210, .35); font: 400 .5rem/1 var(--display); letter-spacing: .18em; color: var(--cream); transform: translateY(-.25em); }
+.rd-stage, .rd-tags { top: 19%; }
+@media (max-width: 760px) { .rd-stage, .rd-tags { top: auto; } }

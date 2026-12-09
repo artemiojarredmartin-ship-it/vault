@@ -893,7 +893,7 @@
   const cloud = { ready: false, booting: false, leagues: null, current: null, data: null, photos: {}, joinCode: null, preview: null, preview2: null, previewErr: null, busy: false, summ: {}, summLoading: {}, seen: {}, loadErr: null, opening: null };
   // ?mock (or ?mock=lobby) opens #/leagues/mock: a sample campaign for checking the league screen offline
   const MOCK = /[?&]mock(=lobby)?\b/.exec(location.search);
-  const me = () => (MOCK && ui.roomId === 'mock') ? 'u1' : (Cloud.me() || {}).id;
+  const me = () => ((MOCK && ui.roomId === 'mock') || (ui.tab === 'room' && ui.roomId === 'example')) ? 'u1' : (Cloud.me() || {}).id;
   const GOAL_IDEAS = ['Up by 7am', 'Gym 45 min', '8k steps', 'Read 20 pages', 'Study 1 hour', 'No phone after 11pm', 'Drink 2L water', 'In bed by 11', 'Practice 30 min'];
   // Goal helper: up to 3 habits, 10 credits a day split across them.
   const habitInputs = () => {
@@ -1639,6 +1639,7 @@
     if (h === '/leagues/new') return { tab: 'create' };
     if ((m = /^\/leagues\/([0-9a-f-]{36})$/.exec(h))) return { tab: 'room', id: m[1] };
     if (h === '/leagues/mock' && MOCK) return { tab: 'room', id: 'mock' };
+    if (h === '/leagues/example') return { tab: 'room', id: 'example' };
     if (h === '/leagues') return { tab: 'leagues' };
     if (h === '' || h === '/' || h === 'league') return { tab: 'league' };
     return { tab: TABS.includes(h) ? h : 'league' };
@@ -1693,13 +1694,13 @@
     cloudBoot();
     const head = `<header class="page-head room-head"><div><h1 class="display">My leagues</h1>
       <p class="muted">${cloud.ready && Cloud.available() && Cloud.profile() ? `Playing as <strong>${esc(Cloud.profile().name)}</strong>` : 'Your campaigns live here.'}</p></div></header>`;
-    if (!cloud.ready) return head + `<div class="lg-list">${'<div class="lg-card skeleton"></div>'.repeat(2)}</div>`;
-    if (!Cloud.available()) return head + `<div class="panel empty-state"><h2 class="display">Can't connect.</h2><p class="muted">The league server didn't answer. Check your connection and reload.</p></div>`;
+    if (!cloud.ready) return head + `<div class="lg-list">${'<div class="lg-card skeleton"></div>'.repeat(2)}</div>` + exampleCard();
+    if (!Cloud.available()) return head + `<div class="panel empty-state"><h2 class="display">Can't connect.</h2><p class="muted">The league server didn't answer. Check your connection and reload.</p></div>` + exampleCard();
     const ls = (Cloud.profile() && cloud.leagues) || [];
     const list = ls.length ? `<div class="lg-list">${ls.map(leagueCard).join('')}</div>`
       : `<div class="panel empty-state"><div class="es-mark">${ICON.gilded}</div><h2 class="display">No campaigns yet.</h2><p class="muted">Start one and invite your friends, or join a friend's with their code below.</p></div>`;
     return head + list + `<div class="lg-actions"><a class="btn primary gilt add-league" href="#/leagues/new">${ICON.plus}<span>Start a league</span></a>
-      <form data-form="cloud-code" class="code-inline"><label class="code-k" for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>`;
+      <form data-form="cloud-code" class="code-inline"><label class="code-k" for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>` + exampleCard();
   }
   function leagueCard(g) {
     const s = cloud.summ[g.id];
@@ -2017,6 +2018,7 @@
     cloudBoot();
     const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a>`;
     const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
+    if (ui.roomId === EXAMPLE_ID) { cloud.data = exampleLeague(); cloud.current = EXAMPLE_ID; return leagueScreen(cloud.data); }
     if (MOCK && ui.roomId === 'mock') { if (!cloud.data || cloud.data.league.id !== 'mock') cloud.data = mockLeague(!!MOCK[1]); cloud.current = 'mock'; return leagueScreen(cloud.data); }
     if (!cloud.ready) return loading;
     if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server.</p></div>`;
@@ -2235,7 +2237,7 @@
       <div class="rd-in">
         <header class="rd-meta">
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.started ? 'live' : 'lobby'}">How it works</button></div>
-          <h1 class="rd-title">${esc(v.name)}</h1>
+          <h1 class="rd-title">${esc(v.name)}${v.id === 'example' ? '<span class="rd-extag">Example</span>' : ''}</h1>
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
@@ -2378,6 +2380,80 @@
     }));
     return { league: { id: 'mock', code: 'K7Q2XM', name: 'The Fellas', days: 28, habit_count: 3, starts_on: lobby ? null : start, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone', reward_tier: null, created_by: 'u1', rules: 2, min_level: 2 }, members, entries, votes: [], reactions: [] };
+  }
+
+
+  // ---------- example league (always in My leagues, read-only) ----------
+  // Eight players halfway through a four-week campaign, so every screen shows what a normal league looks like.
+  const EXAMPLE_ID = 'example';
+  let exampleCache = null;
+  function exampleLeague() {
+    if (exampleCache && exampleCache.day === new Date().toDateString()) return exampleCache.d;
+    const DAYS = 28, TODAY = 13;
+    const start = new Date(Date.now() - TODAY * 864e5).toISOString().slice(0, 10);
+    const ppl = [
+      ['You', 0.84, [['Gym 45 min', 'move', 2], ['Read 20 pages', 'read', 2], ['In bed by 11', 'sleep', 2]]],
+      ['Marcus', 0.95, [['Gym 60 min on a plan', 'move', 3], ['Meditate 10 min', 'mind', 2], ['Up by 6am', 'morning', 3]]],
+      ['Priya', 0.91, [['Study 2 hours', 'school', 3], ['Run 3 km', 'move', 2], ['Social media under 30 min', 'screen', 2]]],
+      ['Dev', 0.72, [['12k steps', 'move', 3], ['Cook 2 meals', 'eat', 2], ['Journal one page', 'mind', 2]]],
+      ['Jordan', 0.88, [['100 push-ups', 'cali', 3], ['Read 40 pages', 'read', 3], ['Drink 3L water', 'eat', 2]]],
+      ['Sofia', 0.8, [['30 min yoga', 'move', 3], ['Language 15 min', 'school', 2], ['Screens off 30 min before bed', 'sleep', 2]]],
+      ['Theo', 0.55, [['Run 5 km', 'move', 3], ['Under 3h screen time', 'screen', 2], ['Up by 7am', 'morning', 2]]],
+      ['Kai', 0.66, [['5 min cold shower', 'move', 3], ['Instrument 30 min', 'create', 2], ['Meditate 10 min', 'mind', 2]]],
+    ];
+    const members = ppl.map(([n, , hs], i) => ({ user_id: 'u' + (i + 1), joined_at: '2026-11-0' + (i + 1), profile: { name: n },
+      habits: hs.map(([t, c, l], j) => ({ id: `x${i}${j}`, title: t, cat: c, level: l })) }));
+    const r = League.seeded('example-league'), entries = [], at = (d, h) => new Date(Date.parse(start + 'T00:00:00') + d * 864e5 + h * 36e5).toISOString();
+    for (let d = 0; d <= TODAY; d++) members.forEach((m, i) => {
+      const skill = ppl[i][1], dayGood = r() < skill;          // most days a player clears everything or slips on one
+      m.habits.forEach((h, j) => {
+        if (d === TODAY) { if (i === 0 && j > 0) return; if (i !== 0 && r() < 0.35) return; }   // today is still in progress
+        if (!dayGood && r() < 0.5) return;
+        entries.push({ id: `p${d}_${i}_${j}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day: d, created_at: at(d, 7 + (i + j * 3) % 13 + r()) });
+      });
+    });
+    // two proofs with photos, one proof the group ruled rigged
+    const photoOf = (uid, hid, d, path) => { const e = entries.find(x => x.user_id === uid && x.habit_id === hid && x.day === d); if (e) e.photo_path = path; return e; };
+    photoOf('u2', 'x10', TODAY - 1, 'demo/proof-lift.jpg'); photoOf('u5', 'x41', TODAY - 1, 'demo/proof-read.jpg');
+    const fake = entries.find(x => x.user_id === 'u7' && x.day === TODAY - 2) || entries.find(x => x.user_id === 'u7');
+    const votes = fake ? ['u1', 'u2', 'u3', 'u5', 'u6'].map(v => ({ entry_id: fake.id, voter_id: v, fake: true })) : [];
+    if (fake) fake.challenge = 'Hold up three fingers';
+    const chat = [
+      [TODAY - 3, 21.2, 'u4', 'Day 10 and my legs are filing a complaint'],
+      [TODAY - 3, 21.5, 'u5', 'Push-ups don’t do themselves Dev'],
+      [TODAY - 2, 22.1, 'u2', 'Theo that run photo was from last week, the trees still had leaves'],
+      [TODAY - 2, 22.3, 'u7', 'Fair. I’ll take the L'],
+      [TODAY - 1, 8.4, 'u3', 'Study block done before 9. Who’s next'],
+      [TODAY - 1, 20.9, 'u6', 'Sunday dinner is looking expensive for someone'],
+      [TODAY, 7.6, 'u2', 'Gym done. Jordan you’re up'],
+      [TODAY, 8.2, 'u1', 'Gym done here too. Two to go'],
+    ].map(([d, h, u, b], k) => ({ id: `c${k}`, kind: 'chat', user_id: u, body: b, day: d, created_at: at(d, h) }));
+    chat[3].reply_to = chat[2].id;
+    entries.push(...chat);
+    const reactions = [];
+    const react = (eid, who, emoji) => reactions.push({ entry_id: eid, user_id: who, emoji });
+    ['u3', 'u5', 'u6'].forEach(u => react('c1', u, '😂')); ['u1', 'u4', 'u8'].forEach(u => react('c2', u, '👀'));
+    ['u3', 'u5'].forEach(u => react('c5', u, '🔥')); ['u2', 'u4', 'u6', 'u8'].forEach(u => react('c6', u, '💪'));
+    const lift = entries.find(x => x.photo_path === 'demo/proof-lift.jpg'); if (lift) ['u1', 'u3', 'u6'].forEach(u => react(lift.id, u, '🔥'));
+    cloud.photos['demo/proof-lift.jpg'] = 'assets/demo/proof-lift.jpg'; cloud.photos['demo/proof-read.jpg'] = 'assets/demo/proof-read.jpg';
+    const d = { league: { id: EXAMPLE_ID, code: 'DEMO28', name: 'The Fellas', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone',
+      reward_tier: 'sovereign', reward_text: 'Picks the next restaurant', created_by: 'u2', rules: 2 }, members, entries, votes, reactions };
+    exampleCache = { day: new Date().toDateString(), d };
+    return d;
+  }
+  function exampleCard() {
+    const d = exampleLeague(), v = League.tableFromCloud(d, Cloud.today(d.league), 'u1');
+    const others = v.members.filter(m => m.id !== 'u1');
+    v.members.forEach(m => { m.color = m.id === 'u1' ? '#ff3b2f' : PCOL[others.indexOf(m) % PCOL.length]; });
+    const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
+    const avs = v.members.slice(0, 6).map(m => gava(m, 'sm')).join('') + `<span class="gava sm more">+${v.members.length - 6}</span>`;
+    return `<div class="lg-ex"><p class="lg-exh"><span>Example</span>See how a league looks halfway through. Nothing here is real.</p>
+      <a class="lg-card panel lg-card-ex" href="#/leagues/${EXAMPLE_ID}" data-stagger>
+      <div class="lgc-main"><span class="lgc-status">Day ${v.day + 1} of ${v.days} · example</span><h2 class="display">The Fellas</h2>
+        <div class="lgc-meta"><span class="avs">${avs}</span><span class="muted small">${plural(v.days - v.day, 'day')} left</span></div></div>
+      <div class="lgc-side"><span class="lgc-chips num">${fmtCredits(v.chips.u1)}</span><span class="lgc-label">your credits</span><span class="lgc-rank">#${rank} of ${v.members.length}</span></div>
+      <span class="lgc-go">${ICON.chev}</span></a></div>`;
   }
 
   function lobbyView(v, d, nameOf) {
@@ -2615,6 +2691,9 @@
     if (!btn) return;
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(prove|react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
+      toast('This is an example league. Start your own to play for real.'); return;
+    }
 
     switch (a) {
       case 'nav': ui.sheet = null; setTab(btn.dataset.tab); break;
@@ -2977,6 +3056,7 @@
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form).entries());
     const t = now();
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('This is an example league. Start your own to chat for real.'); return; }
 
     switch (form.dataset.form) {
       case 'cf-name': {
