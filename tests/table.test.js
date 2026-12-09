@@ -89,15 +89,15 @@ test('tableFromCloud: full season scoring', () => {
     league: { id: 'L', code: 'ABC', name: 'T', days: 3, habit_count: 2, starts_on: '2026-01-01', created_by: 'a', punish_tier: 'mark', punish_text: 'cook', reward_tier: 'sovereign', reward_text: 'gets fed' },
     members: [mk('a', 2), mk('b', 2)],
     entries: [
-      proof('a', 'ah0', 0), proof('a', 'ah1', 0), proof('b', 'bh0', 0), proof('b', 'bh1', 0), // day 0: both complete (+10 each)
-      proof('a', 'ah0', 1), proof('a', 'ah1', 1), proof('b', 'bh0', 1),                       // day 1: a wins (+10 / −10)
-      // day 2: nobody (−10 each, 20 to vault)
+      proof('a', 'ah0', 0), proof('a', 'ah1', 0), proof('b', 'bh0', 0), proof('b', 'bh1', 0), // day 0: both complete (+100 each: two Light habits = 2 × 50)
+      proof('a', 'ah0', 1), proof('a', 'ah1', 1), proof('b', 'bh0', 1),                       // day 1: a wins (+100 / −100)
+      // day 2: nobody (−100 each, 200 to vault)
     ], votes: [], reactions: []
   };
   const v = L.tableFromCloud(data, 3, 'a');
-  assert.strictEqual(v.startChips, 30);
-  assert.strictEqual(v.chips.a, 40); assert.strictEqual(v.chips.b, 20);
-  assert.strictEqual(v.vault, 20);
+  assert.strictEqual(v.startChips, 10000);
+  assert.strictEqual(v.chips.a, 10100); assert.strictEqual(v.chips.b, 9900);
+  assert.strictEqual(v.vault, 200);
   assert.deepStrictEqual(v.record.a, { w: 1, l: 0, d: 2 });
   assert.deepStrictEqual(v.punished, ['b']); assert.deepStrictEqual(v.rewarded, ['a']);
   assert.strictEqual(v.streak.a.best, 2);

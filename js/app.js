@@ -415,7 +415,7 @@
       d: [['Players', '2+'], ['Campaign', 'Up to 1 year'], ['Habits', 'Up to 15']] },
     { k: 'The proof', t: 'Prove it with<br>a live photo.', p: 'Each day you get a random challenge, like holding up three fingers. Two minutes, camera only. Friends can call a proof rigged.',
       d: [['Window', '2 min'], ['Uploads', 'None'], ['Judges', 'Friends']] },
-    { k: 'The credits', t: 'Win your day,<br>win their credits.', p: 'Each day you go up against one friend. Finish your habits while they miss theirs and you take their ten credits. Fewest credits at the end loses.',
+    { k: 'The credits', t: 'Win your day,<br>win their credits.', p: 'Each day you go up against one friend. Finish your habits while they miss theirs and you take their credits: 50 to 200 a habit, by how hard it is. Fewest credits at the end loses.',
       d: [['Stake', '10 a day'], ['Rival', 'New daily'], ['Money', 'None']] },
     { k: 'The stakes', t: 'Last place<br>pays up.', p: 'Before the campaign starts, your group sets the stakes. Last place cooks Sunday dinner.', end: true },
   ];
@@ -1094,7 +1094,7 @@
       <ol class="season">
         <li data-day="Today"><h3>Open a campaign</h3><p>Name it, pick how long and how many habits, then text the invite. No accounts.</p></li>
         <li data-day="Day 1"><h3>Set the stakes</h3><p>A punishment for the bottom, a reward for the top, or both. Cooking dinner, never cash.</p></li>
-        <li data-day="Every day"><h3>Win the day</h3><p>A new opponent daily. Prove every habit with a live photo and their ten credits are yours.</p></li>
+        <li data-day="Every day"><h3>Win the day</h3><p>A new opponent daily. Prove every habit with a live photo and their credits are yours.</p></li>
         <li data-day="Last day"><h3>Settle up</h3><p>The credit count decides who pays and who collects. Then you run it back.</p></li>
       </ol></section>`;
 

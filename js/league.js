@@ -495,10 +495,11 @@
   const habitLevel = (h) => { const l = Number(h && h.level); return l >= 1 && l <= 4 ? l : 1; };
   const dailyLoad = (habits) => (habits || []).reduce((a, h) => a + habitLevel(h), 0);
   const meetsMin = (habits, min) => (habits || []).every(h => habitLevel(h) >= (min || 1));
-  // Every level is worth a set number of credits a day: Light 5, Steady 10, Hard 15, Elite 20.
-  const LEVEL_CREDITS = [0, 5, 10, 15, 20];
+  // Every level is worth a set number of credits a day, sized to the 10,000-credit start: Light 50, Steady 100, Hard 150, Elite 200.
+  const START_CREDITS = 10000;
+  const LEVEL_CREDITS = [0, 50, 100, 150, 200];
   const habitCredits = (h) => LEVEL_CREDITS[habitLevel(h)];
-  const dailyStake = (habits) => (habits || []).reduce((a, h) => a + habitCredits(h), 0) || STAKE;
+  const dailyStake = (habits) => (habits || []).reduce((a, h) => a + habitCredits(h), 0) || LEVEL_CREDITS[1];
 
   function tableFromCloud(data, today, me) {
     const g = data.league;
@@ -513,7 +514,7 @@
       punishTier: g.punish_tier || (g.consequence ? 'mark' : null), punishText: g.punish_text || g.consequence || null,
       rewardTier: g.reward_tier || null, rewardText: g.reward_text || null,
       started: !!g.starts_on, day: Math.max(0, Math.min(today, days - 1)), finished: !!g.starts_on && today >= days,
-      startChips: days * Math.max(STAKE, ...members.map(m => dailyStake(m.habits))), members, schedule: dailySchedule(ids, days, g.id), feed: [], chips: {}, record: {}, history: {}, streak: {}, done: {}, vault: 0
+      startChips: START_CREDITS, members, schedule: dailySchedule(ids, days, g.id), feed: [], chips: {}, record: {}, history: {}, streak: {}, done: {}, vault: 0
     };
     v.stake = {}; members.forEach(m => { v.stake[m.id] = dailyStake(m.habits); });
     ids.forEach(id => { v.chips[id] = v.startChips; v.record[id] = { w: 0, l: 0, d: 0 }; v.history[id] = []; v.streak[id] = { cur: 0, best: 0 }; v.done[id] = {}; });
@@ -574,6 +575,6 @@
     create, roundRobin, prove, endDay, sus, react, points, matchup, standings, pool, addCustom, finish, veto, markServed,
     fromCloud, susVerdict, cloudPool, screenPunishment, DAILY_CHIPS, chipsLeft, losers, consequenceTally, splitChips,
     member, weekOf, streakBefore,
-    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake
+    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake, START_CREDITS
   };
 });
