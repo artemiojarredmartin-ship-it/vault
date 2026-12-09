@@ -891,7 +891,9 @@
 
   // ---------- Real leagues (Supabase) ----------
   const cloud = { ready: false, booting: false, leagues: null, current: null, data: null, photos: {}, joinCode: null, preview: null, preview2: null, previewErr: null, busy: false, summ: {}, summLoading: {}, seen: {}, loadErr: null, opening: null };
-  const me = () => (Cloud.me() || {}).id;
+  // ?mock (or ?mock=lobby) opens #/leagues/mock: a sample campaign for checking the league screen offline
+  const MOCK = /[?&]mock(=lobby)?\b/.exec(location.search);
+  const me = () => (MOCK && ui.roomId === 'mock') ? 'u1' : (Cloud.me() || {}).id;
   const GOAL_IDEAS = ['Up by 7am', 'Gym 45 min', '8k steps', 'Read 20 pages', 'Study 1 hour', 'No phone after 11pm', 'Drink 2L water', 'In bed by 11', 'Practice 30 min'];
   // Goal helper: up to 3 habits, 10 credits a day split across them.
   const habitInputs = () => {
@@ -1446,7 +1448,8 @@
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
-    if (ui.tab === 'room') { animateReel(); afterRoom(); }
+    if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); }
+    else if (window.Ridge) window.Ridge.detach();
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
@@ -1617,6 +1620,7 @@
     if ((m = /^join=([A-Za-z0-9]{4,8})$/.exec(h)) || (m = /^\/join\/([A-Za-z0-9]{4,8})$/.exec(h))) return { tab: 'join', code: m[1].toUpperCase() };
     if (h === '/leagues/new') return { tab: 'create' };
     if ((m = /^\/leagues\/([0-9a-f-]{36})$/.exec(h))) return { tab: 'room', id: m[1] };
+    if (h === '/leagues/mock' && MOCK) return { tab: 'room', id: 'mock' };
     if (h === '/leagues') return { tab: 'leagues' };
     if (h === '' || h === '/' || h === 'league') return { tab: 'league' };
     return { tab: TABS.includes(h) ? h : 'league' };
@@ -1940,6 +1944,7 @@
     cloudBoot();
     const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a>`;
     const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
+    if (MOCK && ui.roomId === 'mock') { if (!cloud.data || cloud.data.league.id !== 'mock') cloud.data = mockLeague(!!MOCK[1]); cloud.current = 'mock'; return leagueScreen(cloud.data); }
     if (!cloud.ready) return loading;
     if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the league server.</p></div>`;
     if (!Cloud.profile()) return back + `<div class="panel empty-state"><h2 class="display">This campaign is private.</h2><p class="muted">Open the invite link your friend sent to join.</p></div>`;
@@ -1950,6 +1955,11 @@
     const d = cloud.data;
     if (!d) return cloud.loadErr ? back + `<div class="panel empty-state"><h2 class="display">Not your campaign.</h2><p class="muted">${esc(cloud.loadErr)}</p></div>` : loading;
     if (d.league.rules !== 2) return realLeague();
+    return leagueScreen(d);
+  }
+
+  function legacyRoom(d) {
+    const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a>`;
     const myId = me();
     const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
     const meM = v.members.find(m => m.id === myId);
@@ -1960,6 +1970,204 @@
     if (!meM) return head + `<div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
     if (!v.started) return head + lobbyView(v, d, nameOf);
     return head + (v.finished ? finaleView(v, nameOf) : matchupView(v, nameOf)) + standingsView(v, nameOf) + loungeView(v, nameOf);
+  }
+
+
+  // ---------- league screen (v3.9): a data poster ----------
+  // Every player is a peak in a dotted mountain range (js/ridge.js); the better you're doing the taller your
+  // peak. Leaderboard top right, your rank as the big number, campaign facts top left. Below: your matchup,
+  // credits over time (a second, smaller range), today's matchups; then proofs per day and streaks.
+  const pad2 = (n) => String(Math.max(0, n)).padStart(2, '0');
+  // one colour per player (join order) for the poster; you are always red
+  const PCOL = ['#f3ead2', '#7cc4ff', '#6fdcb4', '#f2b45c', '#c9d46a', '#ff8fa3', '#8fd3dc', '#e0a37c', '#b7c3ff', '#d6e8a4', '#ffc9a8', '#9fe0c8', '#f0d98a', '#a8c7e8', '#e6b8c8'];
+  function pcol(v, id) { if (id === me()) return '#ff3b2f'; const others = v.members.filter(m => m.id !== me()); return PCOL[Math.max(0, others.findIndex(m => m.id === id)) % PCOL.length]; }
+  function leagueScreen(d) {
+    const myId = me();
+    const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
+    const meM = v.members.find(m => m.id === myId);
+    const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
+    if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
+    const out = [posterView(v, d, nameOf)];
+    if (!v.started) out.push(lobbyBand(v, d, nameOf));
+    else {
+      if (v.finished) out.push(`<div class="wrap-in">${finaleView(v, nameOf)}</div>`);
+      out.push(matchBand(v, nameOf), statsBand(v, nameOf));
+    }
+    out.push(`<div class="rd-lounge">${loungeView(v, nameOf)}</div>`);
+    return `<div class="rdp">${out.join('')}</div>`;
+  }
+
+  function lastDelta(v, id) {
+    const h = v.history[id] || [], e = h[h.length - 1];
+    return e && e.day === Math.min(v.day, v.days) - (v.finished ? 0 : 1) ? e.chips : (e && v.finished ? e.chips : null);
+  }
+  function rankOf(v, id) { const c = v.chips[id]; return v.rows.findIndex(x => x.chips === c) + 1; }
+
+  function posterView(v, d, nameOf) {
+    const myId = me(), n = v.members.length;
+    const rows = v.started ? v.rows : v.members.map(m => ({ id: m.id, chips: v.startChips }));
+    const vals = rows.map(r => r.chips), lo = Math.min(...vals), hi = Math.max(...vals);
+    const allTied = !v.started || hi === lo;
+    // peak heights: half how far ahead you are, half where you rank, so the leader is always tallest
+    const hOf = (id) => {
+      if (allTied) return 0.3;
+      const c = v.chips[id], r = rankOf(v, id);
+      return 0.55 * (c - lo) / (hi - lo) + 0.45 * (1 - (r - 1) / Math.max(1, n - 1));
+    };
+    ui.rd = Object.assign(ui.rd || {}, {
+      peaks: v.members.map(m => ({ id: m.id, color: pcol(v, m.id), h: hOf(m.id), you: m.id === myId, lead: !allTied && rankOf(v, m.id) === 1,
+        name: m.id === myId ? 'You' : esc(m.name), sub: v.started ? fmtCredits(v.chips[m.id]) : 'ready' }))
+    });
+    const myRank = v.started ? rankOf(v, myId) : 0, dl = v.started ? lastDelta(v, myId) : null;
+    const sign = (x) => x > 0 ? `+${x}` : `${x}`;
+    const board = rows.map((r) => {
+      const rk = v.started ? rankOf(v, r.id) : 0, rec = v.record[r.id], dd = v.started ? lastDelta(v, r.id) : null;
+      const m = v.members.find(x => x.id === r.id);
+      return `<li class="${r.id === myId ? 'me' : ''}${!allTied && rk === 1 ? ' top' : ''}"><button class="rdb-row" data-action="pf-open" data-id="${r.id}">
+        <span class="rk num">${v.started ? pad2(rk) : '··'}</span><span class="nm"><s style="--c:${pcol(v, r.id)}"></s>${nameOf(r.id)}${r.id === v.host && !v.started ? ' <i>host</i>' : ''}</span>
+        <span class="wl num">${v.started ? `${rec.w}–${rec.l}` : m.habits.length}</span>
+        <span class="cr num" data-count="${r.chips}" data-count-key="rd-${r.id}">${fmtCredits(r.chips)}</span>
+        <span class="dl num ${dd > 0 ? 'pos' : dd < 0 ? 'neg' : ''}">${dd == null || !v.started ? '·' : dd === 0 ? '±0' : sign(dd)}</span></button></li>`;
+    }).join('');
+    // the credit scale up the left edge (top = leader, bottom = last place)
+    const top = allTied ? v.startChips + 40 : hi, bot = allTied ? v.startChips - 40 : lo;
+    const ticks = Array.from({ length: 6 }, (_, i) => Math.round(top - (top - bot) * i / 5));
+    const status = !v.started ? 'Lobby' : v.finished ? 'Final' : `${pad2(v.day + 1)} / ${pad2(v.days)}`;
+    const big = v.started
+      ? `<span class="k">Your rank</span><strong class="num">${pad2(myRank)}<span>/${pad2(n)}</span></strong><span class="d ${dl > 0 ? 'pos' : dl < 0 ? 'neg' : ''}">${dl == null ? 'First results land tonight' : `${dl === 0 ? '±0' : sign(dl)} credits last day`}</span>`
+      : `<span class="k">Campaign</span><strong class="num">${pad2(v.days)}<span> days</span></strong><span class="d">Starts when the host says go</span>`;
+    return `<section class="rd" aria-label="${esc(v.name)} leaderboard">
+      <div class="rd-rules" aria-hidden="true"></div>
+      <div class="rd-stage" data-keep data-ridge="board"></div>
+      <div class="rd-tags" data-keep></div>
+      <div class="rd-in">
+        <header class="rd-meta">
+          <a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a>
+          <h1 class="rd-title">${esc(v.name)}</h1>
+          <dl class="rd-kv">
+            <div><dt>Day</dt><dd class="num">${status}</dd></div>
+            <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
+            <div><dt>Daily stake</dt><dd class="num">${League.STAKE}</dd></div>
+            <div><dt>In the vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
+            <div><dt>Invite code</dt><dd class="num">${esc(v.code || '')}</dd></div>
+          </dl>
+          <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
+        </header>
+        <div class="rd-axis" aria-hidden="true">${ticks.map(t => `<span class="num">${fmtCredits(t)}</span>`).join('')}</div>
+        <aside class="rd-board" aria-label="Leaderboard">
+          <div class="rdb-h"><span>Leaderboard</span><span>${v.started ? 'W–L' : 'Habits'}</span><span>Credits</span><span>Change</span></div>
+          <ol>${board}</ol>
+        </aside>
+        <div class="rd-big">${big}</div>
+      </div>
+    </section>`;
+  }
+
+  function trendData(v, nameOf) {
+    const span = Math.min(v.days, Math.max(14, v.day + 7));
+    const lanes = v.members.map(m => {
+      let c = v.startChips; const series = [c];
+      (v.history[m.id] || []).forEach(h => { c += h.chips; series.push(c); });
+      return { id: m.id, series, you: m.id === me(), name: nameOf(m.id), color: pcol(v, m.id), sub: fmtCredits(c) };
+    });
+    return { lanes, span };
+  }
+
+  function matchBand(v, nameOf) {
+    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
+    const mm = (id) => v.members.find(m => m.id === id);
+    const done = (id) => v.provedToday(id, day).length, need = (id) => mm(id).habits.length;
+    const t = trendData(v, nameOf); ui.rd = Object.assign(ui.rd || {}, { trend: t });
+    const dayTicks = [1, Math.round(t.span / 2), t.span];
+    const trend = `<div class="rd2-trend"><div class="rd-hrow"><h2 class="rd-h">Credits over time</h2><span class="rd-sub num">Day ${pad2(Math.min(v.day + 1, v.days))} of ${pad2(v.days)}</span></div>
+      <div class="rd-tbox"><div class="rd-tstage" data-keep data-ridge="trend"></div><div class="rd-lanes" data-keep></div></div>
+      <div class="rd-days num" aria-hidden="true">${dayTicks.map(x => `<span>Day ${x}</span>`).join('')}</div>
+      <p class="rd-note">Tap a strand or a name to see that player's stats.</p></div>`;
+    if (v.finished) return `<section class="rd2 solo">${trend}</section>`;
+    const pair = sched.pairs.find(p => p.includes(myId));
+    const opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
+    const mine = v.provedToday(myId, day), cleared = mine.length === need(myId);
+    const theirs = opp ? done(opp) === need(opp) : false;
+    const status = !opp ? (cleared ? 'Bye day, cleared. Your credits are safe.' : 'Bye day. Clear your habits to keep your credits.')
+      : cleared && theirs ? 'You both cleared. You both gain.' : cleared ? `You've cleared. If ${nameOf(opp)} misses, you take ${League.STAKE} credits.`
+      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} credits.` : `Clear every habit today to win ${League.STAKE} credits from ${opp ? nameOf(opp) : 'them'}.`;
+    const habits = meM(v).habits.map(h => {
+      const ok = mine.includes(h.id);
+      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>
+        ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `<button class="rd-prove" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
+    }).join('');
+    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em></span>`;
+    const you = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Your matchup</h2><span class="rd-sub">Today</span></div>
+      <div class="rd-vs">${side(myId)}<i>${opp ? 'vs' : 'bye'}</i>${opp ? side(opp) : ''}</div>
+      <p class="rd-status">${status}</p>
+      <ul class="rd-habits">${habits}</ul></div>`;
+    const row = (a, b) => {
+      const ca = done(a) === need(a), cb = done(b) === need(b);
+      return `<li class="${a === myId || b === myId ? 'me' : ''}"><span class="mu-a ${ca ? 'ok' : ''}">${nameOf(a)}<em class="num">${done(a)}/${need(a)}</em></span>
+        <i class="mu-x"></i><span class="mu-b ${cb ? 'ok' : ''}"><em class="num">${done(b)}/${need(b)}</em>${nameOf(b)}</span></li>`;
+    };
+    const list = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Today's matchups</h2><span class="rd-sub num">${pad2(sched.pairs.length)}</span></div>
+      <ol class="rd-mus">${sched.pairs.map(([a, b]) => row(a, b)).join('')}${sched.bye ? `<li class="bye"><span class="mu-a">${nameOf(sched.bye)}<em class="num">${done(sched.bye)}/${need(sched.bye)}</em></span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>
+      <p class="rd-note">Results settle at midnight. Clear while your rival misses and you take ${League.STAKE} credits.</p></div>`;
+    return `<section class="rd2">${you}${trend}${list}</section>`;
+  }
+
+  function statsBand(v, nameOf) {
+    // proofs per day (that weren't ruled rigged), as columns of dots
+    const days = Math.min(v.days, v.day + 1), from = Math.max(0, days - 42), shown = Math.min(v.days, Math.max(14, days));
+    const per = Array.from({ length: Math.max(days, shown) - from }, () => 0);
+    v.feed.forEach(e => { if (e.kind === 'proof' && !e.rigged && e.day >= from && e.day < days) per[e.day - from]++; });
+    const cap = Math.max(1, v.members.reduce((a, m) => a + m.habits.length, 0)), rowsN = 14;
+    const cols = per.map((c, i) => {
+      const k = Math.round(Math.min(1, c / cap) * rowsN), today = i + from === v.day && !v.finished;
+      return `<span class="col${today ? ' today' : ''}${i + from >= days ? ' later' : ''}" title="Day ${i + from + 1}: ${c}">${Array.from({ length: rowsN }, (_, j) => `<i class="${j < k ? 'on' : ''}"></i>`).join('')}</span>`;
+    }).join('');
+    const total = per.reduce((a, b) => a + b, 0);
+    const proofs = `<div class="rd3-a"><div class="rd-hrow"><h2 class="rd-h">Proofs per day</h2><span class="rd-sub num">${fmtCredits(total)} total</span></div>
+      <div class="rd-dots" role="img" aria-label="Proofs per day, ${total} in all" style="--n:${per.length}">${cols}</div>
+      <div class="rd-days num" aria-hidden="true"><span>Day ${from + 1}</span><span>Day ${from + per.length}</span></div></div>`;
+    const seg = Math.min(30, Math.max(7, v.day + (v.finished ? 0 : 1)));
+    const streaks = v.members.slice().sort((a, b) => v.streak[b.id].cur - v.streak[a.id].cur || v.streak[b.id].best - v.streak[a.id].best).map(m => {
+      const s = v.streak[m.id], on = Math.min(seg, s.cur), pk = Math.min(seg, s.best);
+      return `<li class="${m.id === me() ? 'me' : ''}"><span class="nm">${nameOf(m.id)}</span>
+        <span class="bar" aria-hidden="true" style="--seg:${seg}">${Array.from({ length: seg }, (_, i) => `<i class="${i < on ? 'on' : i < pk ? 'pk' : ''}"></i>`).join('')}</span>
+        <span class="num">${s.cur}<em>/${s.best}</em></span></li>`;
+    }).join('');
+    const str = `<div class="rd3-b"><div class="rd-hrow"><h2 class="rd-h">Streaks</h2><span class="rd-sub">Now / best, days</span></div><ol class="rd-streaks">${streaks}</ol></div>`;
+    return `<section class="rd3">${proofs}${str}</section>`;
+  }
+
+  function lobbyBand(v, d, nameOf) {
+    const url = inviteUrl(d.league.code), isHost = d.league.created_by === me(), first = v.schedule[0] || { pairs: [], bye: null };
+    const invite = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Invite your friends</h2></div>
+      <div class="rd-code num">${esc(d.league.code)}</div>
+      <p class="rd-status">Send the link. They pick their ${plural(v.habitCount, 'habit')} and join.</p>
+      <div class="rd-btns"><button class="rd-prove solid" data-action="cl-share" data-url="${esc(url)}" data-name="${esc(v.name)}">${ICON.share}<span>Share invite</span></button><button class="rd-prove" data-action="cl-copy" data-url="${esc(url)}">Copy link</button></div>
+      ${isHost ? `<button class="rd-start" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for one more player' : `Start the campaign`}</button>
+        <p class="rd-note">Day 1 starts today. Nobody can join after that.</p>` : '<p class="rd-note">Waiting for the host to start.</p>'}</div>`;
+    const seats = `<div class="rd2-trend"><div class="rd-hrow"><h2 class="rd-h">In the campaign</h2><span class="rd-sub num">${pad2(v.members.length)}</span></div>
+      <ol class="rd-seats">${v.members.map(m => `<li class="${m.id === me() ? 'me' : ''}">${gava(m)}<span class="nm">${nameOf(m.id)}${m.id === v.host ? ' <i>host</i>' : ''}</span><span class="hb">${m.habits.map(h => esc(h.title)).join(' · ')}</span></li>`).join('')}</ol>
+      <button class="rd-leave" data-action="cl-leave">Leave league</button></div>`;
+    const mus = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Day 1 matchups</h2></div>
+      ${first.pairs.length ? `<ol class="rd-mus">${first.pairs.map(([a, b]) => `<li><span class="mu-a">${nameOf(a)}</span><i class="mu-x"></i><span class="mu-b">${nameOf(b)}</span></li>`).join('')}${first.bye ? `<li class="bye"><span class="mu-a">${nameOf(first.bye)}</span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>`
+        : '<p class="rd-note">Matchups appear once a second player joins.</p>'}
+      <p class="rd-note">A new rival every day. Clear all your habits while they miss and you take ${League.STAKE} credits.</p></div>`;
+    return `<section class="rd2">${invite}${seats}${mus}</section>`;
+  }
+
+  function mockLeague(lobby) {
+    const names = ['You', 'Marcus', 'Dev', 'Jordan', 'Theo', 'Kai'];
+    const H = [['Gym 45 min', 'move', 'hard'], ['Read 20 pages', 'read', 'steady'], ['In bed by 11', 'sleep', 'steady'], ['No phone after 10', 'phone', 'hard'], ['10k steps', 'move', 'steady'], ['Cold shower', 'mind', 'elite']];
+    const start = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+    const members = names.map((n, i) => ({ user_id: 'u' + (i + 1), joined_at: '2026-12-0' + (i + 1), profile: { name: n },
+      habits: [0, 1, 2].map(j => { const h = H[(i + j) % H.length]; return { id: `h${i}${j}`, title: h[0], cat: h[1], level: h[2] }; }) }));
+    const r = League.seeded('mock'), entries = [], skill = [0.82, 0.95, 0.6, 0.74, 0.4, 0.88];
+    if (!lobby) for (let d = 0; d <= 6; d++) members.forEach((m, i) => m.habits.forEach(h => {
+      if (d === 6 && i === 0 && h.id !== 'h00') return;                           // today: you have two left
+      if (r() < skill[i]) entries.push({ id: `e${d}${i}${h.id}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day: d, created_at: new Date(Date.parse(start) + d * 864e5 + 5e7).toISOString() });
+    }));
+    return { league: { id: 'mock', code: 'K7Q2XM', name: 'The Fellas', days: 28, habit_count: 3, starts_on: lobby ? null : start, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone', reward_tier: null, created_by: 'u1', rules: 2 }, members, entries, votes: [], reactions: [] };
   }
 
   function lobbyView(v, d, nameOf) {
@@ -2043,15 +2251,32 @@
     const hist = v.history[id].slice().reverse();
     let run = 0, best = 0; v.history[id].forEach(h => { run = h.result === 'w' ? run + 1 : 0; best = Math.max(best, run); });
     const resTxt = (h) => h.result === 'bye' ? (h.chips < 0 ? 'Bye · missed' : 'Bye · cleared') : h.result === 'w' ? 'Won' : h.result === 'l' ? 'Lost' : h.chips > 0 ? 'Both cleared' : 'Both missed';
-    const s = v.streak[id];
-    return `<div class="sheet-backdrop" data-action="close-sheet-backdrop"><div class="sheet profile-panel" role="dialog" aria-modal="true" aria-labelledby="pf-h">
-      <button class="ghost close" data-action="close-sheet" aria-label="Close">${ICON.x}</button>
-      <div class="pf-top">${gava(m, 'xl')}<h2 id="pf-h" class="display">${id === me() ? 'You' : esc(m.name)}</h2></div>
-      <div class="pf-grid"><div><span class="k">Streak</span><strong class="num">${plural(s.cur, 'day')}</strong><span class="muted small">best ${s.best}</span></div>
-        <div><span class="k">Biggest win</span><strong class="num">${best ? `${best} in a row` : '—'}</strong><span class="muted small">${best ? `+${best * League.STAKE} credits that run` : 'no wins yet'}</span></div></div>
-      <h3 class="pf-h3">Habits</h3><ul class="pf-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ''}<span>${esc(h.title)}</span>${h.level ? LEVEL(h.level) : ''}</li>`).join('')}</ul>
-      <h3 class="pf-h3">Matchup history</h3>
-      ${hist.length ? `<ol class="pf-hist">${hist.map(h => `<li><span class="muted">Day ${h.day + 1}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : 'muted'}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="muted small">No hands played yet. Results land after each day ends.</p>'}
+    const s = v.streak[id], rec = v.record[id], col = pcol(v, id);
+    const credits = v.chips[id], diff = credits - v.startChips, rank = v.started ? rankOf(v, id) : 0;
+    const played = Object.keys(v.done[id] || {}).length, cleared = Object.values(v.done[id] || {}).filter(Boolean).length;
+    const rate = played ? Math.round(cleared / played * 100) : null;
+    // their credits through the days, as a dotted line in their colour
+    let c = v.startChips; const ser = [c]; v.history[id].forEach(h => { c += h.chips; ser.push(c); });
+    const W = 300, H = 70, lo = Math.min(...ser) - 10, hi = Math.max(...ser) + 10, n = Math.max(2, ser.length);
+    const pts = (ser.length > 1 ? ser : [ser[0], ser[0]]).map((x, i) => `${(i / (n - 1) * W).toFixed(1)},${(H - 6 - (x - lo) / (hi - lo) * (H - 12)).toFixed(1)}`).join(' ');
+    const cell = (k, val, sub) => `<div><dt>${k}</dt><dd class="num">${val}</dd>${sub ? `<span>${sub}</span>` : ''}</div>`;
+    return `<div class="sheet-backdrop pfx-back" data-action="close-sheet-backdrop"><div class="sheet pfx" role="dialog" aria-modal="true" aria-labelledby="pf-h" style="--c:${col}">
+      <button class="pfx-close" data-action="close-sheet" aria-label="Close">${ICON.x}</button>
+      <header class="pfx-top"><span class="pfx-sw" aria-hidden="true"></span><h2 id="pf-h">${id === me() ? 'You' : esc(m.name)}</h2>
+        <span class="pfx-rank num">${v.started ? `Rank ${pad2(rank)} / ${pad2(v.members.length)}` : 'In the lobby'}</span></header>
+      <div class="pfx-hero"><div class="pfx-big"><strong class="num">${fmtCredits(credits)}</strong><span>credits</span>
+          <em class="num ${diff > 0 ? 'pos' : diff < 0 ? 'neg' : ''}">${diff > 0 ? '+' : ''}${diff} since day 1</em></div>
+        <svg class="pfx-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="${(H - 6 - (v.startChips - lo) / (hi - lo) * (H - 12)).toFixed(1)}" x2="${W}" y2="${(H - 6 - (v.startChips - lo) / (hi - lo) * (H - 12)).toFixed(1)}" class="st"/><polyline points="${pts}" class="ln"/><polyline points="${pts}" class="dt"/></svg></div>
+      <dl class="pfx-grid">
+        ${cell('Record', `${rec.w}–${rec.l}`, rec.d ? `${rec.d} even` : 'won – lost')}
+        ${cell('Streak', s.cur, `best ${s.best}`)}
+        ${cell('Days cleared', rate == null ? '—' : `${rate}%`, played ? `${cleared} of ${played}` : 'no days yet')}
+        ${cell('Best run', best || '—', best ? `+${best * League.STAKE} credits` : 'no wins yet')}
+      </dl>
+      <h3 class="pfx-h">Habits</h3>
+      <ul class="pfx-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span>${esc(h.title)}</span>${h.level ? `<em>${esc(h.level)}</em>` : ''}</li>`).join('')}</ul>
+      <h3 class="pfx-h">Matchups</h3>
+      ${hist.length ? `<ol class="pfx-hist">${hist.map(h => `<li><span class="num">Day ${pad2(h.day + 1)}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="pfx-empty">No matchups settled yet. Results land after each day ends.</p>'}
     </div></div>`;
   }
 
@@ -2152,6 +2377,15 @@
     const f = app.querySelector('.cf-step input:not([type=range])'); if (f && next === 0) f.focus();
   }
 
+  function attachRidges() {
+    if (!window.Ridge || !ui.rd) return;
+    const b = app.querySelector('[data-ridge="board"]');
+    if (b) window.Ridge.attach(b, { peaks: ui.rd.peaks, tags: app.querySelector('.rd-tags') });
+    const t = app.querySelector('[data-ridge="trend"]');
+    if (t && ui.rd.trend) window.Ridge.attach(t, Object.assign({ tags: app.querySelector('.rd-lanes') }, ui.rd.trend));
+  }
+  window.addEventListener('ridge-ready', () => { if (ui.tab === 'room') attachRidges(); });
+  window.addEventListener('ridge-pick', (e) => { if (ui.tab !== 'room') return; ui.sheet = { kind: 'profile', id: e.detail.id }; ui.noStagger = true; render(); });
   function afterRoom() {
     const reel = app.querySelector('[data-reel].spin');
     if (reel && !Stage.reduced()) {
