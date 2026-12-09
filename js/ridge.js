@@ -145,13 +145,16 @@ function buildBoard(R, peaks) {
   R.lastPeaks = peaks;
   const n = peaks.length;
   const span = Math.max(9, Math.min(19, 4 + n * 2.6));
-  const step = n > 1 ? (span - 4) / (n - 1) : 0;
+  // spread the peaks across the screen: the first sits just right of the credit scale, the last the same distance from the right edge
+  const visHalf = floorHalf(R, span) / 1.18;
+  const half = n > 1 ? Math.max((span - 4) / 2, visHalf * (R.w < 700 ? 0.66 : 0.6)) : 0;
+  const step = n > 1 ? (2 * half) / (n - 1) : 0;
   R.span = span;
   // fixed spots, in join order: spread across, alternating a little front/back
   R.peaks = peaks.map((p, i) => {
     const r = mulberry(hashStr(p.id));
-    return { id: p.id, x: n > 1 ? -((span - 4) / 2) + i * step + (r() - 0.5) * step * 0.25 : 0, z: (i % 2 ? -0.7 : 0.6) + (r() - 0.5) * 0.6,
-      w: Math.max(1.0, Math.min(2.0, (step || 3.6) * 0.56)), seed: r() * 100 };
+    return { id: p.id, x: n > 1 ? -half + i * step + (i && i < n - 1 ? (r() - 0.5) * step * 0.2 : 0) : 0, z: (i % 2 ? -0.7 : 0.6) + (r() - 0.5) * 0.6,
+      w: Math.max(1.0, Math.min(2.3, (step || 3.6) * 0.56)), seed: r() * 100 };
   });
   // the range keeps its density; the ground now runs edge to edge, with extra dots for the extra width
   const X0 = span / 2 + 1.5, X = Math.max(X0, floorHalf(R, span)), Z = 4.2;

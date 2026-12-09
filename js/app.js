@@ -1690,30 +1690,37 @@
   }
 
   // ---------- My Leagues ----------
+  const BRK = '<svg class="brk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 9v6M9 12h6"/></svg>';
   function leaguesView() {
     cloudBoot();
-    const head = `<header class="page-head room-head"><div><h1 class="display">My leagues</h1>
-      <p class="muted">${cloud.ready && Cloud.available() && Cloud.profile() ? `Playing as <strong>${esc(Cloud.profile().name)}</strong>` : 'Your campaigns live here.'}</p></div></header>`;
-    if (!cloud.ready) return head + `<div class="lg-list">${exampleCard()}<div class="lg-card skeleton"></div></div>`;
-    if (!Cloud.available()) return head + `<div class="lg-list">${exampleCard()}</div><div class="panel empty-state"><h2 class="display">Can't connect.</h2><p class="muted">The league server didn't answer. Check your connection and reload.</p></div>`;
-    const ls = (Cloud.profile() && cloud.leagues) || [];
-    const list = `<div class="lg-list">${ls.map(leagueCard).join('')}${exampleCard()}</div>`
-      + (ls.length ? '' : `<p class="lg-hint muted">Iron Circle is a sample league with made-up players, so you can see how a campaign looks. Start your own or join a friend's below.</p>`);
-    return head + list + `<div class="lg-actions"><a class="btn primary gilt add-league" href="#/leagues/new">${ICON.plus}<span>Start a league</span></a>
-      <form data-form="cloud-code" class="code-inline"><label class="code-k" for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>`;
+    const signed = cloud.ready && Cloud.available() && Cloud.profile();
+    const ls = (signed && cloud.leagues) || [];
+    const live = ls.filter(g => g.starts_on).length, lobby = ls.length - live;
+    const target = !cloud.ready ? 'Loading campaigns' : `${live} active${lobby ? ` · ${lobby} in lobby` : ''} · 1 sample`;
+    const nodes = (cloud.ready ? ls.map(leagueCard).join('') : '<li class="lgx-n"><span class="lgx-box skeleton"></span></li>') + exampleCard();
+    const err = cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the league server. Check your connection and reload.</p>` : '';
+    return `<section class="lgx">
+      <div class="lgx-bg" aria-hidden="true"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i></div>
+      <span class="lgx-tag" aria-hidden="true">LG-${String(ls.length + 1).padStart(2, '0')}</span>
+      <div class="lgx-col">
+        <h1 class="lgx-title">My leagues</h1>
+        <p class="lgx-target">${BRK}<span>${target}</span>${BRK}</p>${err}
+        <ol class="lgx-chain">${nodes}
+          <li class="lgx-n lgx-new"><a class="lgx-box" href="#/leagues/new">${ICON.plus}<span>Start a league</span></a></li>
+        </ol>
+        <form data-form="cloud-code" class="lgx-code"><label for="join-code">Have an invite code</label><input id="join-code" name="code" maxlength="6" placeholder="______" autocapitalize="characters" autocomplete="off" required><button type="submit">Join</button></form>
+        <p class="lgx-foot">${signed ? `Playing as ${esc(Cloud.profile().name)} · ` : ''}Iron Circle is a sample with made-up players</p>
+      </div></section>`;
+  }
+  function lgNode(href, name, line, extra) {
+    return `<li class="lgx-n"><a class="lgx-box" href="${href}"><span class="lgx-name">${esc(name)}</span><span class="lgx-line">${line}</span>${extra || ''}</a></li>`;
   }
   function leagueCard(g) {
     const s = cloud.summ[g.id];
-    const days = g.days || g.weeks * 7;
-    const day = Cloud.today(g);
-    const status = !g.starts_on ? 'In the lobby' : day >= days ? 'Campaign over' : `Day ${day + 1} of ${days}`;
-    const left = !g.starts_on ? 'Waiting for the host to start' : day >= days ? 'Final standings are in' : `${plural(days - day, 'day')} left`;
-    const avs = s ? s.members.slice(0, 6).map(m => gava(m, 'sm')).join('') + (s.members.length > 6 ? `<span class="gava sm more">+${s.members.length - 6}</span>` : '') : '';
-    return `<a class="lg-card panel" href="#/leagues/${g.id}" data-stagger>
-      <div class="lgc-main"><span class="lgc-status">${status}</span><h2 class="display">${esc(g.name)}</h2>
-        <div class="lgc-meta"><span class="avs">${avs}</span><span class="muted small">${left}</span></div></div>
-      <div class="lgc-side">${s && s.chips != null ? `<span class="lgc-chips num">${fmtCredits(s.chips)}</span><span class="lgc-label">your credits</span><span class="lgc-rank">${s.rank ? `#${s.rank} of ${s.n}` : ''}</span>` : s ? '<span class="lgc-label">lobby</span>' : '<span class="lgc-label">…</span>'}</div>
-      <span class="lgc-go">${ICON.chev}</span></a>`;
+    const days = g.days || g.weeks * 7, day = Cloud.today(g);
+    const status = !g.starts_on ? 'Lobby · waiting for host' : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
+    const tail = s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} cr` : s ? ` · ${plural(s.n, 'player')}` : '';
+    return lgNode(`#/leagues/${g.id}`, g.name, status + tail);
   }
   async function loadSummaries() {
     const ls = cloud.leagues || [];
@@ -2205,12 +2212,17 @@
     const rows = v.started ? v.rows : v.members.map(m => ({ id: m.id, chips: v.startChips }));
     const vals = rows.map(r => r.chips), lo = Math.min(...vals), hi = Math.max(...vals);
     const allTied = !v.started || hi === lo;
-    // peak heights: half how far ahead you are, half where you rank, so the leader is always tallest
-    const hOf = (id) => {
-      if (allTied) return 0.3;
-      const c = v.chips[id], r = rankOf(v, id);
-      return 0.55 * (c - lo) / (hi - lo) + 0.45 * (1 - (r - 1) / Math.max(1, n - 1));
+    // peak heights = discipline, not credits: every day you clear your whole list the peak grows,
+    // every day you miss it shrinks, and habits proved today add to it as they land
+    const lastDay = v.started ? Math.min(v.day - 1, v.days - 1) : -1;
+    const discipline = (id) => {
+      let s = 0;
+      for (let d = 0; d <= lastDay; d++) s = Math.max(0, s + (v.done[id] && v.done[id][d] ? 1 : -1));
+      if (v.started && !v.finished) { const m = v.members.find(x => x.id === id), need = m ? m.habits.length : 0; if (need) s += v.provedToday(id, v.day).length / need; }
+      return s;
     };
+    const room = Math.max(1, lastDay + 1 + (v.started && !v.finished ? 1 : 0));
+    const hOf = (id) => v.started ? Math.max(0.04, Math.min(1, discipline(id) / room)) : 0.12;
     ui.rd = Object.assign(ui.rd || {}, {
       peaks: v.members.map(m => ({ id: m.id, color: pcol(v, m.id), h: hOf(m.id), you: m.id === myId, lead: !allTied && rankOf(v, m.id) === 1,
         name: m.id === myId ? 'You' : esc(m.name), sub: v.started ? fmtCredits(v.chips[m.id]) : 'ready' }))
@@ -2227,8 +2239,7 @@
         <span class="dl num ${dd > 0 ? 'pos' : dd < 0 ? 'neg' : ''}">${dd == null || !v.started ? '·' : dd === 0 ? '±0' : sign(dd)}</span></button></li>`;
     }).join('');
     // the credit scale up the left edge (top = leader, bottom = last place)
-    const top = allTied ? v.startChips + 40 : hi, bot = allTied ? v.startChips - 40 : lo;
-    const ticks = Array.from({ length: 6 }, (_, i) => Math.round(top - (top - bot) * i / 5));
+    const ticks = [100, 80, 60, 40, 20, 0];
     const status = !v.started ? 'Lobby' : v.finished ? 'Final' : `${pad2(v.day + 1)} / ${pad2(v.days)}`;
     return `<section class="rd" aria-label="${esc(v.name)} leaderboard">
       <div class="rd-rules" aria-hidden="true"></div>
@@ -2247,7 +2258,7 @@
           </dl>
           <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
         </header>
-        <div class="rd-axis" aria-hidden="true">${ticks.map(t => `<span class="num">${fmtCredits(t)}</span>`).join('')}</div>
+        <div class="rd-axis" aria-hidden="true"><b>Discipline</b>${ticks.map(t => `<span class="num">${t}%</span>`).join('')}</div>
         <aside class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
           <button class="rd-lbt" data-action="lb-toggle" aria-expanded="${!!ui.lbOpen}" aria-controls="rd-board">
             <span class="k">Leaderboard</span>
@@ -2444,16 +2455,10 @@
   }
   function exampleCard() {
     const d = exampleLeague(), v = League.tableFromCloud(d, Cloud.today(d.league), 'u1');
-    const others = v.members.filter(m => m.id !== 'u1');
-    v.members.forEach(m => { m.color = m.id === 'u1' ? '#ff3b2f' : PCOL[others.indexOf(m) % PCOL.length]; });
     const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
-    const avs = v.members.slice(0, 6).map(m => gava(m, 'sm')).join('') + `<span class="gava sm more">+${v.members.length - 6}</span>`;
-    return `<a class="lg-card panel lg-card-ex" href="#/leagues/${EXAMPLE_ID}" data-stagger>
-      <div class="lgc-main"><span class="lgc-status">Day ${v.day + 1} of ${v.days} · sample league</span><h2 class="display">${esc(d.league.name)}</h2>
-        <div class="lgc-meta"><span class="avs">${avs}</span><span class="muted small">${plural(v.days - v.day, 'day')} left</span></div></div>
-      <div class="lgc-side"><span class="lgc-chips num">${fmtCredits(v.chips.u1)}</span><span class="lgc-label">your credits</span><span class="lgc-rank">#${rank} of ${v.members.length}</span></div>
-      <span class="lgc-go">${ICON.chev}</span></a>`;
+    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, `Day ${v.day + 1} / ${v.days} · #${rank} of ${v.members.length} · ${fmtCredits(v.chips.u1)} cr`, '<span class="lgx-flag">Sample</span>');
   }
+
 
   function lobbyView(v, d, nameOf) {
     const url = inviteUrl(d.league.code), isHost = d.league.created_by === me();
