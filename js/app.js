@@ -1694,13 +1694,13 @@
     cloudBoot();
     const head = `<header class="page-head room-head"><div><h1 class="display">My leagues</h1>
       <p class="muted">${cloud.ready && Cloud.available() && Cloud.profile() ? `Playing as <strong>${esc(Cloud.profile().name)}</strong>` : 'Your campaigns live here.'}</p></div></header>`;
-    if (!cloud.ready) return head + `<div class="lg-list">${'<div class="lg-card skeleton"></div>'.repeat(2)}</div>` + exampleCard();
-    if (!Cloud.available()) return head + `<div class="panel empty-state"><h2 class="display">Can't connect.</h2><p class="muted">The league server didn't answer. Check your connection and reload.</p></div>` + exampleCard();
+    if (!cloud.ready) return head + `<div class="lg-list">${exampleCard()}<div class="lg-card skeleton"></div></div>`;
+    if (!Cloud.available()) return head + `<div class="lg-list">${exampleCard()}</div><div class="panel empty-state"><h2 class="display">Can't connect.</h2><p class="muted">The league server didn't answer. Check your connection and reload.</p></div>`;
     const ls = (Cloud.profile() && cloud.leagues) || [];
-    const list = ls.length ? `<div class="lg-list">${ls.map(leagueCard).join('')}</div>`
-      : `<div class="panel empty-state"><div class="es-mark">${ICON.gilded}</div><h2 class="display">No campaigns yet.</h2><p class="muted">Start one and invite your friends, or join a friend's with their code below.</p></div>`;
+    const list = `<div class="lg-list">${ls.map(leagueCard).join('')}${exampleCard()}</div>`
+      + (ls.length ? '' : `<p class="lg-hint muted">Iron Circle is a sample league with made-up players, so you can see how a campaign looks. Start your own or join a friend's below.</p>`);
     return head + list + `<div class="lg-actions"><a class="btn primary gilt add-league" href="#/leagues/new">${ICON.plus}<span>Start a league</span></a>
-      <form data-form="cloud-code" class="code-inline"><label class="code-k" for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>` + exampleCard();
+      <form data-form="cloud-code" class="code-inline"><label class="code-k" for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Join</button></form></div>`;
   }
   function leagueCard(g) {
     const s = cloud.summ[g.id];
@@ -2237,7 +2237,7 @@
       <div class="rd-in">
         <header class="rd-meta">
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.started ? 'live' : 'lobby'}">How it works</button></div>
-          <h1 class="rd-title">${esc(v.name)}${v.id === 'example' ? '<span class="rd-extag">Example</span>' : ''}</h1>
+          <h1 class="rd-title">${esc(v.name)}${v.id === 'example' ? '<span class="rd-extag">Sample</span>' : ''}</h1>
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
@@ -2436,7 +2436,7 @@
     ['u3', 'u5'].forEach(u => react('c5', u, '🔥')); ['u2', 'u4', 'u6', 'u8'].forEach(u => react('c6', u, '💪'));
     const lift = entries.find(x => x.photo_path === 'demo/proof-lift.jpg'); if (lift) ['u1', 'u3', 'u6'].forEach(u => react(lift.id, u, '🔥'));
     cloud.photos['demo/proof-lift.jpg'] = 'assets/demo/proof-lift.jpg'; cloud.photos['demo/proof-read.jpg'] = 'assets/demo/proof-read.jpg';
-    const d = { league: { id: EXAMPLE_ID, code: 'DEMO28', name: 'The Fellas', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
+    const d = { league: { id: EXAMPLE_ID, code: 'IRON28', name: 'Iron Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone, punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone',
       reward_tier: 'sovereign', reward_text: 'Picks the next restaurant', created_by: 'u2', rules: 2 }, members, entries, votes, reactions };
     exampleCache = { day: new Date().toDateString(), d };
@@ -2448,12 +2448,11 @@
     v.members.forEach(m => { m.color = m.id === 'u1' ? '#ff3b2f' : PCOL[others.indexOf(m) % PCOL.length]; });
     const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
     const avs = v.members.slice(0, 6).map(m => gava(m, 'sm')).join('') + `<span class="gava sm more">+${v.members.length - 6}</span>`;
-    return `<div class="lg-ex"><p class="lg-exh"><span>Example</span>See how a league looks halfway through. Nothing here is real.</p>
-      <a class="lg-card panel lg-card-ex" href="#/leagues/${EXAMPLE_ID}" data-stagger>
-      <div class="lgc-main"><span class="lgc-status">Day ${v.day + 1} of ${v.days} · example</span><h2 class="display">The Fellas</h2>
+    return `<a class="lg-card panel lg-card-ex" href="#/leagues/${EXAMPLE_ID}" data-stagger>
+      <div class="lgc-main"><span class="lgc-status">Day ${v.day + 1} of ${v.days} · sample league</span><h2 class="display">${esc(d.league.name)}</h2>
         <div class="lgc-meta"><span class="avs">${avs}</span><span class="muted small">${plural(v.days - v.day, 'day')} left</span></div></div>
       <div class="lgc-side"><span class="lgc-chips num">${fmtCredits(v.chips.u1)}</span><span class="lgc-label">your credits</span><span class="lgc-rank">#${rank} of ${v.members.length}</span></div>
-      <span class="lgc-go">${ICON.chev}</span></a></div>`;
+      <span class="lgc-go">${ICON.chev}</span></a>`;
   }
 
   function lobbyView(v, d, nameOf) {
@@ -2692,7 +2691,7 @@
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
     if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(prove|react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
-      toast('This is an example league. Start your own to play for real.'); return;
+      toast('Iron Circle is a sample league. Start your own to play for real.'); return;
     }
 
     switch (a) {
@@ -3056,7 +3055,7 @@
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form).entries());
     const t = now();
-    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('This is an example league. Start your own to chat for real.'); return; }
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('Iron Circle is a sample league. Start your own to chat for real.'); return; }
 
     switch (form.dataset.form) {
       case 'cf-name': {
