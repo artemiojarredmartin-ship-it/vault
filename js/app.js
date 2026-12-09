@@ -1448,7 +1448,8 @@
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
-    if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); }
+    if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
+    else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
@@ -1988,13 +1989,132 @@
     const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
     if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
     const out = [posterView(v, d, nameOf)];
-    if (!v.started) out.push(lobbyBand(v, d, nameOf));
+    if (!v.started) out.push(startSteps(v, d), lobbyBand(v, d, nameOf));
     else {
-      if (v.finished) out.push(`<div class="wrap-in">${finaleView(v, nameOf)}</div>`);
+      out.push(v.finished ? `<div class="wrap-in">${finaleView(v, nameOf)}</div>` : todayBar(v, nameOf));
       out.push(matchBand(v, nameOf), statsBand(v, nameOf));
     }
-    out.push(`<div class="rd-lounge">${loungeView(v, nameOf)}</div>`);
+    out.push(`<div class="rd-lounge${ui.loungeOpen ? ' open' : ''}">${ui.loungeOpen ? loungeView(v, nameOf) : loungeBar(v, nameOf)}</div>`);
     return `<div class="rdp">${out.join('')}</div>`;
+  }
+
+
+  // how a day scores, in plain words (same rules as League.settle / settleBye)
+  function scoreKey() {
+    const k = League.STAKE;
+    return `<dl class="rd-key" aria-label="How a day scores">
+      <div><dt><i class="w"></i><i class="l"></i></dt><dd>You clear, they miss</dd><dd class="num">+${k} you · −${k} them</dd></div>
+      <div><dt><i class="w"></i><i class="w"></i></dt><dd>You both clear</dd><dd class="num">+${k} each</dd></div>
+      <div><dt><i class="l"></i><i class="l"></i></dt><dd>You both miss</dd><dd class="num">−${k} each</dd></div>
+    </dl>`;
+  }
+  // the one thing to do today, right under the poster
+  function todayBar(v, nameOf) {
+    const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
+    const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
+    const mine = v.provedToday(myId, day), habits = meM(v).habits, left = habits.filter(h => !mine.includes(h.id));
+    const mid = new Date(now()); mid.setHours(24, 0, 0, 0);
+    const next = left[0];
+    const head = !left.length ? (opp ? `All done for today. Now it's on ${nameOf(opp)}.` : 'All done for today. Your credits are safe.')
+      : opp ? `Prove ${left.length === habits.length ? 'your' : `${left.length} more`} ${plural(left.length, 'habit').replace(/^\d+ /, '')} to beat ${nameOf(opp)} today`
+      : `Bye day. Prove ${left.length === habits.length ? 'your' : `${left.length} more`} ${plural(left.length, 'habit').replace(/^\d+ /, '')} to keep your credits`;
+    return `<section class="rd-today" aria-label="Today">
+      <div class="rt-dots" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="rt-txt"><strong>${head}</strong><span>Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
+      ${next ? `<button class="rd-start rt-go" data-action="cl-prove" data-h="${esc(next.id)}" data-title="${esc(next.title)}" data-day="${day}">Prove ${esc(next.title)}</button>` : ''}
+    </section>`;
+  }
+  // lobby: where you are in getting the campaign going
+  function startSteps(v, d) {
+    const isHost = d.league.created_by === me(), n = v.members.length;
+    const steps = [
+      ['Create the league', 'Name, length and stakes are set.', true],
+      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}.`, true],
+      ['Invite friends', n > 1 ? `${plural(n, 'player')} in so far. More can join until it starts.` : 'Send the invite link. You need at least one friend.', n > 1],
+      [isHost ? 'Start the campaign' : 'Host starts it', isHost ? 'When everyone is in, press Start. Day 1 begins today.' : 'The host presses Start when everyone is in.', false],
+      ['Prove it daily', 'Each day you face one rival. Prove every habit with a live photo.', false],
+    ];
+    const cur = steps.findIndex(x => !x[2]);
+    return `<section class="rd-steps" aria-label="Getting started"><h2 class="rd-h">Getting started</h2><ol>${steps.map(([t, p, done], i) =>
+      `<li class="${done ? 'done' : i === cur ? 'cur' : ''}"><span class="n num">${done ? ICON.check : pad2(i + 1)}</span><b>${t}</b><span class="p">${p}</span></li>`).join('')}</ol></section>`;
+  }
+
+  // ---------- first-visit walkthrough ----------
+  // A few spotlighted stops over the real screen. Opens once per kind (lobby, live) and from "How it works".
+  const TOURS = {
+    live: [
+      ['.rd-board', 'The leaderboard', 'Everyone starts with the same credits. Win your daily matchup to take credits from your rival. Fewest credits at the end pays the stakes.'],
+      ['.rd-stage', 'One peak per player', 'The taller the peak, the better that player is doing. Your peak is red. Tap any name for their stats.'],
+      ['.rd-today', 'Your job today', 'Prove each of your habits with a live photo before midnight. This bar always shows what is left.'],
+      ['.rd2-mu', "Today's matchups", 'Every day you are paired with one rival. Clear all your habits while they miss and you take their credits. The key below shows every outcome.'],
+      ['.rd2-trend', 'Credits over time', 'Each colour is a player. Tap a strand or a name to open their stats.'],
+      ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
+    ],
+    lobby: [
+      ['.rd-steps', 'Getting started', 'Your checklist. Finish each step and the campaign is ready to go.'],
+      ['.rd-code', 'Your invite code', 'Share the link or the code. Friends pick their habits and join in a minute.'],
+      ['.rd-start', 'Start when ready', 'Once your friends are in, the host presses Start. Nobody can join after that.'],
+      ['.rd2-mu', 'Day 1 matchups', 'Each day pairs everyone with one rival. Clear all your habits while they miss and you take their credits.'],
+    ],
+  };
+  const tourRoot = (() => { const el = document.createElement('div'); el.id = 'tour-root'; document.body.appendChild(el); return el; })();
+  let tour = null;
+  function startTour(kind) {
+    const steps = (TOURS[kind] || []).filter(st => app.querySelector(st[0]));
+    if (!steps.length) return;
+    tour = { kind, steps, i: 0 };
+    try { localStorage.setItem('vault.tour.' + kind, '1'); } catch (e) { /* private mode */ }
+    tourStep();
+  }
+  function endTour() { tour = null; tourRoot.innerHTML = ''; document.body.classList.remove('touring'); }
+  function tourStep() {
+    if (!tour) return;
+    const [sel, title, body] = tour.steps[tour.i], el = app.querySelector(sel);
+    if (!el) return endTour();
+    document.body.classList.add('touring');
+    el.scrollIntoView({ behavior: Stage.reduced() ? 'auto' : 'smooth', block: 'center' });
+    const last = tour.i === tour.steps.length - 1;
+    tourRoot.innerHTML = `<div class="tour-spot" aria-hidden="true"></div>
+      <div class="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-h">
+        <span class="tour-n num">${pad2(tour.i + 1)} / ${pad2(tour.steps.length)}</span>
+        <h2 id="tour-h">${title}</h2><p>${body}</p>
+        <div class="tour-act"><button class="tour-skip" data-action="tour-end">${last ? 'Close' : 'Skip'}</button>
+          <span>${tour.i ? '<button class="tour-btn ghost" data-action="tour-back">Back</button>' : ''}<button class="tour-btn" data-action="${last ? 'tour-end' : 'tour-next'}">${last ? 'Got it' : 'Next'}</button></span></div></div>`;
+    setTimeout(tourPlace, Stage.reduced() ? 0 : 420);
+    tourPlace();
+    const b = tourRoot.querySelector('.tour-btn:last-child'); if (b) b.focus({ preventScroll: true });
+  }
+  function tourPlace() {
+    if (!tour) return;
+    const el = app.querySelector(tour.steps[tour.i][0]), spot = tourRoot.querySelector('.tour-spot'), card = tourRoot.querySelector('.tour-card');
+    if (!el || !spot || !card) return;
+    const r = el.getBoundingClientRect(), pad = 10, vh = innerHeight, vw = innerWidth;
+    const top = Math.max(8, r.top - pad), bottom = Math.min(vh - 8, r.bottom + pad);
+    Object.assign(spot.style, { left: Math.max(6, r.left - pad) + 'px', top: top + 'px', width: Math.min(vw - 12, r.width + pad * 2) + 'px', height: Math.max(40, bottom - top) + 'px' });
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    let y = bottom + 14; if (y + ch > vh - 12) y = top - ch - 14; if (y < 12) y = Math.max(12, vh - ch - 16);
+    const x = Math.min(vw - cw - 12, Math.max(12, r.left + r.width / 2 - cw / 2));
+    card.style.left = x + "px"; card.style.top = y + "px";
+  }
+  addEventListener('resize', tourPlace); addEventListener('scroll', () => { if (tour) requestAnimationFrame(tourPlace); }, { passive: true });
+  addEventListener('keydown', (e) => { if (!tour) return; if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight') { if (tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } } else if (e.key === 'ArrowLeft' && tour.i) { tour.i--; tourStep(); } });
+  function maybeTour() {
+    const kind = app.querySelector('.rd-today, .rd2-trend') && app.querySelector('.rd') ? (app.querySelector('.rd-steps') ? 'lobby' : 'live') : null;
+    if (!kind || tour || ui.sheet) return;
+    let seen = false; try { seen = !!localStorage.getItem('vault.tour.' + kind); } catch (e) { /* ignore */ }
+    if (!seen) { clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour) startTour(kind); }, 2600); }
+  }
+
+
+  // the lounge starts folded: a bar with the latest message; open it to read and post
+  function loungeBar(v, nameOf) {
+    const last = v.feed[v.feed.length - 1], n = v.feed.length;
+    const what = !last ? 'No messages yet. Proofs and chat show up here.'
+      : `<b>${nameOf(last.member)}</b> ${last.kind === 'proof' ? `proved ${esc(last.habit)}` : esc((last.text || 'sent a photo').slice(0, 80))}`;
+    return `<section class="rd-lbar" aria-label="The lounge">
+      <div class="rl-l"><h2 class="rd-h">The lounge</h2><span class="rd-sub num">${n ? plural(n, 'post') : 'quiet'}</span></div>
+      <p class="rl-last">${what}</p>
+      <button class="rd-prove" data-action="lounge-open">Open lounge</button></section>`;
   }
 
   function lastDelta(v, id) {
@@ -2042,7 +2162,7 @@
       <div class="rd-tags" data-keep></div>
       <div class="rd-in">
         <header class="rd-meta">
-          <a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a>
+          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My leagues</span></a><button class="rd-help" data-action="tour" data-kind="${v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
@@ -2098,6 +2218,7 @@
     }).join('');
     const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em></span>`;
     const you = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Your matchup</h2><span class="rd-sub">Today</span></div>
+      <p class="rd-lede">You against one rival. Whoever proves every habit wins the day.</p>
       <div class="rd-vs">${side(myId)}<i>${opp ? 'vs' : 'bye'}</i>${opp ? side(opp) : ''}</div>
       <p class="rd-status">${status}</p>
       <ul class="rd-habits">${habits}</ul></div>`;
@@ -2107,8 +2228,10 @@
         <i class="mu-x"></i><span class="mu-b ${cb ? 'ok' : ''}"><em class="num">${done(b)}/${need(b)}</em>${nameOf(b)}</span></li>`;
     };
     const list = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Today's matchups</h2><span class="rd-sub num">${pad2(sched.pairs.length)}</span></div>
+      <p class="rd-lede">Everyone's head-to-head today, with habits proved so far.</p>
       <ol class="rd-mus">${sched.pairs.map(([a, b]) => row(a, b)).join('')}${sched.bye ? `<li class="bye"><span class="mu-a">${nameOf(sched.bye)}<em class="num">${done(sched.bye)}/${need(sched.bye)}</em></span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>
-      <p class="rd-note">Results settle at midnight. Clear while your rival misses and you take ${League.STAKE} credits.</p></div>`;
+      <h3 class="rd-keyh">How a day scores</h3>${scoreKey()}
+      <p class="rd-note">Clear means every one of your habits proved today. Results settle at midnight.</p></div>`;
     return `<section class="rd2">${you}${trend}${list}</section>`;
   }
 
@@ -2123,7 +2246,8 @@
       return `<span class="col${today ? ' today' : ''}${i + from >= days ? ' later' : ''}" title="Day ${i + from + 1}: ${c}">${Array.from({ length: rowsN }, (_, j) => `<i class="${j < k ? 'on' : ''}"></i>`).join('')}</span>`;
     }).join('');
     const total = per.reduce((a, b) => a + b, 0);
-    const proofs = `<div class="rd3-a"><div class="rd-hrow"><h2 class="rd-h">Proofs per day</h2><span class="rd-sub num">${fmtCredits(total)} total</span></div>
+    const proofs = `<div class="rd3-a"><div class="rd-hrow rd-hrow-l"><h2 class="rd-h">Proofs per day</h2><span class="rd-sub num">${fmtCredits(total)} total</span></div>
+      <p class="rd-lede">Habits the whole group proved each day. Today is red.</p>
       <div class="rd-dots" role="img" aria-label="Proofs per day, ${total} in all" style="--n:${per.length}">${cols}</div>
       <div class="rd-days num" aria-hidden="true"><span>Day ${from + 1}</span><span>Day ${from + per.length}</span></div></div>`;
     const seg = Math.min(30, Math.max(7, v.day + (v.finished ? 0 : 1)));
@@ -2133,7 +2257,8 @@
         <span class="bar" aria-hidden="true" style="--seg:${seg}">${Array.from({ length: seg }, (_, i) => `<i class="${i < on ? 'on' : i < pk ? 'pk' : ''}"></i>`).join('')}</span>
         <span class="num">${s.cur}<em>/${s.best}</em></span></li>`;
     }).join('');
-    const str = `<div class="rd3-b"><div class="rd-hrow"><h2 class="rd-h">Streaks</h2><span class="rd-sub">Now / best, days</span></div><ol class="rd-streaks">${streaks}</ol></div>`;
+    const str = `<div class="rd3-b"><div class="rd-hrow"><h2 class="rd-h">Streaks</h2><span class="rd-sub">Now / best, days</span></div>
+      <p class="rd-lede">Days in a row with every habit proved.</p><ol class="rd-streaks">${streaks}</ol></div>`;
     return `<section class="rd3">${proofs}${str}</section>`;
   }
 
@@ -2151,7 +2276,7 @@
     const mus = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Day 1 matchups</h2></div>
       ${first.pairs.length ? `<ol class="rd-mus">${first.pairs.map(([a, b]) => `<li><span class="mu-a">${nameOf(a)}</span><i class="mu-x"></i><span class="mu-b">${nameOf(b)}</span></li>`).join('')}${first.bye ? `<li class="bye"><span class="mu-a">${nameOf(first.bye)}</span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>`
         : '<p class="rd-note">Matchups appear once a second player joins.</p>'}
-      <p class="rd-note">A new rival every day. Clear all your habits while they miss and you take ${League.STAKE} credits.</p></div>`;
+      <p class="rd-note">A new rival every day.</p><h3 class="rd-keyh">How a day scores</h3>${scoreKey()}</div>`;
     return `<section class="rd2">${invite}${seats}${mus}</section>`;
   }
 
@@ -2318,7 +2443,7 @@
         <header><strong>${nameOf(e.member)}</strong><time>${time}</time></header>${body}</div></article>`;
     }).join('');
     const r = ui.reply;
-    return `<section class="room-sec" aria-labelledby="fd-h"><div class="sec-head"><h2 id="fd-h" class="display">The lounge</h2><span class="live"><i></i>live</span></div>
+    return `<section class="room-sec" aria-labelledby="fd-h"><div class="sec-head"><h2 id="fd-h" class="display">The lounge</h2><span class="sec-r"><span class="live"><i></i>live</span>${v.rules === 2 || v.v === 3 ? '<button class="rd-leave" data-action="lounge-close">Close</button>' : ''}</span></div>
       <div class="panel lounge"><div class="lounge-scroll" id="lounge" tabindex="0" aria-label="Group feed">${items || '<p class="lounge-empty muted">Quiet campaign. Prove a habit or say something.</p>'}</div>
         <form data-form="lounge" class="lounge-compose">
           ${r ? `<div class="compose-reply">${ICON.reply}<span>Replying to <strong>${esc(r.name)}</strong>: ${esc(r.text).slice(0, 70)}</span><button type="button" data-action="lounge-unreply" aria-label="Cancel reply">${ICON.x}</button></div>` : ''}
@@ -2516,6 +2641,12 @@
         const sc2 = app.querySelector('.hp-panel'); if (sc2) sc2.scrollTop = top;
         break;
       }
+      case 'lounge-open': ui.loungeOpen = true; ui.loungeStick = true; render(); { const l = app.querySelector('.rd-lounge'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
+      case 'lounge-close': ui.loungeOpen = false; render(); break;
+      case 'tour': startTour(btn.dataset.kind); break;
+      case 'tour-next': if (tour && tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } break;
+      case 'tour-back': if (tour && tour.i) { tour.i--; tourStep(); } break;
+      case 'tour-end': endTour(); break;
       case 'hero-code': { ui.heroCode = true; render(); const i = app.querySelector('.halo-code input'); if (i) i.focus(); break; }
       case 'hp-own-level': { const st = pickerState(btn.dataset.ctx); st.customLevel = Number(btn.dataset.l); ui.noStagger = true; render(); break; }
       case 'hp-own-add': {
