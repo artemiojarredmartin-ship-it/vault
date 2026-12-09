@@ -1616,7 +1616,20 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const durLabel = (n, unit) => `${n} ${n === 1 ? unit.slice(0, -1) : unit}`;
   const daysLabel = (d) => d % 30 === 0 && d >= 30 ? durLabel(d / 30, 'months') : d % 7 === 0 ? durLabel(d / 7, 'weeks') : durLabel(d, 'days');
-  const gava = (m, cls = '') => `<span class="gava ${cls}" style="--ava:${m && m.color || '#777'}" aria-hidden="true">${esc(((m && m.name) || '?')[0])}</span>`;
+  // Player mark: a mirrored 5×5 dot glyph drawn from the player's id, in their colour (same dotted language as the peaks).
+  // Every player gets their own pattern, so it reads like a signature rather than an initial.
+  const glyphCache = {};
+  function glyph(seed) {
+    if (glyphCache[seed]) return glyphCache[seed];
+    let h = 2166136261; for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+    const r = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+    const cells = []; let on = 0;
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) { const lit = r() < 0.5; if (lit) { on++; cells.push([x, y]); if (x < 2) cells.push([4 - x, y]); } }
+    if (on < 4) cells.push([2, 1], [1, 2], [3, 2], [2, 3]);
+    const dots = cells.map(([x, y]) => `<rect x="${3 + x * 4}" y="${3 + y * 4}" width="2.6" height="2.6"/>`).join('');
+    return (glyphCache[seed] = `<svg viewBox="0 0 26 26" aria-hidden="true">${dots}</svg>`);
+  }
+  const gava = (m, cls = '') => `<span class="gava gx ${cls}" style="--ava:${m && m.color || '#777'}" aria-hidden="true">${glyph(String((m && (m.id || m.user_id || m.name)) || '?'))}</span>`;
 
   // ---------- routes ----------
   function routeOf(hash) {
@@ -1973,6 +1986,7 @@
     const myId = me();
     const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
     const meM = v.members.find(m => m.id === myId);
+    v.members.forEach(m => { m.color = pcol(v, m.id); });
     const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
     const meta = !v.started ? `Lobby · ${plural(v.members.length, 'player')}` : v.finished ? `Campaign over · ${plural(v.members.length, 'player')}` : `Day ${v.day + 1} of ${v.days} · ${plural(v.members.length, 'player')}`;
     const head = `${back}<header class="room-head"><h1 class="display">${esc(v.name)}</h1><p class="room-meta">${meta}</p>
@@ -1995,6 +2009,7 @@
     const myId = me();
     const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
     const meM = v.members.find(m => m.id === myId);
+    v.members.forEach(m => { m.color = pcol(v, m.id); });
     const nameOf = (id) => id === myId ? 'You' : esc((v.members.find(m => m.id === id) || {}).name || 'Player');
     if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My leagues</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
     const out = [posterView(v, d, nameOf)];
@@ -2052,8 +2067,8 @@
   // A few spotlighted stops over the real screen. Opens once per kind (lobby, live) and from "How it works".
   const TOURS = {
     live: [
-      ['.rd-board', 'The leaderboard', 'Everyone starts with the same credits. Win your daily matchup to take credits from your rival. Fewest credits at the end pays the stakes.'],
       ['.rd-stage', 'One peak per player', 'The taller the peak, the better that player is doing. Your peak is red. Tap any name for their stats.'],
+      ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings. Everyone starts with the same credits; win your daily matchup to take credits from your rival.'],
       ['.rd-today', 'Your job today', 'Prove each of your habits with a live photo before midnight. This bar always shows what is left.'],
       ['.rd2-you', 'Your matchup', 'Your list and your rival\'s, side by side. Load shows how hard each list is (Light 1 to Elite 4 per habit), so you can see it is a fair fight.'],
       ['.rd2-mu', "Today's matchups", 'Every day you are paired with one rival. Clear all your habits while they miss and you take their credits. The key below shows every outcome.'],
@@ -2163,9 +2178,6 @@
     const top = allTied ? v.startChips + 40 : hi, bot = allTied ? v.startChips - 40 : lo;
     const ticks = Array.from({ length: 6 }, (_, i) => Math.round(top - (top - bot) * i / 5));
     const status = !v.started ? 'Lobby' : v.finished ? 'Final' : `${pad2(v.day + 1)} / ${pad2(v.days)}`;
-    const big = v.started
-      ? `<span class="k">Your rank</span><strong class="num">${pad2(myRank)}<span>/${pad2(n)}</span></strong><span class="d ${dl > 0 ? 'pos' : dl < 0 ? 'neg' : ''}">${dl == null ? 'First results land tonight' : `${dl === 0 ? '±0' : sign(dl)} credits last day`}</span>`
-      : `<span class="k">Campaign</span><strong class="num">${pad2(v.days)}<span> days</span></strong><span class="d">Starts when the host says go</span>`;
     return `<section class="rd" aria-label="${esc(v.name)} leaderboard">
       <div class="rd-rules" aria-hidden="true"></div>
       <div class="rd-stage" data-keep data-ridge="board"></div>
@@ -2177,19 +2189,25 @@
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
-            <div><dt>Daily stake</dt><dd class="num">${League.STAKE}</dd></div>
             <div><dt>Min level</dt><dd>${Content.LEVEL_NAMES[v.minLevel || 1]}+</dd></div>
-            <div><dt>In the vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
-            <div><dt>Invite code</dt><dd class="num">${esc(v.code || '')}</dd></div>
+            <div><dt>Vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
+            <div><dt>Code</dt><dd class="num">${esc(v.code || '')}</dd></div>
           </dl>
           <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
         </header>
         <div class="rd-axis" aria-hidden="true">${ticks.map(t => `<span class="num">${fmtCredits(t)}</span>`).join('')}</div>
-        <aside class="rd-board" aria-label="Leaderboard">
-          <div class="rdb-h"><span>Leaderboard</span><span>${v.started ? 'W–L' : 'Habits'}</span><span>Credits</span><span>Change</span></div>
-          <ol>${board}</ol>
+        <aside class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
+          <button class="rd-lbt" data-action="lb-toggle" aria-expanded="${!!ui.lbOpen}" aria-controls="rd-board">
+            <span class="k">Leaderboard</span>
+            <span class="r num">${v.started ? `You ${pad2(myRank)}<i>/${pad2(n)}</i>` : `${pad2(n)} in`}</span>
+            ${v.started && dl != null ? `<span class="d num ${dl > 0 ? 'pos' : dl < 0 ? 'neg' : ''}">${dl === 0 ? '±0' : sign(dl)}</span>` : ''}
+            <span class="ch" aria-hidden="true"></span></button>
+          <div class="rd-board" id="rd-board" ${ui.lbOpen ? '' : 'hidden'}>
+            <div class="rdb-h"><span>Player</span><span>${v.started ? 'W–L' : 'Habits'}</span><span>Credits</span><span>Change</span></div>
+            <ol>${board}</ol>
+            <p class="rdb-note">${v.started ? 'The taller the peak, the better that player is doing.' : 'Peaks rise once the campaign starts.'}</p>
+          </div>
         </aside>
-        <div class="rd-big">${big}</div>
       </div>
     </section>`;
   }
@@ -2404,7 +2422,7 @@
     const cell = (k, val, sub) => `<div><dt>${k}</dt><dd class="num">${val}</dd>${sub ? `<span>${sub}</span>` : ''}</div>`;
     return `<div class="sheet-backdrop pfx-back" data-action="close-sheet-backdrop"><div class="sheet pfx" role="dialog" aria-modal="true" aria-labelledby="pf-h" style="--c:${col}">
       <button class="pfx-close" data-action="close-sheet" aria-label="Close">${ICON.x}</button>
-      <header class="pfx-top"><span class="pfx-sw" aria-hidden="true"></span><h2 id="pf-h">${id === me() ? 'You' : esc(m.name)}</h2>
+      <header class="pfx-top">${gava(Object.assign({}, m, { color: pcol(v, id) }), 'pfx-av')}<h2 id="pf-h">${id === me() ? 'You' : esc(m.name)}</h2>
         <span class="pfx-rank num">${v.started ? `Rank ${pad2(rank)} / ${pad2(v.members.length)}` : 'In the lobby'}</span></header>
       <div class="pfx-hero"><div class="pfx-big"><strong class="num">${fmtCredits(credits)}</strong><span>credits</span>
           <em class="num ${diff > 0 ? 'pos' : diff < 0 ? 'neg' : ''}">${diff > 0 ? '+' : ''}${diff} since day 1</em></div>
@@ -2661,6 +2679,7 @@
       }
       case 'lounge-open': ui.loungeOpen = true; ui.loungeStick = true; render(); { const l = app.querySelector('.rd-lounge'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
       case 'lounge-close': ui.loungeOpen = false; render(); { const l = app.querySelector('.rd-lounge'); if (l && l.getBoundingClientRect().top < 0) l.scrollIntoView({ block: 'center' }); } break;
+      case 'lb-toggle': ui.lbOpen = !ui.lbOpen; ui.noStagger = true; render(); break;
       case 'tour': startTour(btn.dataset.kind); break;
       case 'tour-next': if (tour && tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } break;
       case 'tour-back': if (tour && tour.i) { tour.i--; tourStep(); } break;

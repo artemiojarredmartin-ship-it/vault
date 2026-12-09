@@ -108,7 +108,7 @@ function size(R) {
   R.camera.aspect = R.w / R.h;
   // wide screens: the range keeps to the left of the leaderboard (the board column is ~30% on the right),
   // so frame it into the left part of the view and slide the picture over
-  R.keep = R.kind === 'board' && R.w >= 900 ? Math.min(0.7, Math.max(0.6, (R.w - 470) / R.w)) * 0.94 : 1;
+  R.keep = 1; // v3.10: the range owns the whole poster now; the leaderboard folds into a button
   if (R.keep < 1) R.camera.setViewOffset(R.w, R.h, R.w * (1 - R.keep) / 2, 0, R.w, R.h); else R.camera.clearViewOffset();
   R.camera.updateProjectionMatrix();
   R.mat.uniforms.uScale.value = R.h * Math.min(2, devicePixelRatio || 1) / 2 / Math.tan(R.camera.fov * Math.PI / 360);
@@ -119,7 +119,7 @@ function frameCam(R, t) {
   const fovH = 2 * Math.atan(Math.tan(R.camera.fov * Math.PI / 360) * R.camera.aspect);
   const board = R.kind === 'board';
   // pull back until the whole range fits across, and the summit fits under the top edge
-  const needW = (R.span * (board ? (R.w < 700 ? 0.6 : 0.5) : 0.5) / (R.keep || 1)) / Math.tan(fovH / 2);
+  const needW = (R.span * (board ? (R.w < 700 ? 0.6 : 0.45) : 0.5) / (R.keep || 1)) / Math.tan(fovH / 2);
   const needH = (Math.max(board ? 6.4 : 0, R.top) * (board ? 0.92 : 1.0)) / Math.tan(R.camera.fov * Math.PI / 360);
   const dist = Math.max(needW, needH, board ? 11 : 8);
   R.mx += (R.tx - R.mx) * 0.04; R.my += (R.ty - R.my) * 0.04;
