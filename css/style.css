@@ -2266,3 +2266,10 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
   .ct-head { grid-template-columns: 1fr; }
   .ct-me { flex-wrap: wrap; }
 }
+
+/* v3.14 home is the hero alone: no scroll past it */
+body.hero-home main.wrap { padding-bottom: 0; }
+@media (max-width: 760px) {
+  body.hero-home .halo-hero .halo-copy { bottom: calc(3% + 8rem); }
+  body.hero-home .halo-hero .halo-title { font-size: clamp(1.45rem, 6.6vw, 1.9rem); }
+}

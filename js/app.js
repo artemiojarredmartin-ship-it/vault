@@ -1681,12 +1681,7 @@
   // ---------- home ----------
   function home() {
     cloudBoot();
-    return `${heroStill({ story: true })}${liveDemo()}${seasonStrip()}
-      <section class="land closing" aria-labelledby="close-h">
-        <div class="closing-in"><h2 id="close-h" class="display">Pull up a chair.</h2>
-          <p>Name it, set the stakes, send the link. Your campaign is ready in under a minute.</p>
-          <div class="row"><a class="btn primary gilt" href="#/leagues/new">Start a league</a><a class="btn ghost" href="#/leagues">I have an invite code</a></div></div>
-      </section>`;
+    return heroStill();   // just the figure and the two actions; the scroll story, demo and closing were cut in v3.14
   }
 
   // ---------- My Leagues ----------
