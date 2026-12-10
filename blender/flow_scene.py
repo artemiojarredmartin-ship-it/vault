@@ -207,7 +207,8 @@ for ri, (c, R, _) in enumerate(RINGS):
 bm = line_mat('bubbles', 0.6, 0.0, 99.0)
 c2, R2, _ = RINGS[1]
 nb = 0
-for i in range(52):
+BUBBLES = False                      # v3.23: user asked to take the bubbles (and orbit dots) away
+for i in range(52 if BUBBLES else 0):
     t = random.random()
     p = c2 + cmath.exp(1j * math.radians(-12)) * (R2 * 1.15 + t * 2.8) + complex(random.gauss(0, .38), random.gauss(0, .38) * (1 - t * .5))
     if inside(p): continue
@@ -221,7 +222,7 @@ for i in range(52):
     spin(ob, random.choice([1, 1, 2, -1, -1, -2]))
     nb += 1
 # a few tiny dots orbiting the small ring
-for k in range(3):
+for k in range(3 if BUBBLES else 0):
     rr = R2 * (1.25 + .16 * k)
     dots = [[c2 + rr * cmath.exp(1j * (a + d / 30.0)) for d in range(6)] for a in (k * 2.1, k * 2.1 + 3.1)]
     ob = ribbon_mesh(f'orb{k}', local(dots, c2), [0.03, 0.03], [.9, .6], [0, 0])

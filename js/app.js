@@ -1695,8 +1695,8 @@
   // ---------- My Leagues ----------
   // red light streaks behind My leagues (drift slowly; light travels along the main ones)
   // My leagues background: a seamless 8 s Blender render (blender/flow_scene.py) of flow lines around two rings
-  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=3" disablepictureinpicture>
-    <source src="assets/bg/flow.mp4?v=3" type="video/mp4"></video></div>`;
+  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=4" disablepictureinpicture>
+    <source src="assets/bg/flow.mp4?v=4" type="video/mp4"></video></div>`;
   const BRK = '<svg class="brk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 9v6M9 12h6"/></svg>';
   function leaguesView() {
     cloudBoot();
