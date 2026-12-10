@@ -2423,3 +2423,6 @@ a.rt-go .num { opacity: .65; }
 .lgx-tail { width: min(100%, 340px); margin-top: 1.2rem; }
 .lgx-grid { width: min(100%, 300px); max-height: 300px; gap: 10px; }
 .lgx-tail { width: min(100%, 300px); }
+/* v3.22 desktop: the video can be narrower than the screen so both rings fit; fade its edges into the black */
+.lgx .lgx-vid.lgx-vid-fit { -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 6%, #000 94%, transparent); mask-composite: intersect; }

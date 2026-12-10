@@ -1724,7 +1724,58 @@
   // and wide enough to hold it, while still covering the whole section. Ring in the render: centre (50%, 45.5%), radius 3.3/16 of the width.
   const FLOW_RING = { fx: 0.5, fy: (5 - 0.45) / 10, r: 3.3 / 16, ar: 10 / 16,
     sx: (8 - 4.75) / 16, sy: (5 + 2.85) / 10, sr: 1.25 / 16 };   // small ring: centre (-4.75, -2.85), radius 1.25
+  // Desktop/laptop: both rings must sit fully inside the part of the screen you can see (no scrolling),
+  // the big ring holds the list, the small ring holds the invite code. If the screen is too short, the list shrinks.
   function fitFlow() {
+    if (innerWidth < 700) return fitFlowPhone();
+    const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
+    if (!box || !vid || !col) return;
+    const { fx, fy, r, ar, sx, sy, sr } = FLOW_RING;
+    const K = r + (sy - fy) * ar + sr;             // big-ring top → small-ring bottom, in video widths
+    col.style.paddingTop = ''; col.style.translate = ''; col.style.zoom = '';
+    vid.classList.add('lgx-vid-fit');
+    const measure = () => {
+      const B = box.getBoundingClientRect();
+      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-chain, .lgx-tail, .lgx-err, .lgx-foot')].map(e => e.getBoundingClientRect()).filter(q => q.width);
+      if (code && !code.classList.contains('in-ring')) rs.push(code.getBoundingClientRect());
+      const T = Math.min(...rs.map(q => q.top)) - B.top, Bo = Math.max(...rs.map(q => q.bottom)) - B.top;
+      const cx = B.width / 2, cy = (T + Bo) / 2;
+      const need = Math.max(...rs.flatMap(q => [[q.left, q.top], [q.right, q.top], [q.left, q.bottom], [q.right, q.bottom]]
+        .map(([x, y]) => Math.hypot(x - B.left - cx, y - B.top - cy)))) + 22;
+      const halfW = Math.max(...rs.map(q => Math.max(cx - (q.left - B.left), q.right - B.left - cx)));
+      return { B, cx, cy, need, halfW };
+    };
+    const nav = document.querySelector('.tabs'), nr = nav && nav.getBoundingClientRect();
+    const tryFit = (inRing) => {
+      if (code) { code.classList.toggle('in-ring', inRing); if (!inRing) code.style.cssText = ''; }
+      col.style.zoom = ''; col.style.translate = '';
+      let m = measure(); if (!isFinite(m.need)) return null;
+      const navTop = nr && nr.top > innerHeight / 2 ? nr.top : innerHeight;
+      const visH = Math.min(m.B.height, navTop - m.B.top, innerHeight - m.B.top);
+      const wMax = (visH - 24) / K;
+      if (m.need / r > wMax) {                     // too short a screen: shrink the list until it fits the ring
+        const k = Math.max(.6, (wMax * r) / m.need);
+        col.style.zoom = k.toFixed(3); m = measure();
+      }
+      const w = Math.min(wMax, Math.max(m.need / r, m.B.width)), h = w * ar;
+      const lo = 12 + r * w, hi = visH - 12 - (K - r) * w;
+      const cy = Math.min(Math.max(m.cy, lo), Math.max(lo, hi));
+      const z = parseFloat(col.style.zoom) || 1;
+      if (Math.abs(cy - m.cy) > .5) col.style.translate = `0 ${((cy - m.cy) / z).toFixed(1)}px`;
+      const left = m.cx - fx * w, top = cy - fy * h;
+      Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
+      const X = left + sx * w, Y = top + sy * h, R = sr * w;
+      return { m, X, Y, R, ok: R >= 70 && X - R * .8 > 0 && X + R < m.cx - m.halfW - 16 };
+    };
+    let g = code ? tryFit(true) : tryFit(false);
+    if (!g) return;
+    if (code && !g.ok) { tryFit(false); return; }
+    if (code) {
+      const C = col.getBoundingClientRect(), B = g.m.B, z = parseFloat(col.style.zoom) || 1;
+      Object.assign(code.style, { left: (g.X - (C.left - B.left)) + 'px', top: (g.Y - (C.top - B.top)) + 'px', width: Math.min(g.R * 1.6, 220) + 'px', zoom: (1 / z).toFixed(3) });   // code's own zoom cancels the list's, so plain px
+    }
+  }
+  function fitFlowPhone() {
     const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
     if (!box || !vid || !col) return;
     const { fx, fy, r, ar } = FLOW_RING;
@@ -1760,7 +1811,7 @@
       break;
     }
   }
-  addEventListener('resize', () => { if (ui.tab === 'leagues') { const c = app.querySelector('.lgx-col'); if (c) c.style.paddingTop = ''; fitFlow(); } });
+  addEventListener('resize', () => { if (ui.tab === 'leagues') { const c = app.querySelector('.lgx-col'); if (c) { c.style.paddingTop = ''; c.style.translate = ''; c.style.zoom = ''; } const v = app.querySelector('.lgx-vid'); if (v) v.classList.remove('lgx-vid-fit'); fitFlow(); } });
   function lgNode(href, name, line, extra, after) {
     return `<li class="lgx-n"><a class="lgx-box" href="${href}"><span class="lgx-name">${esc(name)}</span><span class="lgx-line">${line}</span>${extra || ''}</a>${after || ''}</li>`;
   }
