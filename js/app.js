@@ -511,48 +511,72 @@
   }
 
   // ---------- views ----------
+  // Solo = a data poster around a contour-line hourglass (js/glass.js) whose sand shows the real time left on a bet.
+  function soloBetCol(b, i) {
+    const t = now();
+    const canCancel = t - b.createdAt <= RULES.COOLING_OFF_MS;
+    return `<section class="sl-bet${i === (ui.slFocus || 0) ? ' on' : ''}" data-sl="${i}">
+      <p class="stg-k"><span>0${i + 1}</span><span>// ${b.proofTier >= 1 ? 'Live photo' : 'Honor'}</span></p>
+      <h2>${esc(b.title)}</h2>
+      <p class="sl-stake">${amt(b.stake, true)}<span>on the line</span></p>
+      <p class="stg-note">Due ${esc(fmtWhen(b.deadline))} · ${countdown(b.deadline)}</p>
+      <div class="stg-btns"><button type="button" class="sl-prove" data-action="open-prove-bet" data-id="${b.id}">Prove it</button>
+        ${canCancel ? `<button type="button" data-action="cancel-bet" data-id="${b.id}">Cancel · ${fmtDur(RULES.COOLING_OFF_MS - (t - b.createdAt))}</button>` : ''}
+        ${!canCancel && !b.extended && state.grace.tokens > 0 ? `<button type="button" data-action="extend-bet" data-id="${b.id}" title="Spend a grace token">+24h grace</button>` : ''}</div>
+    </section>`;
+  }
   function today() {
     const t = now();
     const active = state.bets.filter(b => b.status === 'active').sort((a, b) => a.deadline - b.deadline);
-    const st = Core.stats(state);
+    const st = Core.stats(state), bal = Core.balances(state), r = Core.rank(state);
+    const pct = Math.round(r.progress * 100);
     const name = state.settings.name;
     const h = new Date(t).getHours();
     const greet = (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + esc(name) : '');
-
-    const promptCard = `<div class="card soft mt prompt-card"><div><h3 class="prompt-h">Today's prompt</h3><p class="mb0">${esc(todaysPrompt())}</p></div></div>`;
-
-    if (!state.bets.length) {
-      return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${fmtCredits(state.wallet.credits)} credits. Bet on yourself.</p></div></div>
-        <div class="card solo-intro"><h2>Solo mode</h2>
-          <p class="muted">Bet credits on yourself. Prove it before the deadline and keep them. Miss it and they're gone.</p>
-          ${myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? `<p class="small muted mb0">From your setup, tap one to start:</p><div class="idea-row">${myIdeas().slice(0, 3).map(g => `<button type="button" class="idea" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
-          <div class="row"><button class="primary" data-action="nav" data-tab="bets">Place a bet</button></div></div>`;
-    }
-
-    const tokens = `<span class="tokens" title="Earn one every 3 wins in a row. Spend one to extend a bet 24h.">${Array.from({ length: RULES.GRACE_MAX }, (_, i) => `<i class="${i < state.grace.tokens ? 'on' : ''}"></i>`).join('')}</span>`;
-    const b = Core.balances(state);
-    const r = Core.rank(state);
-    const pct = Math.round(r.progress * 100);
-
-    return `<div class="page-head"><div><h1>${greet}</h1><p class="muted">${esc(new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
-        <button class="primary" data-action="nav" data-tab="bets">New bet</button></div>
-      <section class="scoreline" aria-label="Your credits">
-        <div class="big"><span class="n num" data-count="${b.wallet}" data-count-key="wallet">${fmtCredits(b.wallet)}</span><span class="l">credits</span></div>
-        <div class="big${b.atStake ? '' : ' dim'}"><span class="n num" data-count="${b.atStake}" data-count-key="stake">${fmtCredits(b.atStake)}</span><span class="l">on the line</span></div>
-        <dl>
-          <div><dt>Win rate</dt><dd>${st.winRate == null ? '—' : st.winRate + '%'}</dd></div>
-          <div><dt>Streak</dt><dd>${st.streak >= 3 ? '×' + st.streak : st.streak}</dd></div>
-          <div><dt>Kept</dt><dd>${fmtCredits(st.saved)}</dd></div>
-          <div><dt>Grace</dt><dd>${tokens}</dd></div>
-        </dl>
-        <div class="rank"><div class="top"><span><strong>${esc(r.name)}</strong> · level ${r.level}</span><span>${r.next ? `${r.toNext} win${r.toNext === 1 ? '' : 's'} to ${esc(r.next)}` : 'Top rank'}</span></div>
-          <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
-      </section>
-      ${state.wallet.credits < 5 && !active.length ? `<div class="card mt row spread"><span>Out of credits. They're free, so start fresh.</span><button class="primary sm" data-action="refill">Refill to 100</button></div>` : ''}
-      <div class="section-title"><h2>Your bets</h2><span class="count-badge">${active.length}</span></div>
-      ${active.length ? `<div class="stack">${active.map(b => betCard(b)).join('')}</div>` : `<div class="card soft"><p class="mb0">No active bets. Place one while you mean it.</p></div>`}
-
-      ${promptCard}`;
+    const d = new Date(t);
+    const stamp = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+    if ((ui.slFocus || 0) >= active.length) ui.slFocus = 0;
+    const next = active[0];
+    const shown = active.slice(0, 4);
+    const tokens = `<span class="sl-tokens" title="Earn one every 3 wins in a row. Spend one to extend a bet 24h.">${Array.from({ length: RULES.GRACE_MAX }, (_, i) => `<i class="${i < state.grace.tokens ? 'on' : ''}"></i>`).join('')}</span>`;
+    const ideas = myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? myIdeas().slice(0, 3) : [];
+    const row = active.length
+      ? shown.map(soloBetCol).join('') + `<section class="sl-new"><p class="stg-k"><span>+</span><span>${active.length > 4 ? `${active.length - 4} more live` : '// new'}</span></p>
+          <h2>${active.length > 4 ? 'All bets' : 'New bet'}</h2><p class="stg-note">Small enough to do on a bad day. Clear enough to prove.</p>
+          <div class="stg-btns"><button type="button" data-action="nav" data-tab="bets">${active.length > 4 ? 'See all' : 'Place a bet'}</button></div></section>`
+      : `<section class="sl-new sl-wide"><p class="stg-k"><span>01</span><span>// start</span></p><h2>${state.bets.length ? 'Nothing live' : 'Place your first bet'}</h2>
+          <p class="stg-note">Stake credits on something you'll do. Prove it before the deadline and keep them. Miss it and they're gone.</p>
+          <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">Place a bet</button></div></section>
+        ${ideas.length ? `<section class="sl-new sl-wide"><p class="stg-k"><span>02</span><span>// from your setup</span></p><h2>Ideas</h2>
+          <div class="stg-btns">${ideas.map(g => `<button type="button" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div></section>` : ''}
+        <section class="sl-new"><p class="stg-k"><span>0${ideas.length ? 3 : 2}</span><span>// today</span></p><h2>Prompt</h2><p class="stg-note">${esc(todaysPrompt())}</p></section>`;
+    return `<div class="stg sl">
+      <div class="stg-stage" data-keep aria-hidden="true"></div>
+      <div class="stg-top"><span>${stamp}</span><span>VAULT_SOLO_V3</span><span class="stg-hide-s">&lt;${next ? 'CLOCK RUNNING' : 'NO CLOCK'}&gt;</span><span class="stg-hide-s">${active.length} LIVE // ${state.bets.length} TOTAL</span></div>
+      <div class="stg-mid">
+        <div class="sl-read">
+          <p class="sl-greet">${greet}</p>
+          <p class="sl-big"><span class="num" data-count="${bal.wallet}" data-count-key="wallet">${fmtCredits(bal.wallet)}</span><span>credits</span></p>
+          <dl class="sl-dl">
+            <div><dt>On the line</dt><dd>${fmtCredits(bal.atStake)}</dd></div>
+            <div><dt>Next deadline</dt><dd>${next ? countdown(next.deadline) : '—'}</dd></div>
+            <div><dt>Win rate</dt><dd>${st.winRate == null ? '—' : st.winRate + '%'}</dd></div>
+            <div><dt>Streak</dt><dd>${st.streak}</dd></div>
+            <div><dt>Kept</dt><dd>${fmtCredits(st.saved)}</dd></div>
+            <div><dt>Grace</dt><dd>${tokens}</dd></div>
+          </dl>
+          <div class="sl-rank"><p><span>${esc(r.name)} · Lv ${r.level}</span><span>${r.next ? `${r.toNext} to ${esc(r.next)}` : 'Top'}</span></p>
+            <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
+        </div>
+        <div class="stg-frame"></div>
+        <div class="stg-side">
+          <p class="stg-desc">Bet credits on yourself. The sand is the time you have left. Prove it before it runs out and keep them.</p>
+          <h1 class="stg-title">Solo</h1>
+        </div>
+      </div>
+      ${state.wallet.credits < 5 && !active.length ? `<div class="sl-refill"><span>Out of credits. They're free, so start fresh.</span><button type="button" data-action="refill">Refill to 100</button></div>` : ''}
+      <div class="stg-row sl-row">${row}</div>
+    </div>`;
   }
 
   function clearPrefill() { ui.prefillBet = null; }
@@ -687,6 +711,13 @@
     const d = new Date(now());
     const stamp = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
     const soundOn = state.settings.sound !== false, nb = state.bets.length;
+    const dev = DEV ? `<div class="card"><h2>Try it <span class="pill">dev</span></h2>
+          <p class="small muted">Adds an active bet, a won bet, a locked entry with 2 chances left, and a redeemed entry.</p>
+          <button data-action="sample">Load sample data</button></div>
+        <div class="card"><h2>Time machine <span class="pill">testing</span></h2>
+          <p class="small muted">Jump the app's clock forward to watch deadlines pass. Current offset: <strong>${off ? '+' + fmtDur(off) : 'none'}</strong>.</p>
+          <div class="quick">${[[HOUR, '+1 hour'], [6 * HOUR, '+6 hours'], [DAY, '+1 day'], [7 * DAY, '+1 week'], [31 * DAY, '+31 days']].map(([ms, l]) => `<button class="sm" data-action="time" data-ms="${ms}">${l}</button>`).join('')}
+            <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button></div></div>` : '';
     const sec = (i, key, title, body) => `<section class="stg-sec" data-part="${STG_PARTS[key]}" data-sec="${key}">
         <p class="stg-k"><span>0${i}</span><span>// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`;
     return `<div class="stg">
@@ -1463,6 +1494,7 @@
     setHeaderHeight();
     animateCounts();
     if (ui.tab === 'settings') attachLock(); else if (window.VaultLock) window.VaultLock.detach();
+    if (ui.tab === 'today') attachGlass(); else if (window.VaultGlass) window.VaultGlass.detach();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
@@ -2852,6 +2884,25 @@
     if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
   }
   addEventListener('resize', fitPoster, { passive: true });
+  function soloWin(i) {
+    const active = state.bets.filter(b => b.status === 'active').sort((a, b) => a.deadline - b.deadline);
+    const b = active[i] || active[0];
+    return b ? { start: b.createdAt, end: b.deadline, offset: state.settings.clockOffset || 0 } : null;
+  }
+  function attachGlass() {
+    const st = app.querySelector('.sl .stg-stage'); if (!st || !window.VaultGlass) return;
+    window.VaultGlass.attach(st, { frame: app.querySelector('.sl .stg-frame') });
+    window.VaultGlass.set(soloWin(ui.slFocus || 0));
+  }
+  window.addEventListener('glass-ready', () => { if (ui.tab === 'today') attachGlass(); });
+  // hovering a bet shows its time in the hourglass; leaving the row goes back to the soonest
+  ['pointerover', 'focusin'].forEach(ev => document.addEventListener(ev, (e) => {
+    if (ui.tab !== 'today' || !window.VaultGlass || !e.target.closest) return;
+    const c = e.target.closest('.sl-bet');
+    const i = c ? Number(c.dataset.sl) : 0;
+    window.VaultGlass.set(soloWin(i));
+    app.querySelectorAll('.sl-bet').forEach(x => x.classList.toggle('on', Number(x.dataset.sl) === i));
+  }));
   function attachLock() {
     const st = app.querySelector('.stg-stage'); if (!st || !window.VaultLock) return;
     const links = [...app.querySelectorAll('.stg-sec')].map(el => ({ part: el.dataset.part, el: el.querySelector('.stg-k') }));
