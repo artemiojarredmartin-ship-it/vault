@@ -186,14 +186,15 @@ uniform float uShoulder;
 uniform float uReach;
 attribute vec3 aPos2; attribute vec3 aNor2;
 // uFall: 0 = as above, 1 = the falling pose for the home intro (aPos3/aNor3, blender/rigpose.py FALL)
-uniform float uFall;
-attribute vec3 aPos3; attribute vec3 aNor3;
-vec3 src() { float m = uReach * uReach * (3.0 - 2.0 * uReach); float f = uFall * uFall * (3.0 - 2.0 * uFall); return mix(mix(position, aPos2, m), aPos3, f); }
+// aPos4/aNor4 = the second fall pose (FALL2); uSway drifts between the two so the limbs move as he falls
+uniform float uFall; uniform float uSway;
+attribute vec3 aPos3; attribute vec3 aNor3; attribute vec3 aPos4; attribute vec3 aNor4;
+vec3 src() { float m = uReach * uReach * (3.0 - 2.0 * uReach); float f = uFall * uFall * (3.0 - 2.0 * uFall); return mix(mix(position, aPos2, m), mix(aPos3, aPos4, uSway), f); }
 // in the offer pose the legs come together and stack up, so they're dimmed there
 float legDim(float part) { float m = uReach * uReach * (3.0 - 2.0 * uReach); return 1.0 - 0.35 * m * step(2.5, part); }
 // arms are thin, so the outline and the few points across them read brighter than the torso: hold them back
 float armDim(float part) { return 1.0 - 0.3 * step(1.5, part) * step(part, 2.5); }
-vec3 srcN(vec3 n) { float m = uReach * uReach * (3.0 - 2.0 * uReach); float f = uFall * uFall * (3.0 - 2.0 * uFall); return normalize(mix(mix(n, aNor2, m), aNor3, f) + 1e-4); }
+vec3 srcN(vec3 n) { float m = uReach * uReach * (3.0 - 2.0 * uReach); float f = uFall * uFall * (3.0 - 2.0 * uFall); return normalize(mix(mix(n, aNor2, m), mix(aNor3, aNor4, uSway), f) + 1e-4); }
 vec3 pose(vec3 p, float t, float part){
   // breathing: the chest swells a touch
   float chest = smoothstep(uShoulder - 1.3, uShoulder - 0.6, p.y) * (1.0 - smoothstep(uShoulder + 0.05, uShoulder + 0.5, p.y)) * step(part, 1.5) * step(0.5, part);
@@ -387,7 +388,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let countK = Math.min(2.2, 88000 / TUNE.body), reachU = { value: 0 }, fallU = { value: 0 }, liftU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let countK = Math.min(2.2, 88000 / TUNE.body), reachU = { value: 0 }, fallU = { value: 0 }, swayU = { value: 0 }, liftU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -408,7 +409,7 @@ function build() {
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 400);
   figure = new THREE.Group(); scene.add(figure);
   const px = small ? Math.min(devicePixelRatio || 1, 1.6) : 2;   // desktops always render at 2x, like a Retina screen, so the dots look as fine as the preview
-  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK * countK }, uShoulder: shoulder, uReach: reachU, uFall: fallU });
+  U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK * countK }, uShoulder: shoulder, uReach: reachU, uFall: fallU, uSway: swayU });
 
   // haze: a soft column of light behind the body
   const hm = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -577,6 +578,8 @@ function layer(src, vert, extra) {
   g.setAttribute('aNor2', new THREE.BufferAttribute(src.nor2 || src.nor || new Float32Array(src.pos.length), 3));
   g.setAttribute('aPos3', new THREE.BufferAttribute(src.pos3 || src.pos, 3));
   g.setAttribute('aNor3', new THREE.BufferAttribute(src.nor3 || src.nor || new Float32Array(src.pos.length), 3));
+  g.setAttribute('aPos4', new THREE.BufferAttribute(src.pos4 || src.pos3 || src.pos, 3));
+  g.setAttribute('aNor4', new THREE.BufferAttribute(src.nor4 || src.nor3 || src.nor || new Float32Array(src.pos.length), 3));
   const m = pts(g, vert, Object.assign(U(), extra || {}));
   m.material.userData.body = true; m.material.userData.alpha = m.material.uniforms.uAlpha.value;
   m.renderOrder = 1; figure.add(m);
@@ -608,11 +611,12 @@ function shade(x, y, part, chord) {
 function readFigure(buf, offer, fall) {
   const dv = new DataView(buf);
   const ov = offer && offer.byteLength > 8 && String.fromCharCode(...new Uint8Array(offer, 0, 4)) === 'HOFR' ? new DataView(offer) : null;
-  const fv = fall && fall.byteLength > 8 && String.fromCharCode(...new Uint8Array(fall, 0, 4)) === 'HFAL' ? new DataView(fall) : null;
+  const fv = fall && fall.byteLength > 8 && String.fromCharCode(...new Uint8Array(fall, 0, 4)) === 'HFL2' ? new DataView(fall) : null;
+  const fN = fv ? fv.getUint32(4, true) : 0;
   if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'HALO') throw new Error('figure.bin');
   const nv = dv.getUint32(4, true), ns = dv.getUint32(8, true);
   const take = (start, count, want, withNormal, keepFn) => {
-    const pos3 = fv ? new Float32Array(want * 3) : null, nor3 = fv ? new Float32Array(want * 3) : null;
+    const pos3 = fv ? new Float32Array(want * 3) : null, nor3 = fv ? new Float32Array(want * 3) : null, pos4 = fv ? new Float32Array(want * 3) : null, nor4 = fv ? new Float32Array(want * 3) : null;
     const pos2 = ov ? new Float32Array(want * 3) : null, nor2 = ov ? new Float32Array(want * 3) : null, pos = new Float32Array(want * 3), rnd = new Float32Array(want * 4), bri = new Float32Array(want), prt = new Float32Array(want), nor = withNormal ? new Float32Array(want * 3) : null;
     let i = 0;
     for (let k = 0; k < count && i < want; k++) {
@@ -631,6 +635,9 @@ function readFigure(buf, offer, fall) {
         const q = 8 + (start + k) * 9;
         pos3[i * 3] = fv.getInt16(q, true) / 7000; pos3[i * 3 + 1] = fv.getInt16(q + 2, true) / 7000; pos3[i * 3 + 2] = fv.getInt16(q + 4, true) / 7000;
         nor3[i * 3] = fv.getInt8(q + 6) / 127; nor3[i * 3 + 1] = fv.getInt8(q + 7) / 127; nor3[i * 3 + 2] = fv.getInt8(q + 8) / 127;
+        const r = q + fN * 9;
+        pos4[i * 3] = fv.getInt16(r, true) / 7000; pos4[i * 3 + 1] = fv.getInt16(r + 2, true) / 7000; pos4[i * 3 + 2] = fv.getInt16(r + 4, true) / 7000;
+        nor4[i * 3] = fv.getInt8(r + 6) / 127; nor4[i * 3 + 1] = fv.getInt8(r + 7) / 127; nor4[i * 3 + 2] = fv.getInt8(r + 8) / 127;
       }
       if (nor) { nor[i * 3] = dv.getInt8(o + 6) / 127; nor[i * 3 + 1] = dv.getInt8(o + 7) / 127; nor[i * 3 + 2] = dv.getInt8(o + 8) / 127; }
       rnd[i * 4] = Math.random(); rnd[i * 4 + 1] = Math.random(); rnd[i * 4 + 2] = Math.random();
@@ -639,7 +646,7 @@ function readFigure(buf, offer, fall) {
       bri[i] = shade(x, y, part, chord); prt[i] = part;
       i++;
     }
-    return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3), pos2: pos2 && pos2.subarray(0, i * 3), nor2: nor2 && nor2.subarray(0, i * 3), pos3: pos3 && pos3.subarray(0, i * 3), nor3: nor3 && nor3.subarray(0, i * 3) };
+    return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3), pos2: pos2 && pos2.subarray(0, i * 3), nor2: nor2 && nor2.subarray(0, i * 3), pos3: pos3 && pos3.subarray(0, i * 3), nor3: nor3 && nor3.subarray(0, i * 3), pos4: pos4 && pos4.subarray(0, i * 3), nor4: nor4 && nor4.subarray(0, i * 3) };
   };
   // thinner toward the feet and the fingertips
   const thin = (y, part, low) => (1 - 0.35 * low * low) * (part === 2 && y < 0.2 ? 0.9 : 1);
@@ -654,7 +661,7 @@ function loadFigure() {
   const offer = fetch(offerUrl).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   const fall = fetch(new URL('../assets/hero/figure_fall.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then(buf => Promise.all([offer, fall]).then(([ob, fb]) => { const f = readFigure(buf, ob, fb); intro.ready = !!fb; addBody(f.body, f.drift, f.rim); }))
+    .then(buf => Promise.all([offer, fall]).then(([ob, fb]) => { const f = readFigure(buf, ob, fb); intro.ready = !!fb; loadSky(); addBody(f.body, f.drift, f.rim); }))
     .catch(() => {
       // fall back to the built-in body
       shoulder.value = 2.7;
@@ -751,20 +758,40 @@ function resize() {
   if (reduced && !window.__booting) draw(9);
 }
 // ---------- home intro: the fall ----------
-// Right after the loading screen (only when it played, only on the home hero): the same particle man, posed
-// falling (blender/rigpose.py FALL), drops away from a camera above him in slow motion through a void lined
-// with engraved clouds (assets/intro, blender/cloud_scene.py). At the bottom he hits, there is a flash and a
-// ring, his particles burst, and they gather again into the standing hero. Any click, key, wheel or touch skips
-// to the crash. The hero copy waits (body.halo-falling pauses its entrance, like body.booting does).
-const FALL_S = 6.0, FALL_DEPTH = 150;
-const intro = { wanted: !!window.__booting && !/[?&](nointro|mock)\b/.test(location.search), ready: false, on: false, t0: 0, crashAt: 0, el: null, lastS: 0 };
+// Right after the loading screen (only when it played, only on the home hero): the same particle man falls
+// through a dark storm sky, seen from the side. He drops in at full speed, then time slows to slow motion as he
+// passes the shaft of light; near the bottom it speeds up again and he hits. Flash, ring, his points burst and
+// gather into the standing hero. Poses: blender/rigpose.py FALL + FALL2 (figure_fall.bin 'HFL2'), drifting
+// between them (uSway) so the limbs move. Sky: blender/sky_scene.py → assets/intro/sky.webp, a tall plate on a
+// plane far behind him that scrolls up. Any click, key, wheel or touch skips to the crash.
+const FALL_S = 7.4;
+const intro = { wanted: !!window.__booting && !/[?&](nointro|mock)\b/.test(location.search), ready: false, on: false, t0: 0, crashAt: 0, el: null, last: 0, tau: 0, sky: null, hid: null };
+// how fast time runs at second s of the fall: full speed, ease into slow motion, ramp up for the impact
+function fallRate(s) {
+  const k = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return 1 - 0.84 * k(0.7, 2.4, s) + 1.5 * k(FALL_S - 1.1, FALL_S, s);
+}
+const TAU_END = (() => { let t = 0; for (let s = 0; s < FALL_S; s += 0.01) t += fallRate(s) * 0.01; return t; })();
+// where the opening and the foot of the shaft sit on each sky image (0..1 of its width/height; blender/sky_paint.py)
+const SKY = { wide: { open: [0.4888, 0.255], foot: [0.4899, 0.86], aspect: 16 / 9 }, tall: { open: [0.4644, 0.255], foot: [0.468, 0.86], aspect: 9 / 16 } };
+function loadSky() {
+  if (!intro.wanted || reduced || intro.sky) return;
+  intro.kind = (view.aspect || innerWidth / innerHeight) >= 1 ? 'wide' : 'tall';
+  const tex = new THREE.TextureLoader().load('assets/intro/sky_' + intro.kind + '.webp?v=' + (window.HALO_VERSION || '3.29.0'), () => { intro.skyOk = true; });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, depthTest: false, color: 0xc4c6cc });
+  intro.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); intro.sky.renderOrder = -10; intro.sky.visible = false; scene.add(intro.sky);
+}
+// a point on the sky image (u, v from its top-left) → where it lands on screen with the image covering the screen
+function skyToScreen(u, v, A) {
+  const IA = SKY[intro.kind].aspect;
+  if (A > IA) { const h = A / IA; return [u, (v * h - (h - 1) / 2)]; }
+  const w = IA / A; return [(u * w - (w - 1) / 2), v];
+}
 function introDom() {
   const hero = stage && stage.closest('.halo-hero'); if (!hero) return null;
   const el = document.createElement('div'); el.className = 'halo-intro'; el.setAttribute('aria-hidden', 'true');
-  const v = window.HALO_VERSION || '3.6.0';
-  el.innerHTML = `<div class="hi-shaft"></div><img class="hi-cloud hi-a" alt="" src="assets/intro/clouds_a.webp?v=${v}"><img class="hi-cloud hi-b" alt="" src="assets/intro/clouds_b.webp?v=${v}">
-    <img class="hi-cloud hi-c" alt="" src="assets/intro/clouds_b.webp?v=${v}"><img class="hi-cloud hi-d" alt="" src="assets/intro/clouds_a.webp?v=${v}"><div class="hi-ring"></div><div class="hi-flash"></div>
-    <button type="button" class="hi-skip">Skip</button>`;
+  el.innerHTML = `<div class="hi-ring"></div><div class="hi-flash"></div><button type="button" class="hi-skip">Skip</button>`;
   hero.appendChild(el);
   el.querySelector('.hi-skip').addEventListener('click', (e) => { e.stopPropagation(); crash(); });
   return el;
@@ -778,8 +805,14 @@ const SKIP_EVS = ['wheel', 'keydown', 'pointerdown', 'touchmove'];
 function startIntro() {
   if (intro.on) return;
   intro.el = introDom(); if (!intro.el) { formStart = performance.now() + 250; return; }
-  intro.on = true; intro.t0 = performance.now(); intro.crashAt = 0;
+  intro.on = true; intro.t0 = performance.now(); intro.crashAt = 0; intro.tau = 0; intro.last = 0;
+  // always start from the top of the page (a reload can restore a scroll position mid-story)
+  if (window.scrollY) window.scrollTo(0, 0);
   fallU.value = 1; document.body.classList.add('halo-falling');
+  // only the body shows while he falls: rings, head ring and haze wait
+  intro.hid = figure.children.filter(c => !(c.material && c.material.userData && c.material.userData.body) && c.visible);
+  intro.hid.forEach(c => { c.visible = false; });
+  if (intro.sky) intro.sky.visible = true;
   SKIP_EVS.forEach(ev => window.addEventListener(ev, skipEv, { capture: true, passive: false }));
   requestAnimationFrame(() => intro.el && intro.el.classList.add('go'));
   window.dispatchEvent(new Event('halo-intro'));
@@ -788,48 +821,82 @@ function crash() {
   if (!intro.on || intro.crashAt) return;
   intro.crashAt = performance.now();
   SKIP_EVS.forEach(ev => window.removeEventListener(ev, skipEv, { capture: true }));
-  if (intro.el) intro.el.classList.add('hit');
+  // flash and ring where he hits
+  if (intro.el && camera) {
+    const v = intro.hit ? intro.hit.clone().project(camera) : new THREE.Vector3();
+    intro.el.style.setProperty('--hx', ((v.x + 1) * 50).toFixed(1) + '%'); intro.el.style.setProperty('--hy', ((1 - v.y) * 50).toFixed(1) + '%');
+    intro.el.classList.add('hit');
+  }
   stage && stage.classList.add('hi-shake');
   // his particles burst and gather again into the standing figure: the normal entrance, from the crash
   formStart = performance.now() + 120;
-  figure.position.z = 0; figure.rotation.x = 0; intro.scale = 1;
+  figure.position.set(0, 0, 0); figure.quaternion.identity();
   setTimeout(() => { document.body.classList.remove('halo-falling'); stage && stage.classList.remove('hi-shake'); }, 380);
   setTimeout(() => { if (intro.el) { intro.el.remove(); intro.el = null; } intro.on = false; window.dispatchEvent(new Event('halo-intro-done')); }, 2600);
 }
-// during the fall: the figure (and only the figure) is lit; it turns slowly and drops away down the camera axis
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 function introFrame() {
   const now = performance.now();
+  const sky = intro.sky;
   if (intro.crashAt) {
-    // after the hit: ease out of the falling pose while the points gather
+    // after the hit: ease out of the falling pose while the points gather; the sky goes dark
     const k = Math.min(1, (now - intro.crashAt) / 1900); fallU.value = 1 - k * k * (3 - 2 * k);
+    if (sky) { sky.material.opacity = Math.max(0, sky.material.opacity - 0.08); if (sky.material.opacity <= 0) sky.visible = false; }
     return;
   }
-  const s = (now - intro.t0) / 1000, u = Math.min(1, s / FALL_S);
-  if (u >= 1) { crash(); return; }
+  const s = (now - intro.t0) / 1000;
+  if (s >= FALL_S) { crash(); return; }
+  const dt = Math.min(0.1, Math.max(0, s - intro.last)); intro.last = s;
+  const r = fallRate(s); intro.tau += r * dt;
+  const tau = intro.tau, p = Math.min(1, tau / TAU_END);
   mats.forEach(m => {
     if (!m.uniforms.uForm) return;
     m.uniforms.uForm.value = m.userData.body ? 1 : 0;
-    // tiny and far away, the dots pile up: thin them out as he recedes, so he stays a figure, not a blob
-    if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value = m.userData.alpha * 0.8 * Math.pow(intro.scale || 1, 1.5);
+    if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value = m.userData.alpha * 0.42;
   });
   formU.value = 0;
-  if (bloom) { if (intro.bloom == null) intro.bloom = bloom.strength; bloom.strength = intro.bloom * 0.45; }
-  const rings = figure.userData.rings; if (rings) rings.visible = false;
-  if (figure.userData.halo) figure.userData.halo.visible = false;
-  // the camera looks down on him: he is on its axis, at a growing distance
-  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
-  const D = 18, z = 14 + (FALL_DEPTH - 14) * (0.1 * u + 0.9 * Math.pow(u, 1.6));
-  figure.position.copy(camera.position).addScaledVector(dir, D + z);
-  figure.position.y -= 0.2;
-  intro.scale = D / (D + z);
-  figure.rotation.set(Math.sin(s * 0.5) * 0.12, Math.sin(s * 0.33) * 0.25, -0.55 + s * 0.16);
-  // the void streams up past the camera
-  liftU.value += Math.max(0, s - intro.lastS) * (2.2 + 3.5 * u); intro.lastS = s;
+  if (bloom) { if (intro.bloom == null) intro.bloom = bloom.strength; bloom.strength = 0; }   // the glow pass would blow the sky's grey clouds out into white blobs
+  // the camera (axis-aligned, looking down -z) watches him from the side. He is small, like the figure in the
+  // reference: his body is about a quarter of the screen's height. He drops out of the opening and down the shaft.
+  const fov = camera.fov * Math.PI / 180, aspect = view.aspect || 1;
+  const vh = 8.2 / (aspect < 1 ? 0.3 : 0.24), D = vh / (2 * Math.tan(fov / 2));
+  const k = SKY[intro.kind || 'wide'];
+  const a0 = skyToScreen(k.open[0], k.open[1] + 0.03, aspect), a1 = skyToScreen(k.foot[0], k.foot[1], aspect);
+  const pe = p * p * (3 - 2 * p) * 0.25 + p * 0.75;
+  const sxp = a0[0] + (a1[0] - a0[0]) * pe + Math.sin(tau * 0.5) * 0.004, syp = a0[1] + (a1[1] - a0[1]) * pe;
+  const ox = (sxp - 0.5) * vh * aspect, oy = (0.5 - syp) * vh;
+  // he comes out of the light: fade in over the first moments
+  const fadeIn = Math.min(1, s / 0.5);
+  mats.forEach(m => { if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value *= fadeIn; });
+  // pose in camera space: turned side-on (ry 90°), laid back-down (rz), slowly tumbling, a little 3/4 turn
+  const roll = 1.45 + 0.16 * Math.sin(tau * 0.55) + tau * 0.06, yaw = 1.45 + 0.28 * Math.sin(tau * 0.38);
+  _q1.setFromAxisAngle(Z, roll); _q2.setFromAxisAngle(Y, yaw); _q1.multiply(_q2);
+  _q2.setFromAxisAngle(X, 0.12 * Math.sin(tau * 0.7)); _q1.multiply(_q2);
+  figure.quaternion.copy(_q1);
+  // rotate about his middle, not his origin
+  _v.set(0, 0.05, 0).applyQuaternion(_q1);
+  const cx = camera.position.x + ox, cy = camera.position.y + oy, cz = camera.position.z - D;
+  figure.position.set(cx - _v.x, cy - _v.y, cz - _v.z);
+  intro.hit = new THREE.Vector3(cx, cy, cz);
+  // the limbs drift between the two poses, at the speed time runs
+  swayU.value = 0.5 + 0.5 * Math.sin(tau * 1.5 - 1.2);
+  // the dust streams up past him
+  liftU.value += dt * r * 7;
+  // the sky: the painted scene far behind him, covering the screen, pushing in very slowly
+  if (sky) {
+    const F = 300, h = 2 * F * Math.tan(fov / 2), w = h * aspect;
+    sky.position.set(camera.position.x, camera.position.y, camera.position.z - F); sky.scale.set(w, h, 1);
+    const IA = SKY[intro.kind || 'wide'].aspect, zoom = 1 + 0.035 * p;
+    let rx = 1, ry = 1; if (aspect > IA) ry = IA / aspect; else rx = aspect / IA;
+    rx /= zoom; ry /= zoom;
+    const map = sky.material.map; map.repeat.set(rx, ry); map.offset.set((1 - rx) / 2, (1 - ry) / 2);
+    sky.material.opacity = intro.skyOk ? Math.min(1, s / 0.7) : 0;
+  }
 }
 function introEnd() {
   if (bloom && intro.bloom != null) { bloom.strength = intro.bloom; intro.bloom = null; }
-  const rings = figure.userData.rings; if (rings) rings.visible = true;
-  if (figure.userData.halo) figure.userData.halo.visible = true;
+  (intro.hid || []).forEach(c => { c.visible = true; }); intro.hid = null;
+  swayU.value = 0;
 }
 
 function draw(t) {
@@ -851,7 +918,7 @@ function draw(t) {
   figure.rotation.z = Math.sin(t * 0.29) * 0.012;
   const rings = figure.userData.rings; if (rings) rings.rotation.z = t * 0.012;
   if (intro.on && !intro.crashAt) introFrame();
-  else if (intro.on || fallU.value > 0) { introFrame(); if (intro.crashAt && rings && !rings.visible) introEnd(); }
+  else if (intro.on || fallU.value > 0) { introFrame(); if (intro.crashAt && intro.hid) introEnd(); }
   composer.render();
 }
 function loop() {

@@ -81,25 +81,44 @@ def apply(A, POSE):
         pb.matrix = Mi; bpy.context.view_layer.update()
     bpy.ops.object.mode_set(mode='OBJECT')
 
-# The fall (Solo-era home intro): weightless, falling back first with the camera above, so the air pushes
-# every limb toward the viewer (forward, -Y). Head thrown back, back arched, arms flung wide and up,
-# the left knee pulled high, the right leg trailing bent. Asymmetric on purpose: it should read as a fall, not a pose.
+# The fall (home intro, v3.29): a limp, natural fall seen from the side. He drops back first, so the air pushes
+# everything toward his front (forward, -Y, which is UP in the fall): the body bends into a shallow U, arms float up
+# loose with soft elbows, knees bend and trail. Two variations; the page drifts between them so the limbs move.
 FALL = {
-  'spine': rx(-8) @ rz(9),
-  'chest': rx(-8) @ ry(6),
-  'neck':  rx(-10),
-  'head':  rx(-24) @ rz(14),
-  'clav.R': ry(8), 'clav.L': ry(-6),
-  'uarm.R': rx(-34) @ ry(104),
-  'farm.R': chain(ry(22), rx(-10), twist(70)),
-  'hand.R': ry(14),
-  'uarm.L': rx(-40) @ ry(-52),
-  'farm.L': chain(rx(-34), ry(-12), twist(-30)),
-  'hand.L': rx(-14),
-  'thigh.L': rx(-72) @ ry(-34),
-  'shin.L': rx(98),
-  'foot.L': rx(48),
-  'thigh.R': rx(-22) @ ry(16),
-  'shin.R': rx(38),
-  'foot.R': rx(52),
+  'spine': rx(8) @ rz(3),
+  'chest': rx(6),
+  'neck':  rx(2),
+  'head':  rx(-6) @ rz(5),
+  'clav.R': ry(6), 'clav.L': ry(-8),
+  'uarm.R': rx(-96) @ ry(34),
+  'farm.R': chain(rx(-24), twist(30)),
+  'hand.R': rx(-10),
+  'uarm.L': rx(-150) @ ry(-18),
+  'farm.L': chain(rx(-50), twist(-20)),
+  'hand.L': rx(-12),
+  'thigh.L': rx(-56) @ ry(-9),
+  'shin.L': rx(66),
+  'foot.L': rx(34),
+  'thigh.R': rx(-30) @ ry(8),
+  'shin.R': rx(36),
+  'foot.R': rx(30),
+}
+FALL2 = {
+  'spine': rx(11) @ rz(-4),
+  'chest': rx(7) @ ry(3),
+  'neck':  rx(4),
+  'head':  rx(-2) @ rz(-6),
+  'clav.R': ry(9), 'clav.L': ry(-5),
+  'uarm.R': rx(-150) @ ry(14),
+  'farm.R': chain(rx(-48), twist(40)),
+  'hand.R': rx(-14),
+  'uarm.L': rx(-90) @ ry(-40),
+  'farm.L': chain(rx(-20), twist(-30)),
+  'hand.L': rx(-8),
+  'thigh.L': rx(-34) @ ry(-6),
+  'shin.L': rx(40),
+  'foot.L': rx(28),
+  'thigh.R': rx(-62) @ ry(12),
+  'shin.R': rx(76),
+  'foot.R': rx(36),
 }

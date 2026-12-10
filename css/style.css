@@ -2627,35 +2627,17 @@ body[data-tab="bets"] .stg.sb { min-height: calc(100svh - var(--hdr) - 1px); }
    as he drops away; at the bottom a flash + ring, then the normal gather into the standing hero. */
 body.halo-falling { overflow: hidden; }
 body.halo-falling :is(.halo-hero, .halo-scroll) *:not(.halo-intro, .halo-intro *) { animation-play-state: paused !important; }
-body.halo-falling .halo-hero :is(.halo-lines, .halo-frame, .halo-copy, .halo-act, .halo-mark), body.halo-falling .halo-scroll :is(.hs-cue, .hs-rail) { visibility: hidden; }
+body.halo-falling .halo-hero :is(.halo-lines, .halo-frame, .halo-copy, .halo-act, .halo-mark), body.halo-falling .halo-scroll :is(.hs-cue, .hs-rail, .hs-ch) { visibility: hidden; }
 .site-header { transition: opacity .9s var(--ease); }
 body.halo-falling .site-header { opacity: 0; pointer-events: none; }
 .halo-intro { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
-.hi-shaft { position: absolute; inset: 0; background: radial-gradient(38% 60% at 50% 50%, rgba(160, 170, 190, .09), transparent 70%); opacity: 0; transition: opacity 2s ease; }
-.halo-intro.go .hi-shaft { opacity: 1; }
-.hi-cloud { position: absolute; width: max(50vw, 62vh); height: auto; opacity: 0; will-change: transform, opacity; user-select: none; }
-.hi-cloud { transform-origin: 50% 50%; }
-.hi-a { left: 0; top: 0; }
-.hi-b { right: 0; bottom: 0; rotate: 180deg; }
-.hi-c { left: 0; bottom: 0; rotate: -90deg; }
-.hi-d { right: 0; top: 0; rotate: 90deg; }
-/* each bank sits in its corner and slides out past the edge as the camera drops by it (the translate is in the
-   image's own, rotated, frame, so negative = toward its corner); a second pair comes up from far below */
-@keyframes hi-near { 0% { opacity: 0; transform: none; } 10% { opacity: 1; } 75% { opacity: .9; } 100% { opacity: 0; transform: translate(-62%, -62%) scale(1.5); } }
-@keyframes hi-far { 0% { opacity: 0; transform: translate(-12%, -12%) scale(.6); } 25% { opacity: .8; } 80% { opacity: .7; } 100% { opacity: 0; transform: translate(-58%, -58%) scale(1.35); } }
-.halo-intro.go .hi-a { animation: hi-near 4.4s cubic-bezier(.5, 0, .75, 1) both; }
-.halo-intro.go .hi-b { animation: hi-near 4.8s cubic-bezier(.5, 0, .75, 1) .1s both; }
-.halo-intro.go .hi-c { animation: hi-far 3.8s cubic-bezier(.45, 0, .75, 1) 1.8s both; }
-.halo-intro.go .hi-d { animation: hi-far 3.6s cubic-bezier(.45, 0, .75, 1) 2.3s both; }
-.hi-ring { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 1px solid rgba(235, 240, 255, .9); opacity: 0;
+.hi-ring { position: absolute; left: var(--hx, 50%); top: var(--hy, 50%); width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 1px solid rgba(235, 240, 255, .9); opacity: 0;
   box-shadow: 0 0 18px rgba(220, 230, 255, .5), inset 0 0 12px rgba(220, 230, 255, .35); }
-.hi-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(245, 248, 255, .95), rgba(200, 210, 235, .35) 30%, transparent 70%); opacity: 0; }
+.hi-flash { position: absolute; inset: 0; background: radial-gradient(circle at var(--hx, 50%) var(--hy, 50%), rgba(245, 248, 255, .95), rgba(200, 210, 235, .35) 30%, transparent 70%); opacity: 0; }
 @keyframes hi-ring { 0% { opacity: 1; transform: scale(.2); } 100% { opacity: 0; transform: scale(38); } }
 @keyframes hi-flash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
 .halo-intro.hit .hi-ring { animation: hi-ring 1.4s cubic-bezier(.15, .7, .3, 1) both; }
 .halo-intro.hit .hi-flash { animation: hi-flash .9s ease-out both; }
-.halo-intro.hit .hi-cloud { animation: none; opacity: 0; transition: opacity .2s; }
-.halo-intro.hit .hi-shaft { opacity: 0; transition-duration: .6s; }
 @keyframes hi-shake { 0%, 100% { transform: none; } 20% { transform: translate(-6px, 4px); } 40% { transform: translate(5px, -5px); } 60% { transform: translate(-3px, 2px); } 80% { transform: translate(2px, -1px); } }
 .halo-stage.hi-shake { animation: hi-shake .38s linear; }
 .hi-skip { position: absolute; right: max(var(--edge), 4vw); bottom: 4vh; pointer-events: auto; min-height: 0; padding: .45rem .8rem; border: 1px solid rgba(255, 255, 255, .25); border-radius: 0;
