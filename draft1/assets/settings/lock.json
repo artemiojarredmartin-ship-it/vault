@@ -1,0 +1,126 @@
+{
+ "scale": 2.3773750447481867,
+ "segments": 29320,
+ "parts": [
+  {
+   "name": "dial",
+   "start": 0,
+   "count": 11692,
+   "assembled": [
+    0,
+    0,
+    0.95
+   ],
+   "exploded": [
+    0,
+    0,
+    3.05
+   ],
+   "anchor": [
+    0.0,
+    1.16,
+    0.0
+   ]
+  },
+  {
+   "name": "spindle",
+   "start": 11692,
+   "count": 2304,
+   "assembled": [
+    0,
+    0,
+    0.2
+   ],
+   "exploded": [
+    0,
+    0,
+    0.75
+   ],
+   "anchor": [
+    0.1,
+    0.0,
+    2.1
+   ]
+  },
+  {
+   "name": "tumblers",
+   "start": 13996,
+   "count": 6801,
+   "assembled": [
+    0,
+    0,
+    0.35
+   ],
+   "exploded": [
+    0,
+    0,
+    1.55
+   ],
+   "anchor": [
+    -0.95,
+    0.0,
+    0.55
+   ]
+  },
+  {
+   "name": "cam",
+   "start": 20797,
+   "count": 1918,
+   "assembled": [
+    0,
+    0,
+    -0.25
+   ],
+   "exploded": [
+    0,
+    0,
+    -0.05
+   ],
+   "anchor": [
+    0.0,
+    1.18,
+    0.0
+   ]
+  },
+  {
+   "name": "housing",
+   "start": 22715,
+   "count": 2626,
+   "assembled": [
+    0,
+    0,
+    0.0
+   ],
+   "exploded": [
+    0,
+    0,
+    -1.35
+   ],
+   "anchor": [
+    -1.62,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "bolts",
+   "start": 25341,
+   "count": 3979,
+   "assembled": [
+    1.1,
+    0,
+    -0.25
+   ],
+   "exploded": [
+    2.05,
+    0,
+    -1.2
+   ],
+   "anchor": [
+    0.0,
+    1.25,
+    0.0
+   ]
+  }
+ ]
+}
