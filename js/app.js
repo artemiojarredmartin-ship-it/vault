@@ -672,41 +672,53 @@
     </details>`;
   }
 
+  // Settings = a data poster around an exploded combination lock (js/lock.js). Each section is tied to one part.
+  const STG_PARTS = { profile: 'dial', sound: 'tumblers', phone: 'spindle', backup: 'housing', danger: 'bolts', about: 'cam' };
+  function stgLog(msg) { (ui.stgEv = ui.stgEv || []).push({ t: new Date(), msg }); if (ui.stgEv.length > 6) ui.stgEv.shift(); }
+  function stgLines() {
+    const n = state.bets.length, nm = (state.settings.name || '').trim();
+    const base = ['&lt;INITIALIZING...&gt;', 'PLEASE WAIT', '&lt;LOCK_READY&gt;', `PROFILE // ${nm ? esc(nm) : 'NO NAME'}`,
+      `SOUND // ${state.settings.sound !== false ? 'ON' : 'OFF'}`, `SOLO_BETS // ${n} ON DEVICE`, 'CAMPAIGNS // SAVED ONLINE'];
+    const ev = (ui.stgEv || []).map(e => `${String(e.t.getHours()).padStart(2, '0')}:${String(e.t.getMinutes()).padStart(2, '0')} ${esc(e.msg)}`);
+    return base.concat(ev);
+  }
   function settings() {
     const off = state.settings.clockOffset || 0;
-    return `<div class="page-head"><div><h1>Settings</h1><p class="muted">Your profile, sound and data.</p></div></div>
-      <div class="stack">
-        <div class="card"><h2>Profile</h2>
-          <form data-form="settings"><label>Your name <input name="name" maxlength="60" value="${esc(state.settings.name)}" placeholder="e.g. Sam"></label>
-          <div class="row"><button class="primary" type="submit">Save</button><button type="button" class="ghost" data-action="redo-setup">Redo setup questions</button></div></form></div>
-        <div class="card"><h2>Sound</h2>
-          <label class="toggle-row"><span>Sounds and win chimes <span class="hint">quiet, and only after you tap something</span></span>
-            <input type="checkbox" data-action="sound-toggle" ${state.settings.sound !== false ? 'checked' : ''}></label></div>
-        ${phoneCard()}
-        <div class="card"><h2>Back up your solo bets</h2>
-          <p class="small muted">${state.bets.length} solo bet${state.bets.length === 1 ? '' : 's'} on this device, with proof photos. Campaigns are saved online and don't need a backup.</p>
-          <div class="row"><button data-action="export">Download a backup</button><button data-action="import">Restore a backup…</button>
-            <input type="file" id="import-file" accept="application/json,.json" class="hidden"></div></div>
-        ${DEV ? `<div class="card"><h2>Try it <span class="pill">dev</span></h2>
-          <p class="small muted">Adds an active bet, a won bet, a locked entry with 2 chances left, and a redeemed entry.</p>
-          <button data-action="sample">Load sample data</button></div>
-        <div class="card"><h2>Time machine <span class="pill">testing</span></h2>
-          <p class="small muted">Jump the app's clock forward to watch deadlines pass, chances burn, and entries decay without waiting. Current offset: <strong>${off ? '+' + fmtDur(off) : 'none'}</strong>.</p>
-          <div class="quick">
-            <button class="sm" data-action="time" data-ms="${HOUR}">+1 hour</button>
-            <button class="sm" data-action="time" data-ms="${6 * HOUR}">+6 hours</button>
-            <button class="sm" data-action="time" data-ms="${DAY}">+1 day</button>
-            <button class="sm" data-action="time" data-ms="${7 * DAY}">+1 week</button>
-            <button class="sm" data-action="time" data-ms="${31 * DAY}">+31 days</button>
-            <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button>
-          </div></div>` : ''}
-        <div class="card"><h2>Danger zone</h2>
-          <p class="small muted">Delete your solo bets, settings and proof photos from this device. Your campaigns stay. Cannot be undone.</p>
-          <button class="danger" data-action="reset">Delete all data</button></div>
-        <details class="card about"><summary><h2>About and credits</h2></summary>
-          <p class="small muted">Vault runs on play credits only. Campaigns sync between friends; solo bets stay on this device. Open source (MIT).</p>
-          <p class="small muted">Sample photos: Victor Freitas and Fernando Hernandez on Unsplash.</p></details>
-      </div>`;
+    const d = new Date(now());
+    const stamp = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+    const soundOn = state.settings.sound !== false, nb = state.bets.length;
+    const sec = (i, key, title, body) => `<section class="stg-sec" data-part="${STG_PARTS[key]}" data-sec="${key}">
+        <p class="stg-k"><span>0${i}</span><span>// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`;
+    return `<div class="stg">
+      <div class="stg-stage" data-keep aria-hidden="true"></div>
+      <div class="stg-top"><span>${stamp}</span><span>VAULT_SETTINGS_V3</span><span class="stg-hide-s">&lt;LOCK // EXPLODED VIEW&gt;</span><span class="stg-hide-s">&lt;HOVER A SECTION&gt;</span></div>
+      <div class="stg-mid">
+        <ol class="stg-log" aria-label="Activity">${stgLines().map(l => `<li>${l}</li>`).join('')}</ol>
+        <div class="stg-frame"></div>
+        <div class="stg-side">
+          <p class="stg-desc">The controls behind the door. Your name, sound, phone shortcut and backups live here. Nothing on this page changes your campaigns.</p>
+          <h1 class="stg-title"><span>Set</span><span>tings</span></h1>
+        </div>
+      </div>
+      <div class="stg-row">
+        ${sec(1, 'profile', 'Profile', `<form data-form="settings" class="stg-f"><input name="name" maxlength="60" value="${esc(state.settings.name)}" placeholder="Your name" aria-label="Your name"><button type="submit">Save</button></form>
+          <button type="button" class="stg-link" data-action="redo-setup">Redo setup questions</button>`)}
+        ${sec(2, 'sound', 'Sound', `<label class="stg-sw"><input type="checkbox" data-action="sound-toggle" ${soundOn ? 'checked' : ''}><span class="stg-sw-t" aria-hidden="true"></span><span class="stg-sw-l">${soundOn ? 'On' : 'Off'}</span></label>
+          <p class="stg-note">Quiet chimes, only after you tap</p>`)}
+        ${sec(3, 'phone', 'Phone', `<input type="hidden" id="prove-url" value="${esc(appUrl() + '#prove')}">
+          <button type="button" data-action="copy-prove-url">Copy prove link</button>
+          ${installPrompt ? `<button type="button" data-action="install">Install Vault</button>` : ''}
+          <button type="button" class="stg-link" data-action="stg-phone">${ui.phoneOpen ? 'Hide setup steps' : 'Setup steps'}</button>`)}
+        ${sec(4, 'backup', 'Backup', `<p class="stg-note">${nb} solo bet${nb === 1 ? '' : 's'} on this device</p>
+          <div class="stg-btns"><button type="button" data-action="export">Download</button><button type="button" data-action="import">Restore</button></div>
+          <input type="file" id="import-file" accept="application/json,.json" class="hidden">`)}
+        ${sec(5, 'danger', 'Danger zone', `<p class="stg-note">Deletes solo bets, settings and photos on this device. Campaigns stay.</p>
+          <button type="button" class="stg-danger" data-action="reset">Delete all data</button>`)}
+        ${sec(6, 'about', 'About', `<p class="stg-note">Play credits only. Open source (MIT). Photos: Victor Freitas, Fernando Hernandez / Unsplash.</p>`)}
+      </div>
+    </div>
+    ${ui.phoneOpen || DEV ? `<div class="stack stg-more">${ui.phoneOpen ? phoneCard().replace('id="prove-url"', 'id="prove-url-2"') : ''}
+      ${dev}</div>` : ''}`;
   }
 
   // ---------- League (demo) ----------
@@ -1450,6 +1462,7 @@
     document.body.classList.toggle('hero-home', !!app.querySelector('.hstill'));
     setHeaderHeight();
     animateCounts();
+    if (ui.tab === 'settings') attachLock(); else if (window.VaultLock) window.VaultLock.detach();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
@@ -2839,6 +2852,19 @@
     if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
   }
   addEventListener('resize', fitPoster, { passive: true });
+  function attachLock() {
+    const st = app.querySelector('.stg-stage'); if (!st || !window.VaultLock) return;
+    const links = [...app.querySelectorAll('.stg-sec')].map(el => ({ part: el.dataset.part, el: el.querySelector('.stg-k') }));
+    window.VaultLock.attach(st, { frame: app.querySelector('.stg-frame'), links: innerWidth < 760 ? [] : links });
+  }
+  window.addEventListener('lock-ready', () => { if (ui.tab === 'settings') attachLock(); });
+  // hovering or focusing a settings section lights its part of the lock; the danger zone pulls the bolts back
+  ['pointerover', 'focusin'].forEach(ev => document.addEventListener(ev, (e) => {
+    if (ui.tab !== 'settings' || !window.VaultLock) return;
+    const s = e.target.closest && e.target.closest('.stg-sec');
+    window.VaultLock.focus(s ? s.dataset.part : null);
+    window.VaultLock.danger(!!(s && s.dataset.sec === 'danger'));
+  }));
   function attachRidges() {
     if (!window.Ridge || !ui.rd) return;
     fitPoster();
@@ -3145,12 +3171,13 @@
       case 'install': if (installPrompt) { installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; render(); }); } break;
       case 'copy-prove-url': {
         const url = appUrl() + '#prove';
-        const done = () => toast('Link copied. Paste it into a Shortcut.', 'win');
+        const done = () => { toast('Link copied. Paste it into a Shortcut.', 'win'); stgLog('LINK_COPIED'); if (window.VaultLock) window.VaultLock.pulse('spindle'); if (ui.tab === 'settings') { ui.noStagger = true; render(); } };
         if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => { document.getElementById('prove-url').select(); toast('Select the link and copy it.'); });
         else { document.getElementById('prove-url').select(); toast('Select the link and copy it.'); }
         break;
       }
-      case 'export': Storage.exportJSONWithMedia(state).then(json => download(`vault-${new Date(now()).toISOString().slice(0, 10)}.json`, json)); break;
+      case 'export': Storage.exportJSONWithMedia(state).then(json => { download(`vault-${new Date(now()).toISOString().slice(0, 10)}.json`, json); stgLog('BACKUP_DOWNLOADED'); if (window.VaultLock) window.VaultLock.pulse('housing'); if (ui.tab === 'settings') { ui.noStagger = true; render(); } }); break;
+      case 'stg-phone': ui.phoneOpen = !ui.phoneOpen; ui.noStagger = true; render(); if (ui.phoneOpen) setTimeout(() => { const p = document.getElementById('phone'); if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 60); break;
       case 'import': document.getElementById('import-file').click(); break;
       case 'sample': tryRun(loadSample, 'Sample data added'); setTab('today'); break;
       case 'reset':
@@ -3173,7 +3200,7 @@
         try {
           const { state: incoming, media } = Storage.importJSON(reader.result);
           if (confirm(`Import ${incoming.bets.length} bets and ${incoming.vault.length} vault entries? This replaces your current data.`)) {
-            state = incoming; commit(); Storage.restoreMedia(media).then(n => { toast(`Imported${n ? ' with ' + n + ' photo' + (n === 1 ? '' : 's') : ''}`); render(); });
+            state = incoming; commit(); Storage.restoreMedia(media).then(n => { toast(`Imported${n ? ' with ' + n + ' photo' + (n === 1 ? '' : 's') : ''}`); stgLog('BACKUP_RESTORED'); if (window.VaultLock) window.VaultLock.pulse('housing'); render(); });
           }
         } catch (err) { alert(err.message); }
       };
@@ -3184,6 +3211,8 @@
     if (el.dataset.action === 'sound-toggle') {
       state.settings.sound = el.checked; Storage.save(state);
       if (el.checked) Sfx.chip();
+      stgLog(el.checked ? 'SOUND_ON' : 'SOUND_OFF'); if (window.VaultLock) window.VaultLock.pulse('tumblers');
+      if (ui.tab === 'settings') { ui.noStagger = true; render(); }
       return;
     }
     if (el.dataset.action === 'tier-change') {
@@ -3411,7 +3440,7 @@
         catch (err) { toast(err.message); }
         break;
       }
-      case 'settings': state.settings.name = (f.name || '').trim(); commit(); toast('Saved'); break;
+      case 'settings': state.settings.name = (f.name || '').trim(); stgLog('PROFILE_SAVED'); if (window.VaultLock) window.VaultLock.pulse('dial'); ui.noStagger = true; commit(); toast('Saved'); break;
     }
   });
 
