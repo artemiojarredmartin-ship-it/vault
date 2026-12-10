@@ -580,20 +580,31 @@
   }
 
   function clearPrefill() { ui.prefillBet = null; }
+  function soloTop(tag, right) {
+    const d = new Date(now());
+    const stamp = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+    return `<div class="stg-top"><span>${stamp}</span><span>${tag}</span><span class="stg-hide-s">${right[0]}</span><span class="stg-hide-s">${right[1]}</span></div>`;
+  }
   function prove() {
     const due = dueItems();
-    if (!due.length) {
-      return `<div class="page-head"><div><h1>Prove it</h1><p class="muted">Nothing due right now.</p></div></div>
-        <div class="felt intro"><h2>All clear</h2><p class="muted">No active bets or comebacks. Put something in play.</p>
-          <button class="primary big-cta" data-action="nav" data-tab="bets">Place a bet</button></div>`;
-    }
-    return `<div class="page-head"><div><h1>Prove it</h1><p class="muted">Pick one. Follow the challenge. Done.</p></div></div>
-      <div class="stack">${due.map(({ kind, item }) => `<button class="quick-prove" data-action="${kind === 'prove-bet' ? 'open-prove-bet' : 'open-prove-redemption'}" data-id="${item.id}">
-          <span class="qp-main"><span class="qp-title">${esc(item.title)}</span>
-            <span class="small muted">${kind === 'prove-bet' ? 'Bet' : 'Comeback'} · ${countdown(item.deadline)}</span></span>
-          ${kind === 'prove-bet' ? amt(item.stake) : ''}
-          <span class="qp-go" aria-hidden="true">›</span>
-        </button>`).join('')}</div>`;
+    const rows = due.length ? `<ol class="pv-list">${due.map(({ kind, item }, i) => `<li><button type="button" class="pv-row" data-gl="${i}" data-action="${kind === 'prove-bet' ? 'open-prove-bet' : 'open-prove-redemption'}" data-id="${item.id}">
+          <span class="pv-n">0${i + 1}</span>
+          <span class="pv-main"><span class="pv-t">${esc(item.title)}</span><span class="pv-s">${kind === 'prove-bet' ? 'Bet' : 'Comeback'} · ${countdown(item.deadline)}</span></span>
+          ${kind === 'prove-bet' ? amt(item.stake, true) : ''}<span class="pv-go" aria-hidden="true">Prove ›</span></button></li>`).join('')}</ol>`
+      : `<div class="pv-empty"><h2>All clear</h2><p class="stg-note">Nothing due right now. Put something in play.</p>
+          <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">Place a bet</button></div></div>`;
+    return `<div class="stg sl pv">
+      <div class="stg-stage" data-keep aria-hidden="true"></div>
+      ${soloTop('VAULT_PROVE_V3', [due.length ? '&lt;PICK ONE&gt;' : '&lt;ALL CLEAR&gt;', `${due.length} DUE`])}
+      <div class="stg-mid">
+        <div class="pv-col">${rows}</div>
+        <div class="stg-frame"></div>
+        <div class="stg-side">
+          <p class="stg-desc">Pick one. A live photo challenge opens, you have two minutes to take it. The sand is the time left.</p>
+          <h1 class="stg-title">Prove it</h1>
+        </div>
+      </div>
+    </div>`;
   }
 
   function bets() {
@@ -601,58 +612,55 @@
     const filters = ['active', 'won', 'lost', 'all'];
     const list = state.bets.filter(b => ui.betFilter === 'all' || b.status === ui.betFilter || (ui.betFilter === 'lost' && b.status === 'locked')).sort((a, b) => (b.createdAt - a.createdAt));
     const dl = ui.deadlinePick === 'custom' ? (ui.customDeadline || t + 24 * HOUR) : quickDeadline(ui.deadlinePick);
+    ui.draftDl = dl;
+    const bal = Core.balances(state);
     const defaultTier = 1;
-    return `<div class="page-head"><div><h1>Bets</h1><p class="muted">Small enough to do on a bad day. Clear enough to prove.</p></div></div>
-      ${balancesBlock()}
-      <div class="card mt">
-        <h2>Place a bet</h2>
-        <div class="quick" style="margin-bottom:.75rem">${Content.TEMPLATES.map((tpl, i) => `<button type="button" class="sm" data-action="template" data-i="${i}">${esc(tpl.label)}</button>`).join('')}</div>
-        <form data-form="bet">
-          <label>What will you do? <input name="title" required maxlength="120" placeholder="e.g. Run 5 km" autocomplete="off" value="${esc(ui.prefillBet || '')}"></label>
-          <label>Proof
-            <select name="proofTier" data-action="tier-change">
-              <option value="1" selected>Live photo (up to ${RULES.MAX_STAKE_BY_TIER[1]} credits)</option>
-              <option value="0">Honor system (up to ${RULES.MAX_STAKE_BY_TIER[0]} credits)</option>
-            </select></label>
-          <div class="stake-picker">
-            <label for="bet-stake">Stake <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} credits · tap to add</span></label>
-            <div class="stake-input-wrap">${chipIco()}<input id="bet-stake" name="stake" type="number" min="1" step="1" required value="10" inputmode="numeric"></div>
-            <div class="chip-row">
-              ${[1, 5, 10, 25].map(v => `<button type="button" class="chip-btn c${v}" data-action="add-chip" data-v="${v}" aria-label="Add ${v} credits">${v}</button>`).join('')}
-              <button type="button" class="sm ghost" data-action="clear-chips">Clear</button>
-            </div>
-          </div>
-          <label>Deadline
-            <div class="quick">
-              ${[['tonight', 'Tonight 11:59'], ['1h', '+1 hour'], ['24h', '+24 hours'], ['3d', '+3 days'], ['7d', '+1 week'], ['custom', 'Custom']].map(([k, l]) =>
-                `<button type="button" class="sm ${ui.deadlinePick === k ? 'active' : ''}" data-action="deadline-pick" data-k="${k}">${l}</button>`).join('')}
-            </div>
-            <input type="datetime-local" name="deadline" value="${toLocalInput(dl)}" ${ui.deadlinePick === 'custom' ? '' : 'readonly'}>
-          </label>
-          <details>
-            <summary>More: how it's measured, and why</summary>
-            <div class="stack mt">
-              <div class="form-row">
-                <label>Measured as
-                  <select name="measureKind">
-                    <option value="binary">Did it / didn't</option>
-                    <option value="quantity">A quantity</option>
-                    <option value="duration">A duration</option>
-                  </select></label>
-                <label>Amount &amp; unit
-                  <div class="row" style="flex-wrap:nowrap"><input name="measureAmount" type="number" min="0.1" step="any" placeholder="5" style="max-width:40%"><input name="measureUnit" placeholder="km / pages / minutes"></div></label>
-              </div>
-              <label>Why it matters <input name="why" maxlength="200" placeholder="Shown on hard days."></label>
-            </div>
-          </details>
-          <p class="small muted mb0">You can cancel within 10 minutes. After that it's live. Miss the deadline and the credits are gone.</p>
-          <div><button class="primary big-cta" type="submit">Place bet</button></div>
+    const status = (b) => ({ active: 'Live', won: 'Kept', lost: 'Lost', locked: 'Lost', cancelled: 'Void' }[b.status] || b.status);
+    const hist = list.slice(0, 12).map((b, i) => `<section class="sl-bet sb-h ${b.status}">
+        <p class="stg-k"><span>${String(i + 1).padStart(2, '0')}</span><span>// ${status(b)}</span></p>
+        <h2>${esc(b.title)}</h2>
+        <p class="sl-stake">${amt(b.stake, true)}<span>${b.status === 'active' ? countdown(b.deadline) : esc(fmtWhen(b.resolvedAt || b.deadline))}</span></p>
+        ${b.status === 'active' ? `<div class="stg-btns"><button type="button" class="sl-prove" data-action="open-prove-bet" data-id="${b.id}">Prove it</button></div>` : ''}
+      </section>`).join('');
+    return `<div class="stg sl sb">
+      <div class="stg-stage" data-keep aria-hidden="true"></div>
+      ${soloTop('VAULT_NEW_BET_V3', [`${fmtCredits(bal.wallet)} CREDITS`, `${fmtCredits(bal.atStake)} ON THE LINE`])}
+      <div class="stg-mid">
+        <form data-form="bet" class="sb-form">
+          <div class="sb-f"><span class="sb-l">01 // What will you do?</span>
+            <input name="title" required maxlength="120" placeholder="e.g. Run 5 km" autocomplete="off" value="${esc(ui.prefillBet || '')}" aria-label="What will you do?">
+            <div class="sb-tags">${Content.TEMPLATES.map((tpl, i) => `<button type="button" data-action="template" data-i="${i}">${esc(tpl.label)}</button>`).join('')}</div></div>
+          <div class="sb-f"><span class="sb-l">02 // Proof</span>
+            <select name="proofTier" data-action="tier-change" aria-label="Proof">
+              <option value="1" selected>Live photo · up to ${RULES.MAX_STAKE_BY_TIER[1]} credits</option>
+              <option value="0">Honor system · up to ${RULES.MAX_STAKE_BY_TIER[0]} credits</option>
+            </select></div>
+          <div class="sb-f stake-picker"><label for="bet-stake" class="sb-l">03 // Stake <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} credits · tap to add</span></label>
+            <div class="sb-stake"><div class="stake-input-wrap">${chipIco()}<input id="bet-stake" name="stake" type="number" min="1" step="1" required value="10" inputmode="numeric"></div>
+              ${[1, 5, 10, 25].map(v => `<button type="button" data-action="add-chip" data-v="${v}" aria-label="Add ${v} credits">+${v}</button>`).join('')}
+              <button type="button" class="stg-link" data-action="clear-chips">Clear</button></div></div>
+          <div class="sb-f"><span class="sb-l">04 // Deadline</span>
+            <div class="sb-tags">${[['tonight', 'Tonight 11:59'], ['1h', '+1 hour'], ['24h', '+24 hours'], ['3d', '+3 days'], ['7d', '+1 week'], ['custom', 'Custom']].map(([k, l]) =>
+              `<button type="button" class="${ui.deadlinePick === k ? 'active' : ''}" data-action="deadline-pick" data-k="${k}">${l}</button>`).join('')}</div>
+            <input type="datetime-local" name="deadline" value="${toLocalInput(dl)}" ${ui.deadlinePick === 'custom' ? '' : 'readonly'} aria-label="Deadline"></div>
+          <details class="sb-more"><summary>More: how it's measured, and why</summary>
+            <div class="sb-f">
+              <select name="measureKind" aria-label="Measured as"><option value="binary">Did it / didn't</option><option value="quantity">A quantity</option><option value="duration">A duration</option></select>
+              <div class="sb-two"><input name="measureAmount" type="number" min="0.1" step="any" placeholder="Amount, e.g. 5" aria-label="Amount"><input name="measureUnit" placeholder="km / pages / minutes" aria-label="Unit"></div>
+              <input name="why" maxlength="200" placeholder="Why it matters (shown on hard days)" aria-label="Why it matters"></div></details>
+          <div class="sb-go"><button class="sl-prove" type="submit">Place bet</button><span class="stg-note">Cancel within 10 minutes. After that it's live.</span></div>
         </form>
+        <div class="stg-frame"></div>
+        <div class="stg-side">
+          <p class="stg-desc">Small enough to do on a bad day. Clear enough to prove. The sand is the time you're giving yourself.</p>
+          <h1 class="stg-title">New bet</h1>
+        </div>
       </div>
-
-      <div class="section-title"><h2>Your bets</h2>
-        <div class="quick">${filters.map(f => `<button class="sm ${ui.betFilter === f ? 'active' : ''}" data-action="bet-filter" data-f="${f}">${f}</button>`).join('')}</div></div>
-      ${list.length ? `<div class="stack">${list.map(b => betCard(b)).join('')}</div>` : `<div class="empty">No ${ui.betFilter === 'all' ? '' : ui.betFilter + ' '}bets.</div>`}`;
+      <div class="sb-hist">
+        <div class="sb-hhead"><h2>Your bets</h2><div class="sb-tags">${filters.map(f => `<button type="button" class="${ui.betFilter === f ? 'active' : ''}" data-action="bet-filter" data-f="${f}">${f}</button>`).join('')}</div></div>
+        ${list.length ? `<div class="stg-row sl-row">${hist}</div>` : `<p class="stg-note">No ${ui.betFilter === 'all' ? '' : ui.betFilter + ' '}bets.</p>`}
+      </div>
+    </div>`;
   }
 
   // ---------- install / phone setup ----------
@@ -1494,7 +1502,7 @@
     setHeaderHeight();
     animateCounts();
     if (ui.tab === 'settings') attachLock(); else if (window.VaultLock) window.VaultLock.detach();
-    if (ui.tab === 'today') attachGlass(); else if (window.VaultGlass) window.VaultGlass.detach();
+    if (GLASS_TABS.includes(ui.tab)) attachGlass(); else if (window.VaultGlass) window.VaultGlass.detach();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
@@ -2884,24 +2892,31 @@
     if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
   }
   addEventListener('resize', fitPoster, { passive: true });
+  const GLASS_TABS = ['today', 'bets', 'prove'];
   function soloWin(i) {
+    const off = state.settings.clockOffset || 0;
+    if (ui.tab === 'bets') return ui.draftDl ? { start: now(), end: ui.draftDl, offset: off, draft: true } : null;
+    if (ui.tab === 'prove') {
+      const d = dueItems()[i] || dueItems()[0]; if (!d) return null;
+      const it = d.item; return { start: it.createdAt || it.startedAt || (it.deadline - DAY), end: it.deadline, offset: off };
+    }
     const active = state.bets.filter(b => b.status === 'active').sort((a, b) => a.deadline - b.deadline);
     const b = active[i] || active[0];
-    return b ? { start: b.createdAt, end: b.deadline, offset: state.settings.clockOffset || 0 } : null;
+    return b ? { start: b.createdAt, end: b.deadline, offset: off } : null;
   }
   function attachGlass() {
     const st = app.querySelector('.sl .stg-stage'); if (!st || !window.VaultGlass) return;
     window.VaultGlass.attach(st, { frame: app.querySelector('.sl .stg-frame') });
     window.VaultGlass.set(soloWin(ui.slFocus || 0));
   }
-  window.addEventListener('glass-ready', () => { if (ui.tab === 'today') attachGlass(); });
-  // hovering a bet shows its time in the hourglass; leaving the row goes back to the soonest
+  window.addEventListener('glass-ready', () => { if (GLASS_TABS.includes(ui.tab)) attachGlass(); });
+  // hovering a bet / due item shows its time in the hourglass; leaving goes back to the soonest
   ['pointerover', 'focusin'].forEach(ev => document.addEventListener(ev, (e) => {
-    if (ui.tab !== 'today' || !window.VaultGlass || !e.target.closest) return;
-    const c = e.target.closest('.sl-bet');
-    const i = c ? Number(c.dataset.sl) : 0;
+    if (!['today', 'prove'].includes(ui.tab) || !window.VaultGlass || !e.target.closest) return;
+    const c = e.target.closest('.sl-bet[data-sl], .pv-row');
+    const i = c ? Number(c.dataset.sl || c.dataset.gl) : 0;
     window.VaultGlass.set(soloWin(i));
-    app.querySelectorAll('.sl-bet').forEach(x => x.classList.toggle('on', Number(x.dataset.sl) === i));
+    app.querySelectorAll('.sl-bet[data-sl], .pv-row').forEach(x => x.classList.toggle('on', Number(x.dataset.sl || x.dataset.gl) === i));
   }));
   function attachLock() {
     const st = app.querySelector('.stg-stage'); if (!st || !window.VaultLock) return;
@@ -3272,7 +3287,7 @@
       const stake = el.form.elements.stake; if (Number(stake.value) > max) stake.value = max;
       return;
     }
-    if (el.name === 'deadline' && el.form && el.form.dataset.form === 'bet') { ui.customDeadline = new Date(el.value).getTime(); return; }
+    if (el.name === 'deadline' && el.form && el.form.dataset.form === 'bet') { ui.customDeadline = ui.draftDl = new Date(el.value).getTime(); if (window.VaultGlass) window.VaultGlass.set(soloWin(0)); return; }
     // redemption builder: live "harder by"
     const rf = el.closest('form[data-form="redeem"]');
     if (rf && ui.sheet && ui.sheet.kind === 'redeem') {

@@ -164,6 +164,7 @@ function size(L) {
 function fraction(L) {
   const w = L.win; if (!w) return { f: 0, live: false, urgent: false };
   const nowMs = Date.now() + (w.offset || 0), left = w.end - nowMs, span = Math.max(1, w.end - w.start);
+  if (w.draft) return { f: clamp01(Math.sqrt(Math.max(0, left) / (7 * 864e5))), live: false, urgent: left < 3600e3 * 1.05 };
   return { f: clamp01(left / span), live: left > 0, urgent: left > 0 && (left < 3600e3 || left / span < 0.1) };
 }
 
@@ -182,7 +183,7 @@ function frame(L, now) {
   L.mats.forEach(m => { m.uniforms.uReveal.value = reveal; m.uniforms.uSpan.value = L.dist; });
   const sandA = reduced ? 1 : clamp01((t - 2.7) / 0.8);
   // ease the visible amounts toward the targets (so hovering another bet pours, not snaps)
-  L.shown.top += (f - L.shown.top) * 0.08; L.shown.bot += ((L.win ? 1 - f : 1) - L.shown.bot) * 0.08;
+  L.shown.top += (f - L.shown.top) * 0.08; L.shown.bot += ((L.win ? (L.win.draft ? 0 : 1 - f) : 1) - L.shown.bot) * 0.08;
   for (const k of ['top', 'bot']) {
     const u = L.sand[k].m.uniforms;
     u.uShow.value = L.shown[k]; u.uAlpha.value = sandA; u.uPx.value = L.px; u.uSpan.value = L.dist; u.uCol.value.copy(col);
