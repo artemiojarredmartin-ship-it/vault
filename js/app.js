@@ -2855,7 +2855,7 @@
   function attachLock() {
     const st = app.querySelector('.stg-stage'); if (!st || !window.VaultLock) return;
     const links = [...app.querySelectorAll('.stg-sec')].map(el => ({ part: el.dataset.part, el: el.querySelector('.stg-k') }));
-    window.VaultLock.attach(st, { frame: app.querySelector('.stg-frame'), links: innerWidth < 760 ? [] : links });
+    window.VaultLock.attach(st, { frame: app.querySelector('.stg-frame'), below: app.querySelector('.stg-row'), links: innerWidth < 760 ? [] : links });
   }
   window.addEventListener('lock-ready', () => { if (ui.tab === 'settings') attachLock(); });
   // hovering or focusing a settings section lights its part of the lock; the danger zone pulls the bolts back

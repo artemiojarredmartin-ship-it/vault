@@ -143,8 +143,16 @@ function size(L) {
   L.svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
   // fit the lock into the frame box: start from its bounding sphere, then measure the real outline it sweeps
   // over a whole cycle of motion (sway, roll, opened out, bolts out) and centre + scale that box in the frame
-  const f = L.frame ? L.frame.getBoundingClientRect() : r;
-  const fw = f.width * 0.92, fh = f.height * 0.92;
+  let f = L.frame ? L.frame.getBoundingClientRect() : r;
+  let fw = f.width * 0.92, fh = f.height * 0.92;
+  // desktop: the lock is the main focus, so it may use the full height between the header and the section row
+  // (and a little past the frame's sides), still clear of the log and description columns
+  if (L.below && r.width >= 760) {
+    const b = L.below.getBoundingClientRect();
+    f = { left: f.left - 40, right: f.right + 40, top: r.top + 12, bottom: b.top - 18 };
+    f.width = f.right - f.left; f.height = f.bottom - f.top;
+    fw = f.width; fh = f.height;
+  }
   const cx = f.left + f.width / 2 - r.left, cy = f.top + f.height / 2 - r.top;
   let dist = (L.rad || 3.4) / Math.sin(THREE.MathUtils.degToRad(L.camera.fov / 2)) * (r.height / Math.max(120, Math.min(fw, fh)));
   let ox = 0, oy = 0;
@@ -296,7 +304,7 @@ function attach(el, opts = {}) {
     if (opts.frame) R.ro.observe(opts.frame);
     if (fresh) { R.born = R.t0 = performance.now(); R.paths = []; }
   }
-  R.frame = opts.frame || null; R.links = opts.links || []; R.paths = [];
+  R.frame = opts.frame || null; R.below = opts.below || null; R.links = opts.links || []; R.paths = [];
   R.running = true; size(R); kick(R);
   if (reduced && R.parts) frame(R, performance.now());
 }
