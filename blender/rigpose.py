@@ -80,3 +80,26 @@ def apply(A, POSE):
             Mi = Matrix.Translation(h) @ R3.to_4x4() @ Matrix.Translation(-h) @ Mi
         pb.matrix = Mi; bpy.context.view_layer.update()
     bpy.ops.object.mode_set(mode='OBJECT')
+
+# The fall (Solo-era home intro): weightless, falling back first with the camera above, so the air pushes
+# every limb toward the viewer (forward, -Y). Head thrown back, back arched, arms flung wide and up,
+# the left knee pulled high, the right leg trailing bent. Asymmetric on purpose: it should read as a fall, not a pose.
+FALL = {
+  'spine': rx(-8) @ rz(9),
+  'chest': rx(-8) @ ry(6),
+  'neck':  rx(-10),
+  'head':  rx(-24) @ rz(14),
+  'clav.R': ry(8), 'clav.L': ry(-6),
+  'uarm.R': rx(-34) @ ry(104),
+  'farm.R': chain(ry(22), rx(-10), twist(70)),
+  'hand.R': ry(14),
+  'uarm.L': rx(-40) @ ry(-52),
+  'farm.L': chain(rx(-34), ry(-12), twist(-30)),
+  'hand.L': rx(-14),
+  'thigh.L': rx(-72) @ ry(-34),
+  'shin.L': rx(98),
+  'foot.L': rx(48),
+  'thigh.R': rx(-22) @ ry(16),
+  'shin.R': rx(38),
+  'foot.R': rx(52),
+}

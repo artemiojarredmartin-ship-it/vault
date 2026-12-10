@@ -27,6 +27,10 @@ P, T, E = grab()
 rigpose.apply(bpy.data.objects['rig'], rigpose.OFFER)
 PB, TB, _ = grab()
 assert (TB == T).all()
+# third pose (the fall, for the home intro): same mesh again
+rigpose.apply(bpy.data.objects['rig'], rigpose.FALL)
+PF, TF, _ = grab()
+assert (TF == T).all()
 armmod.show_viewport = False; bpy.context.view_layer.update()
 Q, T2, _ = grab()
 assert len(Q) == len(P) and (T2 == T).all()
@@ -62,6 +66,7 @@ r = r + (rf - r) * w
 print('DBG fit rms', float(np.sqrt(((rr - fit)**2)[keepm].mean())))
 P = c + Dn * r
 PB = PB + (P - P0)      # same smoothing offsets on the offer pose (the head only turns a few degrees)
+PF = PF + (P - P0)      # and on the fall pose (small: the face ironing only moves the head surface a little)
 # vertex normals
 A, B, C = P[T[:,0]], P[T[:,1]], P[T[:,2]]
 FN = np.cross(B - A, C - A); area = np.linalg.norm(FN, axis=1) * 0.5
@@ -72,6 +77,14 @@ FNB = np.cross(PB[T[:,1]] - PB[T[:,0]], PB[T[:,2]] - PB[T[:,0]])
 VNB = np.zeros_like(PB); [np.add.at(VNB, T[:,k], FNB) for k in range(3)]
 VNB /= np.linalg.norm(VNB, axis=1, keepdims=True) + 1e-12
 bvhB = BVHTree.FromPolygons([tuple(p) for p in PB], [tuple(t) for t in T])
+FNF = np.cross(PF[T[:,1]] - PF[T[:,0]], PF[T[:,2]] - PF[T[:,0]])
+VNF = np.zeros_like(PF); [np.add.at(VNF, T[:,k], FNF) for k in range(3)]
+VNF /= np.linalg.norm(VNF, axis=1, keepdims=True) + 1e-12
+bvhF = BVHTree.FromPolygons([tuple(p) for p in PF], [tuple(t) for t in T])
+def onF(tri, b):
+    p = (PF[T[tri]] * b[:,:,None]).sum(1)
+    nn = (VNF[T[tri]] * b[:,:,None]).sum(1); nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
+    return p, nn
 def onB(tri, b):
     p = (PB[T[tri]] * b[:,:,None]).sum(1)
     nn = (VNB[T[tri]] * b[:,:,None]).sum(1); nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
@@ -95,6 +108,8 @@ sp, sn, sq, stri, sb = surf(NS)
 vp, vn, vq, vtri, vb = surf(int(NV * 1.15))
 spB, snB = onB(stri, sb)
 vpB, vnB = onB(vtri, vb)
+spF, snF = onF(stri, sb)
+vpF, vnF = onF(vtri, vb)
 dep = np.zeros(len(vp)); keep = np.zeros(len(vp), bool)
 for i in range(len(vp)):
     o = Vector(vp[i] - vn[i] * 1e-4); hit = bvh.ray_cast(o, Vector(-vn[i]), 0.5)
@@ -108,6 +123,12 @@ for i in np.nonzero(keep)[0]:
     o = Vector(vpB[i] - vnB[i] * 1e-4); hit = bvhB.ray_cast(o, Vector(-vnB[i]), 0.5)
     if hit[0] is not None: dB[i] = u[i] * hit[3]
 volB = vpB - vnB * dB[:,None]
+dF = d.copy()
+for i in np.nonzero(keep)[0]:
+    o = Vector(vpF[i] - vnF[i] * 1e-4); hit = bvhF.ray_cast(o, Vector(-vnF[i]), 0.5)
+    if hit[0] is not None: dF[i] = u[i] * hit[3]
+volF = vpF - vnF * dF[:,None]
+volF, vnF = volF[keep][:NV], vnF[keep][:NV]
 volB, vnB = volB[keep][:NV], vnB[keep][:NV]
 vol, vn, vq, d, chord = vol[keep][:NV], vn[keep][:NV], vq[keep][:NV], d[keep][:NV], dep[keep][:NV]
 print('volume', len(vol), 'surface', len(sp))
@@ -137,6 +158,9 @@ def packB(p, n, o):
 outB = struct.pack('<4sI', b'HOFR', len(vol) + len(sp)) + packB(volB, vnB, orders[0]) + packB(spB, snB, orders[1])
 open('/Users/jarredmartin/vault/assets/hero/figure_offer.bin', 'wb').write(outB)
 print('offer bytes', len(outB))
+outF = struct.pack('<4sI', b'HFAL', len(vol) + len(sp)) + packB(volF, vnF, orders[0]) + packB(spF, snF, orders[1])
+open('/Users/jarredmartin/vault/assets/hero/figure_fall.bin', 'wb').write(outF)
+print('fall bytes', len(outF))
 # preview render of the smoothed, posed surface for checking
 me = bpy.data.meshes.new('chk'); me.from_pydata(P.tolist(), [], T.tolist()); me.shade_smooth()
 ob = bpy.data.objects.new('chk', me); bpy.context.scene.collection.objects.link(ob); O.hide_render = True
