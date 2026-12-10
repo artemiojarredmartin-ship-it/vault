@@ -2498,3 +2498,4 @@ body[data-tab="settings"] .site-header { background: rgba(0, 0, 0, .72); border-
 .stg { margin-bottom: -4rem; min-height: calc(100svh - var(--hdr) - 1px); }
 @media (max-width: 760px) { .stg { margin-bottom: -4rem; } }
 @media (max-width: 760px) { .stg-stage .lk-lines { display: none; } }
+.stg-title { display: block; font-size: clamp(1.6rem, 2.9vw, 2.6rem); line-height: 1; letter-spacing: .08em; white-space: nowrap; }

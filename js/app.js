@@ -697,7 +697,7 @@
         <div class="stg-frame"></div>
         <div class="stg-side">
           <p class="stg-desc">The controls behind the door. Your name, sound, phone shortcut and backups live here. Nothing on this page changes your campaigns.</p>
-          <h1 class="stg-title"><span>Set</span><span>tings</span></h1>
+          <h1 class="stg-title">Settings</h1>
         </div>
       </div>
       <div class="stg-row">
