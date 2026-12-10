@@ -542,11 +542,11 @@
     const ideas = myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? myIdeas().slice(0, 3) : [];
     const row = active.length
       ? shown.map(soloBetCol).join('') + `<section class="sl-new"><p class="stg-k"><span>+</span><span>${active.length > 4 ? `${active.length - 4} more live` : '// new'}</span></p>
-          <h2>${active.length > 4 ? 'All bets' : 'New bet'}</h2><p class="stg-note">Small enough to do on a bad day. Clear enough to prove.</p>
-          <div class="stg-btns"><button type="button" data-action="nav" data-tab="bets">${active.length > 4 ? 'See all' : 'Place a bet'}</button></div></section>`
+          <h2>${active.length > 4 ? 'All goals' : 'New goal'}</h2><p class="stg-note">Small enough to do on a bad day. Clear enough to prove.</p>
+          <div class="stg-btns"><button type="button" data-action="nav" data-tab="bets">${active.length > 4 ? 'See all' : 'New goal'}</button></div></section>`
       : `<section class="sl-new sl-wide"><p class="stg-k"><span>01</span><span>// start</span></p><h2>${state.bets.length ? 'Nothing live' : 'Place your first bet'}</h2>
           <p class="stg-note">Stake credits on something you'll do. Prove it before the deadline and keep them. Miss it and they're gone.</p>
-          <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">Place a bet</button></div></section>
+          <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">New goal</button></div></section>
         ${ideas.length ? `<section class="sl-new sl-wide"><p class="stg-k"><span>02</span><span>// from your setup</span></p><h2>Ideas</h2>
           <div class="stg-btns">${ideas.map(g => `<button type="button" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div></section>` : ''}
         <section class="sl-new"><p class="stg-k"><span>0${ideas.length ? 3 : 2}</span><span>// today</span></p><h2>Prompt</h2><p class="stg-note">${esc(todaysPrompt())}</p></section>`;
@@ -592,7 +592,7 @@
           <span class="pv-main"><span class="pv-t">${esc(item.title)}</span><span class="pv-s">${kind === 'prove-bet' ? 'Bet' : 'Comeback'} · ${countdown(item.deadline)}</span></span>
           ${kind === 'prove-bet' ? amt(item.stake, true) : ''}<span class="pv-go" aria-hidden="true">Prove ›</span></button></li>`).join('')}</ol>`
       : `<div class="pv-empty"><h2>All clear</h2><p class="stg-note">Nothing due right now. Put something in play.</p>
-          <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">Place a bet</button></div></div>`;
+          <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">New goal</button></div></div>`;
     return `<div class="stg sl pv">
       <div class="stg-stage" data-keep aria-hidden="true"></div>
       ${soloTop('VAULT_PROVE_V3', [due.length ? '&lt;PICK ONE&gt;' : '&lt;ALL CLEAR&gt;', `${due.length} DUE`])}
@@ -607,37 +607,48 @@
     </div>`;
   }
 
+  // Place-a-bet page (v3.27.1): no centrepiece animation, no casino feel. A calm numbered form in the
+  // middle, a live summary of what you're committing to on the left, the title on the right.
   function bets() {
     const t = now();
-    const filters = ['active', 'won', 'lost', 'all'];
+    const filters = [['active', 'Live'], ['won', 'Kept'], ['lost', 'Missed'], ['all', 'All']];
     const list = state.bets.filter(b => ui.betFilter === 'all' || b.status === ui.betFilter || (ui.betFilter === 'lost' && b.status === 'locked')).sort((a, b) => (b.createdAt - a.createdAt));
     const dl = ui.deadlinePick === 'custom' ? (ui.customDeadline || t + 24 * HOUR) : quickDeadline(ui.deadlinePick);
-    ui.draftDl = dl;
     const bal = Core.balances(state);
     const defaultTier = 1;
-    const status = (b) => ({ active: 'Live', won: 'Kept', lost: 'Lost', locked: 'Lost', cancelled: 'Void' }[b.status] || b.status);
+    const status = (b) => ({ active: 'Live', won: 'Kept', lost: 'Missed', locked: 'Missed', cancelled: 'Void' }[b.status] || b.status);
     const hist = list.slice(0, 12).map((b, i) => `<section class="sl-bet sb-h ${b.status}">
         <p class="stg-k"><span>${String(i + 1).padStart(2, '0')}</span><span>// ${status(b)}</span></p>
         <h2>${esc(b.title)}</h2>
         <p class="sl-stake">${amt(b.stake, true)}<span>${b.status === 'active' ? countdown(b.deadline) : esc(fmtWhen(b.resolvedAt || b.deadline))}</span></p>
         ${b.status === 'active' ? `<div class="stg-btns"><button type="button" class="sl-prove" data-action="open-prove-bet" data-id="${b.id}">Prove it</button></div>` : ''}
       </section>`).join('');
-    return `<div class="stg sl sb">
-      <div class="stg-stage" data-keep aria-hidden="true"></div>
-      ${soloTop('VAULT_NEW_BET_V3', [`${fmtCredits(bal.wallet)} CREDITS`, `${fmtCredits(bal.atStake)} ON THE LINE`])}
+    return `<div class="stg sb">
+      ${soloTop('VAULT_NEW_GOAL_V3', [`${fmtCredits(bal.wallet)} CREDITS`, `${fmtCredits(bal.atStake)} ON THE LINE`])}
       <div class="stg-mid">
+        <aside class="sb-sum" aria-label="Summary">
+          <p class="sb-l">Your commitment</p>
+          <p class="sb-sum-t" data-sum="title">${esc(ui.prefillBet || '') || '—'}</p>
+          <dl class="sl-dl">
+            <div><dt>Credits</dt><dd data-sum="stake">10</dd></div>
+            <div><dt>Proof</dt><dd data-sum="proof">Live photo</dd></div>
+            <div><dt>Due</dt><dd>${esc(fmtWhen(dl))}</dd></div>
+            <div><dt>Time to do it</dt><dd>${countdown(dl)}</dd></div>
+          </dl>
+          <p class="stg-note">Prove it before the deadline and the credits come back. Miss it and they're gone. Play credits only.</p>
+        </aside>
         <form data-form="bet" class="sb-form">
           <div class="sb-f"><span class="sb-l">01 // What will you do?</span>
             <input name="title" required maxlength="120" placeholder="e.g. Run 5 km" autocomplete="off" value="${esc(ui.prefillBet || '')}" aria-label="What will you do?">
             <div class="sb-tags">${Content.TEMPLATES.map((tpl, i) => `<button type="button" data-action="template" data-i="${i}">${esc(tpl.label)}</button>`).join('')}</div></div>
-          <div class="sb-f"><span class="sb-l">02 // Proof</span>
+          <div class="sb-f"><span class="sb-l">02 // How you'll prove it</span>
             <select name="proofTier" data-action="tier-change" aria-label="Proof">
               <option value="1" selected>Live photo · up to ${RULES.MAX_STAKE_BY_TIER[1]} credits</option>
               <option value="0">Honor system · up to ${RULES.MAX_STAKE_BY_TIER[0]} credits</option>
             </select></div>
-          <div class="sb-f stake-picker"><label for="bet-stake" class="sb-l">03 // Stake <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} credits · tap to add</span></label>
+          <div class="sb-f stake-picker"><label for="bet-stake" class="sb-l">03 // Credits on it <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} credits</span></label>
             <div class="sb-stake"><div class="stake-input-wrap">${chipIco()}<input id="bet-stake" name="stake" type="number" min="1" step="1" required value="10" inputmode="numeric"></div>
-              ${[1, 5, 10, 25].map(v => `<button type="button" data-action="add-chip" data-v="${v}" aria-label="Add ${v} credits">+${v}</button>`).join('')}
+              ${[5, 10, 25].map(v => `<button type="button" data-action="add-chip" data-v="${v}" aria-label="Add ${v} credits">+${v}</button>`).join('')}
               <button type="button" class="stg-link" data-action="clear-chips">Clear</button></div></div>
           <div class="sb-f"><span class="sb-l">04 // Deadline</span>
             <div class="sb-tags">${[['tonight', 'Tonight 11:59'], ['1h', '+1 hour'], ['24h', '+24 hours'], ['3d', '+3 days'], ['7d', '+1 week'], ['custom', 'Custom']].map(([k, l]) =>
@@ -648,20 +659,27 @@
               <select name="measureKind" aria-label="Measured as"><option value="binary">Did it / didn't</option><option value="quantity">A quantity</option><option value="duration">A duration</option></select>
               <div class="sb-two"><input name="measureAmount" type="number" min="0.1" step="any" placeholder="Amount, e.g. 5" aria-label="Amount"><input name="measureUnit" placeholder="km / pages / minutes" aria-label="Unit"></div>
               <input name="why" maxlength="200" placeholder="Why it matters (shown on hard days)" aria-label="Why it matters"></div></details>
-          <div class="sb-go"><button class="sl-prove" type="submit">Place bet</button><span class="stg-note">Cancel within 10 minutes. After that it's live.</span></div>
+          <div class="sb-go"><button class="sl-prove" type="submit">Commit</button><span class="stg-note">You can cancel within 10 minutes.</span></div>
         </form>
-        <div class="stg-frame"></div>
         <div class="stg-side">
-          <p class="stg-desc">Small enough to do on a bad day. Clear enough to prove. The sand is the time you're giving yourself.</p>
-          <h1 class="stg-title">New bet</h1>
+          <p class="stg-desc">Small enough to do on a bad day. Clear enough to prove.</p>
+          <h1 class="stg-title">New goal</h1>
         </div>
       </div>
       <div class="sb-hist">
-        <div class="sb-hhead"><h2>Your bets</h2><div class="sb-tags">${filters.map(f => `<button type="button" class="${ui.betFilter === f ? 'active' : ''}" data-action="bet-filter" data-f="${f}">${f}</button>`).join('')}</div></div>
-        ${list.length ? `<div class="stg-row sl-row">${hist}</div>` : `<p class="stg-note">No ${ui.betFilter === 'all' ? '' : ui.betFilter + ' '}bets.</p>`}
+        <div class="sb-hhead"><h2>Your goals</h2><div class="sb-tags">${filters.map(([f, l]) => `<button type="button" class="${ui.betFilter === f ? 'active' : ''}" data-action="bet-filter" data-f="${f}">${l}</button>`).join('')}</div></div>
+        ${list.length ? `<div class="stg-row sl-row">${hist}</div>` : `<p class="stg-note">Nothing here yet.</p>`}
       </div>
     </div>`;
   }
+  // keep the summary in step with the form while typing
+  document.addEventListener('input', (e) => {
+    const f = e.target.closest && e.target.closest('form[data-form="bet"]'); if (!f) return;
+    const set = (k, v) => { const el = app.querySelector(`[data-sum="${k}"]`); if (el) el.textContent = v; };
+    set('title', f.elements.title.value.trim() || '—');
+    set('stake', f.elements.stake.value || '0');
+    set('proof', f.elements.proofTier.value === '1' ? 'Live photo' : 'Honor system');
+  });
 
   // ---------- install / phone setup ----------
   let installPrompt = null;
@@ -2892,10 +2910,9 @@
     if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
   }
   addEventListener('resize', fitPoster, { passive: true });
-  const GLASS_TABS = ['today', 'bets', 'prove'];
+  const GLASS_TABS = ['today', 'prove'];
   function soloWin(i) {
     const off = state.settings.clockOffset || 0;
-    if (ui.tab === 'bets') return ui.draftDl ? { start: now(), end: ui.draftDl, offset: off, draft: true } : null;
     if (ui.tab === 'prove') {
       const d = dueItems()[i] || dueItems()[0]; if (!d) return null;
       const it = d.item; return { start: it.createdAt || it.startedAt || (it.deadline - DAY), end: it.deadline, offset: off };
@@ -3218,7 +3235,6 @@
         const cur = Number(f.elements.stake.value) || 0, want = cur + Number(btn.dataset.v);
         f.elements.stake.value = Math.min(max, want);
         if (want > max) toast(`Max ${max} credits on ${TIERS[tier].name.toLowerCase()} proof.`);
-        Sfx.chip();
         btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
         break;
       }
@@ -3283,11 +3299,11 @@
     }
     if (el.dataset.action === 'tier-change') {
       const hint = document.getElementById('stake-hint'); const max = RULES.MAX_STAKE_BY_TIER[Number(el.value)];
-      if (hint) hint.textContent = `up to ${max} credits · tap to add`;
+      if (hint) hint.textContent = `up to ${max} credits`;
       const stake = el.form.elements.stake; if (Number(stake.value) > max) stake.value = max;
       return;
     }
-    if (el.name === 'deadline' && el.form && el.form.dataset.form === 'bet') { ui.customDeadline = ui.draftDl = new Date(el.value).getTime(); if (window.VaultGlass) window.VaultGlass.set(soloWin(0)); return; }
+    if (el.name === 'deadline' && el.form && el.form.dataset.form === 'bet') { ui.customDeadline = new Date(el.value).getTime(); return; }
     // redemption builder: live "harder by"
     const rf = el.closest('form[data-form="redeem"]');
     if (rf && ui.sheet && ui.sheet.kind === 'redeem') {
@@ -3409,7 +3425,7 @@
         const deadline = ui.deadlinePick === 'custom' ? new Date(f.deadline).getTime() : quickDeadline(ui.deadlinePick);
         const measure = f.measureKind === 'binary' || !f.measureAmount ? { kind: 'binary' } : { kind: f.measureKind, amount: Number(f.measureAmount), unit: f.measureUnit || undefined };
         const bet = tryRun(() => Core.placeBet(state, { title: f.title, why: f.why, stake: Number(f.stake), deadline, proofTier: Number(f.proofTier), destination: f.destination || Content.DESTINATIONS[0], measure }, t));
-        if (bet) { clearPrefill(); Sfx.stake(); toast(`${fmtCredits(bet.stake)} in play for "${bet.title}". Prove it by ${fmtWhen(bet.deadline)}.`); ui.betFilter = 'active'; setTab('today'); }
+        if (bet) { clearPrefill(); toast(`${fmtCredits(bet.stake)} credits on "${bet.title}". Prove it by ${fmtWhen(bet.deadline)}.`); ui.betFilter = 'active'; setTab('today'); }
         break;
       }
       case 'proof': {
