@@ -263,10 +263,24 @@ function leaders(L) {
   });
 }
 
+// The opening (closed vault → opens out) must play where you can see it: while the loading screen is up,
+// the tab is in the background, or the lock's data is still loading, keep the clock at the start.
+function holdStart(L) {
+  const now = performance.now();
+  if (window.__booting || document.hidden || !L.parts) { L.born = L.t0 = now; L.paths = []; return true; }
+  return false;
+}
+addEventListener('boot-done', () => { if (R && R.el) { R.born = R.t0 = performance.now(); R.paths = []; kick(R); } });
+document.addEventListener('visibilitychange', () => {
+  if (!R || !R.el || document.hidden) return;
+  if ((performance.now() - R.born) / 1000 < 4.5) { R.born = R.t0 = performance.now(); R.paths = []; }   // opened before you saw it: replay
+  kick(R);
+});
 function loop(L) {
   L.raf = 0;
   if (!L.running || !L.el) return;
-  if (!document.hidden && L.parts) frame(L, performance.now());
+  if (holdStart(L)) { if (!reduced) L.raf = requestAnimationFrame(() => loop(L)); return; }
+  if (L.parts) frame(L, performance.now());
   if (!reduced) L.raf = requestAnimationFrame(() => loop(L));
 }
 function kick(L) { if (L.running && !L.raf) L.raf = requestAnimationFrame(() => loop(L)); }
