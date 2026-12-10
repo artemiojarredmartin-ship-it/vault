@@ -88,7 +88,22 @@ function build(meta, buf) {
     });
     parts[p.name] = { meta: p, holder, spins, hi: 1, hiGoal: 1, flash: 0, red: 0, kick: 0 };
   }
-  return { root, parts };
+  // bounding sphere of the exploded lock (bolts drawn out included), so it can be centred and fitted whole
+  let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  const pts = [];
+  for (const p of meta.parts) {
+    const e = p.exploded;
+    for (let i = p.start; i < p.start + p.count; i += 3) for (let k = 0; k < 6; k += 3) {
+      const x = q[i * 6 + k] * S + e[0], y = q[i * 6 + k + 1] * S + e[1], z = q[i * 6 + k + 2] * S + e[2];
+      pts.push(x, y, z);
+      lo = [Math.min(lo[0], x), Math.min(lo[1], y), Math.min(lo[2], z)]; hi = [Math.max(hi[0], x), Math.max(hi[1], y), Math.max(hi[2], z)];
+    }
+  }
+  const c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  let rad = 0;
+  for (let i = 0; i < pts.length; i += 3) rad = Math.max(rad, Math.hypot(pts[i] - c[0], pts[i + 1] - c[1], pts[i + 2] - c[2]));
+  root.position.set(-c[0], -c[1], -c[2]);
+  return { root, parts, rad };
 }
 
 function create() {
@@ -113,8 +128,8 @@ function create() {
   L.ro = new ResizeObserver(() => size(L));
   L.canvas.addEventListener('webglcontextlost', e => e.preventDefault());
   loadData().then(([meta, buf]) => {
-    const b = build(meta, buf); L.parts = b.parts; b.root.position.z = -0.85; L.turn.add(b.root); L.born = performance.now();
-    if (L.el) { size(L); kick(L); }
+    const b = build(meta, buf); L.parts = b.parts; L.rad = b.rad; L.turn.add(b.root); L.born = L.t0 = performance.now();
+    if (L.el) { size(L); kick(L); }  // size() needs L.rad
   }).catch(() => { L.ok = false; if (L.el) L.el.classList.add('lk-flat'); });
   return L;
 }
@@ -126,39 +141,91 @@ function size(L) {
   L.renderer.setSize(r.width, r.height, false);
   L.canvas.style.width = r.width + 'px'; L.canvas.style.height = r.height + 'px';
   L.svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
-  // fit the lock (radius ~3.4 units) into the frame box, centred on it
+  // fit the lock into the frame box: start from its bounding sphere, then measure the real outline it sweeps
+  // over a whole cycle of motion (sway, roll, opened out, bolts out) and centre + scale that box in the frame
   const f = L.frame ? L.frame.getBoundingClientRect() : r;
-  const fh = Math.max(120, Math.min(f.height, f.width * 1.05));
-  const k = Math.min(1, (r.width < 700 ? 1.15 : 1));
-  const dist = 2.75 / Math.tan(THREE.MathUtils.degToRad(L.camera.fov / 2)) * (r.height / fh) / k;
-  L.camera.aspect = r.width / r.height; L.camera.position.set(0, 0, dist); L.camera.lookAt(0, 0, 0);
+  const fw = f.width * 0.92, fh = f.height * 0.92;
   const cx = f.left + f.width / 2 - r.left, cy = f.top + f.height / 2 - r.top;
-  L.camera.setViewOffset(r.width, r.height, r.width / 2 - cx, r.height / 2 - cy, r.width, r.height);
-  L.camera.updateProjectionMatrix();
-  if (L.parts) Object.values(L.parts).forEach(p => p.spins.forEach(s => { s.mat.uniforms.uSpan.value = dist; }));
+  let dist = (L.rad || 3.4) / Math.sin(THREE.MathUtils.degToRad(L.camera.fov / 2)) * (r.height / Math.max(120, Math.min(fw, fh)));
+  let ox = 0, oy = 0;
+  L.camera.aspect = r.width / r.height;
+  const place = () => {
+    L.camera.position.set(0, 0, dist); L.camera.lookAt(0, 0, 0);
+    L.camera.setViewOffset(r.width, r.height, r.width / 2 - cx + ox, r.height / 2 - cy + oy, r.width, r.height);
+    L.camera.updateProjectionMatrix();
+  };
+  place();
+  if (L.parts) {
+    // centre on where the lock sits on average; scale so its furthest reach either side still fits
+    for (let it = 0; it < 3; it++) {
+      const b = sweep(L); if (!b) break;
+      ox += b.cx - cx; oy += b.cy - cy; place();
+      const b2 = sweep(L);
+      const hx = Math.max(b2.cx - b2.box[0], b2.box[2] - b2.cx), hy = Math.max(b2.cy - b2.box[1], b2.box[3] - b2.cy);
+      dist /= Math.min(fw / 2 / hx, fh / 2 / hy); place();
+    }
+    Object.values(L.parts).forEach(p => p.spins.forEach(s => { s.mat.uniforms.uSpan.value = dist; }));
+  }
+}
+
+// screen box swept by the opened lock over its whole motion (pose at many moments, project a sample of points)
+const sv = new THREE.Vector3();
+function sweep(L) {
+  let mn = [1e9, 1e9], mx = [-1e9, -1e9];
+  const sample = [];
+  for (const P of Object.values(L.parts)) for (const s of P.spins) {
+    const a = s.spin.children[0].geometry.attributes.position;
+    for (let i = 0; i < a.count; i += 29) sample.push([s.spin.children[0], i, a]);
+  }
+  const span = reduced ? [9] : Array.from({ length: 45 }, (_, i) => i * 2.0);
+  let sx = 0, sy = 0;
+  for (const t of span) {
+    pose(L, t, 1, 0, false);
+    L.scene.updateMatrixWorld(true);
+    let a0 = 1e9, a1 = 1e9, b0 = -1e9, b1 = -1e9;
+    for (const [ls, i, a] of sample) {
+      sv.fromBufferAttribute(a, i); ls.localToWorld(sv); sv.project(L.camera);
+      const x = (sv.x + 1) / 2 * L.w, y = (1 - sv.y) / 2 * L.h;
+      if (x < a0) a0 = x; if (y < a1) a1 = y; if (x > b0) b0 = x; if (y > b1) b1 = y;
+    }
+    sx += (a0 + b0) / 2; sy += (a1 + b1) / 2;
+    mn = [Math.min(mn[0], a0), Math.min(mn[1], a1)]; mx = [Math.max(mx[0], b0), Math.max(mx[1], b1)];
+  }
+  return mn[0] < 1e8 ? { box: [mn[0], mn[1], mx[0], mx[1]], cx: sx / span.length, cy: sy / span.length } : null;
+}
+
+// place every part for time t, opened-ness ex (0 closed … 1 exploded), bolts drawn back un
+function pose(L, t, ex, un, live) {
+  L.turn.rotation.z = reduced ? 0.3 : 0.3 + t * (Math.PI * 2 / 90);                   // the whole lock rolls on its axis, one turn / 90 s
+  L.sway.rotation.y = reduced ? 0 : Math.sin(t * Math.PI * 2 / 26) * 0.42;            // and sways side to side in space
+  L.sway.rotation.x = reduced ? 0 : Math.sin(t * Math.PI * 2 / 37) * 0.12;
+  const dial = dialAt(t) * Math.PI * 2;
+  for (const [name, P] of Object.entries(L.parts)) {
+    const m = P.meta, a = m.assembled, e = m.exploded;
+    P.holder.position.set(a[0] + (e[0] - a[0]) * ex, a[1] + (e[1] - a[1]) * ex, a[2] + (e[2] - a[2]) * ex);
+    if (name === 'bolts') P.holder.position.x -= 0.75 * un;
+    P.spins.forEach((s, i) => {
+      let ang = 0;
+      if (name === 'dial' || name === 'spindle' || name === 'cam') ang = -dial;
+      if (name === 'tumblers') ang = -dialAt(t - 0.35 * (i + 1)) * Math.PI * 2 * (1 - 0.18 * i);
+      s.spin.rotation.z = ang + (live ? P.kick : 0);
+    });
+  }
 }
 
 const tmp = new THREE.Vector3();
 function frame(L, now) {
   const t = reduced ? 9 : (now - L.t0) / 1000;
   const age = (now - L.born) / 1000;
-  const ex = reduced ? 1 : ease(Math.min(1, Math.max(0, (age - 0.5) / 1.8)));        // slide apart after the lines draw in
-  L.turn.rotation.z = reduced ? 0.3 : 0.3 + t * (Math.PI * 2 / 90);                   // the whole lock rolls on its axis, one turn / 90 s
-  L.sway.rotation.y = reduced ? 0 : Math.sin(t * Math.PI * 2 / 26) * 0.42;            // and sways side to side in space
-  L.sway.rotation.x = reduced ? 0 : Math.sin(t * Math.PI * 2 / 37) * 0.12;
+  // arrive as a closed vault: lines draw in, it holds a beat, then opens out into its parts
+  const ex = reduced ? 1 : ease(Math.min(1, Math.max(0, (age - 2.0) / 2.0)));
   L.dust.rotation.y = t * 0.01;
   L.danger += (L.dangerGoal - L.danger) * 0.08;
-  const dial = dialAt(t) * Math.PI * 2, un = Math.max(unlockAt(t), L.danger);
+  const un = Math.max(unlockAt(t), L.danger);
+  for (const P of Object.values(L.parts)) P.kick *= 0.9;
+  pose(L, t, ex, un, true);
   for (const [name, P] of Object.entries(L.parts)) {
-    const m = P.meta, a = m.assembled, e = m.exploded;
-    P.holder.position.set(a[0] + (e[0] - a[0]) * ex, a[1] + (e[1] - a[1]) * ex, a[2] + (e[2] - a[2]) * ex);
-    if (name === 'bolts') P.holder.position.x -= 0.75 * un;
-    P.kick *= 0.9;
-    P.spins.forEach((s, i) => {
-      let ang = 0;
-      if (name === 'dial' || name === 'spindle' || name === 'cam') ang = -dial;
-      if (name === 'tumblers') ang = -dialAt(t - 0.35 * (i + 1)) * Math.PI * 2 * (1 - 0.18 * i);
-      s.spin.rotation.z = ang + P.kick;
+    P.spins.forEach((s) => {
       const u = s.mat.uniforms;
       u.uReveal.value = reduced ? 1 : Math.min(1, Math.max(0, (age - 0.08 * Object.keys(L.parts).indexOf(name)) / 1.4));
       P.hiGoal = L.focus ? (L.focus === name ? 1.6 : 0.4) : 1;
@@ -191,7 +258,7 @@ function leaders(L) {
     E.c.setAttribute('cx', ax.toFixed(1)); E.c.setAttribute('cy', ay.toFixed(1));
     const on = L.focus === ln.part;
     E.p.classList.toggle('on', on); E.c.classList.toggle('on', on);
-    const vis = reduced ? 1 : Math.min(1, Math.max(0, (age - 2.0 - i * 0.12) / 0.6));
+    const vis = reduced ? 1 : Math.min(1, Math.max(0, (age - 3.8 - i * 0.12) / 0.6));
     E.p.style.opacity = E.c.style.opacity = (L.focus && !on ? 0.25 : 1) * vis;
   });
 }
@@ -213,7 +280,7 @@ function attach(el, opts = {}) {
     const fresh = !R.el || !document.body.contains(R.el);
     R.el = el; el.appendChild(R.canvas); el.appendChild(R.svg); R.ro.observe(el);
     if (opts.frame) R.ro.observe(opts.frame);
-    if (fresh) { R.born = performance.now(); R.paths = []; }
+    if (fresh) { R.born = R.t0 = performance.now(); R.paths = []; }
   }
   R.frame = opts.frame || null; R.links = opts.links || []; R.paths = [];
   R.running = true; size(R); kick(R);
@@ -228,5 +295,5 @@ function pulse(part) {
 function danger(on) { if (R) R.dangerGoal = on ? 1 : 0; }
 addEventListener('resize', () => { if (R && R.el) size(R); });
 
-window.VaultLock = { attach, detach, focus, pulse, danger };
+window.VaultLock = { attach, detach, focus, pulse, danger, _R: () => R, _sweep: () => R && R.parts ? sweep(R) : null };
 dispatchEvent(new Event('lock-ready'));
