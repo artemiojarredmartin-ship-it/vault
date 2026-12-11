@@ -772,21 +772,48 @@ function fallRate(s) {
   return 1 - 0.84 * k(0.7, 2.4, s) + 1.5 * k(FALL_S - 1.1, FALL_S, s);
 }
 const TAU_END = (() => { let t = 0; for (let s = 0; s < FALL_S; s += 0.01) t += fallRate(s) * 0.01; return t; })();
-// where the opening and the foot of the shaft sit on each sky image (0..1 of its width/height; blender/sky_paint.py)
-const SKY = { wide: { open: [0.4888, 0.255], foot: [0.4899, 0.86], aspect: 16 / 9 }, tall: { open: [0.4644, 0.255], foot: [0.468, 0.86], aspect: 9 / 16 } };
+// The sky is the user's own generated photo (assets/intro/sky_photo.webp, 1049x1500, portrait) shown in 2.5D: a
+// depth map (assets/intro/sky_depth.webp R, blender/sky_depth.py) makes near clouds slide past faster than far
+// ones as the camera pans down with him; G = where the light is (rays + lit rims) for a slow shimmer and dust
+// specks drifting in the beam. Image coords below: x 0..1 left→right, t 0..1 top→bottom.
+const PHOTO = { aspect: 1049 / 1500, from: [0.465, 0.27], to: [0.52, 0.80] };
+const SPRITE = { n: 24, cols: 6, rows: 4 };
+const skyVert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const skyFrag = /* glsl */`
+uniform sampler2D tPhoto, tDepth; uniform vec4 uWin; uniform float uPar, uTime, uOp;
+varying vec2 vUv;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec4 at(sampler2D s, vec2 xt){ return texture2D(s, vec2(xt.x, 1.0 - xt.y)); }
+void main(){
+  vec2 xt = vec2(uWin.x + (vUv.x - 0.5) * uWin.z, uWin.y + (0.5 - vUv.y) * uWin.w);
+  // depth parallax: near (depth 1) shifts with the pan, far stays back; two steps so edges stay put
+  float d = at(tDepth, xt).r;
+  vec2 q = xt + vec2(0.0, (d - 0.55) * uPar);
+  d = at(tDepth, q).r; q = xt + vec2(0.0, (d - 0.55) * uPar);
+  vec3 col = at(tPhoto, q).rgb;
+  float g = at(tDepth, q).g;
+  // the rays shimmer: slow vertical bands drifting sideways, only where there is light
+  float band = 0.5 + 0.5 * sin(q.x * 210.0 + uTime * 0.9 + 3.0 * sin(q.x * 37.0 - uTime * 0.35));
+  col += col * g * (band - 0.5) * 0.55;
+  col *= 1.0 + g * 0.12 * sin(uTime * 0.7);
+  // dust specks falling slowly through the light
+  vec2 c = vec2(q.x * 320.0, q.y * 320.0 - uTime * 5.0);
+  float h = hash(floor(c)); vec2 f = fract(c) - 0.5;
+  col += step(0.994, h) * smoothstep(0.35, 0.0, length(f)) * g * 0.9;
+  gl_FragColor = vec4(col, uOp);
+}`;
 function loadSky() {
   if (!intro.wanted || reduced || intro.sky) return;
-  intro.kind = (view.aspect || innerWidth / innerHeight) >= 1 ? 'wide' : 'tall';
-  const tex = new THREE.TextureLoader().load('assets/intro/sky_' + intro.kind + '.webp?v=' + (window.HALO_VERSION || '3.29.0'), () => { intro.skyOk = true; });
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-  const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, depthTest: false, color: 0xc4c6cc });
-  intro.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); intro.sky.renderOrder = -10; intro.sky.visible = false; scene.add(intro.sky);
-}
-// a point on the sky image (u, v from its top-left) → where it lands on screen with the image covering the screen
-function skyToScreen(u, v, A) {
-  const IA = SKY[intro.kind].aspect;
-  if (A > IA) { const h = A / IA; return [u, (v * h - (h - 1) / 2)]; }
-  const w = IA / A; return [(u * w - (w - 1) / 2), v];
+  const v = window.HALO_VERSION || '3.30.0', L = new THREE.TextureLoader();
+  let n = 0; const done = () => { if (++n === 3) intro.skyOk = true; };
+  const tex = (f) => { const t = L.load('assets/intro/' + f + '?v=' + v, done); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+  const sm = new THREE.ShaderMaterial({ vertexShader: skyVert, fragmentShader: skyFrag, transparent: true, depthWrite: false, depthTest: false,
+    uniforms: { tPhoto: { value: tex('sky_photo.webp') }, tDepth: { value: tex('sky_depth.webp') }, uWin: { value: new THREE.Vector4(0.5, 0.5, 1, 1) }, uPar: { value: 0 }, uTime: { value: 0 }, uOp: { value: 0 } } });
+  intro.sky = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sm); intro.sky.renderOrder = -10; intro.sky.visible = false; scene.add(intro.sky);
+  // the falling man: a rim-lit silhouette sprite sheet (blender/fall_sprite.py), limbs drifting between two poses
+  const st = tex('fall_sprite.webp'); st.repeat.set(1 / SPRITE.cols, 1 / SPRITE.rows);
+  intro.man = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: st, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+  intro.man.renderOrder = 5; intro.man.visible = false; scene.add(intro.man);
 }
 function introDom() {
   const hero = stage && stage.closest('.halo-hero'); if (!hero) return null;
@@ -812,7 +839,7 @@ function startIntro() {
   // only the body shows while he falls: rings, head ring and haze wait
   intro.hid = figure.children.filter(c => !(c.material && c.material.userData && c.material.userData.body) && c.visible);
   intro.hid.forEach(c => { c.visible = false; });
-  if (intro.sky) intro.sky.visible = true;
+  if (intro.sky) { intro.sky.visible = true; intro.man.visible = true; }
   SKIP_EVS.forEach(ev => window.addEventListener(ev, skipEv, { capture: true, passive: false }));
   requestAnimationFrame(() => intro.el && intro.el.classList.add('go'));
   window.dispatchEvent(new Event('halo-intro'));
@@ -830,6 +857,7 @@ function crash() {
   stage && stage.classList.add('hi-shake');
   // his particles burst and gather again into the standing figure: the normal entrance, from the crash
   formStart = performance.now() + 120;
+  mats.forEach(m => { if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value = m.userData.alpha; });
   figure.position.set(0, 0, 0); figure.quaternion.identity();
   setTimeout(() => { document.body.classList.remove('halo-falling'); stage && stage.classList.remove('hi-shake'); }, 380);
   setTimeout(() => { if (intro.el) { intro.el.remove(); intro.el = null; } intro.on = false; window.dispatchEvent(new Event('halo-intro-done')); }, 2600);
@@ -839,9 +867,10 @@ function introFrame() {
   const now = performance.now();
   const sky = intro.sky;
   if (intro.crashAt) {
-    // after the hit: ease out of the falling pose while the points gather; the sky goes dark
+    // after the hit: the sky goes dark while his particles gather into the standing figure
     const k = Math.min(1, (now - intro.crashAt) / 1900); fallU.value = 1 - k * k * (3 - 2 * k);
-    if (sky) { sky.material.opacity = Math.max(0, sky.material.opacity - 0.08); if (sky.material.opacity <= 0) sky.visible = false; }
+    if (intro.man) intro.man.visible = false;
+    if (sky) { const u = sky.material.uniforms; u.uOp.value = Math.max(0, u.uOp.value - 0.06); if (u.uOp.value <= 0) sky.visible = false; }
     return;
   }
   const s = (now - intro.t0) / 1000;
@@ -849,49 +878,44 @@ function introFrame() {
   const dt = Math.min(0.1, Math.max(0, s - intro.last)); intro.last = s;
   const r = fallRate(s); intro.tau += r * dt;
   const tau = intro.tau, p = Math.min(1, tau / TAU_END);
-  mats.forEach(m => {
-    if (!m.uniforms.uForm) return;
-    m.uniforms.uForm.value = m.userData.body ? 1 : 0;
-    if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value = m.userData.alpha * 0.42;
-  });
+  // the particle body waits; he is the silhouette while he falls
+  mats.forEach(m => { if (m.uniforms.uForm) m.uniforms.uForm.value = 0; if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value = 0; });
   formU.value = 0;
-  if (bloom) { if (intro.bloom == null) intro.bloom = bloom.strength; bloom.strength = 0; }   // the glow pass would blow the sky's grey clouds out into white blobs
-  // the camera (axis-aligned, looking down -z) watches him from the side. He is small, like the figure in the
-  // reference: his body is about a quarter of the screen's height. He drops out of the opening and down the shaft.
+  if (bloom) { if (intro.bloom == null) intro.bloom = bloom.strength; bloom.strength = 0; }
   const fov = camera.fov * Math.PI / 180, aspect = view.aspect || 1;
-  const vh = 8.2 / (aspect < 1 ? 0.3 : 0.24), D = vh / (2 * Math.tan(fov / 2));
-  const k = SKY[intro.kind || 'wide'];
-  const a0 = skyToScreen(k.open[0], k.open[1] + 0.03, aspect), a1 = skyToScreen(k.foot[0], k.foot[1], aspect);
-  const pe = p * p * (3 - 2 * p) * 0.25 + p * 0.75;
-  const sxp = a0[0] + (a1[0] - a0[0]) * pe + Math.sin(tau * 0.5) * 0.004, syp = a0[1] + (a1[1] - a0[1]) * pe;
-  const ox = (sxp - 0.5) * vh * aspect, oy = (0.5 - syp) * vh;
-  // he comes out of the light: fade in over the first moments
-  const fadeIn = Math.min(1, s / 0.5);
-  mats.forEach(m => { if (m.userData.body && m.uniforms.uAlpha) m.uniforms.uAlpha.value *= fadeIn; });
-  // pose in camera space: turned side-on (ry 90°), laid back-down (rz), slowly tumbling, a little 3/4 turn
-  const roll = 1.45 + 0.16 * Math.sin(tau * 0.55) + tau * 0.06, yaw = 1.45 + 0.28 * Math.sin(tau * 0.38);
-  _q1.setFromAxisAngle(Z, roll); _q2.setFromAxisAngle(Y, yaw); _q1.multiply(_q2);
-  _q2.setFromAxisAngle(X, 0.12 * Math.sin(tau * 0.7)); _q1.multiply(_q2);
-  figure.quaternion.copy(_q1);
-  // rotate about his middle, not his origin
-  _v.set(0, 0.05, 0).applyQuaternion(_q1);
-  const cx = camera.position.x + ox, cy = camera.position.y + oy, cz = camera.position.z - D;
-  figure.position.set(cx - _v.x, cy - _v.y, cz - _v.z);
-  intro.hit = new THREE.Vector3(cx, cy, cz);
-  // the limbs drift between the two poses, at the speed time runs
-  swayU.value = 0.5 + 0.5 * Math.sin(tau * 1.5 - 1.2);
-  // the dust streams up past him
-  liftU.value += dt * r * 7;
-  // the sky: the painted scene far behind him, covering the screen, pushing in very slowly
+  // the window onto the photo: full width on wide screens; on narrow ones zoomed in so there is room to pan down
+  const fh = Math.min(PHOTO.aspect / aspect, 0.62), fw = fh * aspect / PHOTO.aspect;
+  const cx = Math.min(1 - fw / 2, Math.max(fw / 2, 0.49));
+  // the camera follows him down: he starts in the upper third under the opening, the pan eases along
+  const sm = (x) => x * x * (3 - 2 * x);
+  const ty0 = Math.min(1 - fh / 2, Math.max(fh / 2, PHOTO.from[1] + 0.2 * fh)), ty1 = Math.min(1 - fh / 2, Math.max(fh / 2, PHOTO.to[1] - 0.16 * fh));
+  const ty = ty0 + (ty1 - ty0) * sm(Math.min(1, p * 1.04));
+  // where he is on the photo, then on screen
+  const fx = PHOTO.from[0] + (PHOTO.to[0] - PHOTO.from[0]) * p + Math.sin(tau * 0.6) * 0.006, ft = PHOTO.from[1] + (PHOTO.to[1] - PHOTO.from[1]) * p;
+  const sx = 0.5 + (fx - cx) / fw, sy = 0.5 + (ft - ty) / fh;
   if (sky) {
     const F = 300, h = 2 * F * Math.tan(fov / 2), w = h * aspect;
     sky.position.set(camera.position.x, camera.position.y, camera.position.z - F); sky.scale.set(w, h, 1);
-    const IA = SKY[intro.kind || 'wide'].aspect, zoom = 1 + 0.035 * p;
-    let rx = 1, ry = 1; if (aspect > IA) ry = IA / aspect; else rx = aspect / IA;
-    rx /= zoom; ry /= zoom;
-    const map = sky.material.map; map.repeat.set(rx, ry); map.offset.set((1 - rx) / 2, (1 - ry) / 2);
-    sky.material.opacity = intro.skyOk ? Math.min(1, s / 0.7) : 0;
+    const u = sky.material.uniforms;
+    u.uWin.value.set(cx, ty, fw, fh); u.uPar.value = (ty - ty0) * 0.45; u.uTime.value = s;
+    u.uOp.value = intro.skyOk ? Math.min(1, s / 0.6) : 0;
   }
+  const man = intro.man;
+  if (man) {
+    const F = 200, h = 2 * F * Math.tan(fov / 2), w = h * aspect;
+    const size = h * (aspect < 1 ? 0.16 : 0.19);
+    man.position.set(camera.position.x + (sx - 0.5) * w, camera.position.y + (0.5 - sy) * h, camera.position.z - F);
+    man.scale.set(size, size, 1);
+    // slowly tipping back as he falls, a little loose sway
+    man.rotation.set(0, 0, 0.35 - 1.25 * sm(p) + 0.07 * Math.sin(tau * 1.1));
+    // he comes out of the light: fade up over the first half second
+    man.material.opacity = intro.skyOk ? Math.min(1, Math.max(0, (s - 0.15) / 0.5)) : 0;
+    // limbs: play the pose loop at the speed time runs (so slow motion slows them too)
+    const f = Math.floor(tau * 9) % SPRITE.n, col = f % SPRITE.cols, row = Math.floor(f / SPRITE.cols);
+    man.material.map.offset.set(col / SPRITE.cols, 1 - (row + 1) / SPRITE.rows);
+    intro.hit = man.position.clone();
+  }
+  liftU.value += dt * r * 5;
 }
 function introEnd() {
   if (bloom && intro.bloom != null) { bloom.strength = intro.bloom; intro.bloom = null; }
