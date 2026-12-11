@@ -425,7 +425,7 @@
     const story = !!(opts && opts.story);
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
-    const label = solo ? 'Place my first bet' : 'Start a campaign';
+    const label = solo ? 'Set my first goal' : 'Start a campaign';
     const act = `<button class="halo-btn" ${cta}>${label}</button>
         ${ui.heroCode ? `<form class="halo-code" data-form="cloud-code"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" autocomplete="off" aria-label="Invite code" required><button type="submit">Join</button></form>`
           : `<button type="button" class="halo-link" data-action="hero-code">Have an invite code?</button>`}`;
@@ -434,7 +434,7 @@
       <div class="halo-stage" aria-hidden="true" data-keep></div>
       <div class="halo-lines" aria-hidden="true"><i class="hl-v"></i><i class="hl-top"></i><i class="hl-mid"></i></div>
       <div class="halo-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <p class="halo-mark" aria-label="Vault">${BRAND_LOCKUP}</p>
+      <p class="halo-mark" role="img" aria-label="Vault">${BRAND_LOCKUP}</p>
       <div class="halo-copy hs-0">
         <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
       </div>
@@ -478,15 +478,15 @@
     else if (ob.step === 2) body = `<h1 class="ob-q">How do you want to play?</h1>
       <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A campaign with my friends.', ob.mode === 'friends')}
         ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet credits on myself and keep my streak.', ob.mode === 'solo')}
-        ${opt('ob-mode', 'both', 'Both', 'A campaign with friends, plus my own solo bets.', ob.mode === 'both')}</div>`;
+        ${opt('ob-mode', 'both', 'Both', 'A campaign with friends, plus my own solo goals.', ob.mode === 'both')}</div>`;
     else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
       <div class="ob-list">${Content.LEVELS.map(l => opt('ob-level', l.id, l.label, l.sub, ob.level === l.id)).join('')}</div>`;
     else {
       const ideas = Content.suggestionsFor(ob.goals, ob.level).slice(0, Math.min(3, ob.goals.length + 1));
       body = `<h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
         <div class="ob-plan">${ideas.map((h, i) => `<div class="ob-habit"><span>${esc(h)}</span><span class="chips-tag">daily</span></div>`).join('')}</div>
-        <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Bet credits on yourself and prove it before the deadline.' : 'Your campaign splits 10 credits a day across habits like these.'}</p>
-        <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Place my first bet' : 'Start my campaign'}</button>`;
+        <p class="muted small">You can change these anytime. ${ob.mode === 'solo' ? 'Put credits on a goal and prove it before the deadline.' : 'Your campaign splits 10 credits a day across habits like these.'}</p>
+        <button class="primary big-cta" data-action="ob-finish">${ob.mode === 'solo' ? 'Set my first goal' : 'Start my campaign'}</button>`;
     }
     const fresh = ob.shown !== ob.step; ob.shown = ob.step; // fade only when arriving at a new question
     return `<section class="ob" aria-live="polite">${top}<div class="ob-body${fresh ? ' ob-in' : ''}">${body}</div>
@@ -538,14 +538,14 @@
     if ((ui.slFocus || 0) >= active.length) ui.slFocus = 0;
     const next = active[0];
     const shown = active.slice(0, 4);
-    const tokens = `<span class="sl-tokens" title="Earn one every 3 wins in a row. Spend one to extend a bet 24h.">${Array.from({ length: RULES.GRACE_MAX }, (_, i) => `<i class="${i < state.grace.tokens ? 'on' : ''}"></i>`).join('')}</span>`;
+    const tokens = `<span class="sl-tokens" title="Earn one every 3 wins in a row. Spend one to give a goal 24h more.">${Array.from({ length: RULES.GRACE_MAX }, (_, i) => `<i class="${i < state.grace.tokens ? 'on' : ''}"></i>`).join('')}</span>`;
     const ideas = myIdeas().length && state.settings.profile && (state.settings.profile.goals || []).length ? myIdeas().slice(0, 3) : [];
     const row = active.length
       ? shown.map(soloBetCol).join('') + `<section class="sl-new"><p class="stg-k"><span>+</span><span>${active.length > 4 ? `${active.length - 4} more live` : '// new'}</span></p>
           <h2>${active.length > 4 ? 'All goals' : 'New goal'}</h2><p class="stg-note">Small enough to do on a bad day. Clear enough to prove.</p>
           <div class="stg-btns"><button type="button" data-action="nav" data-tab="bets">${active.length > 4 ? 'See all' : 'New goal'}</button></div></section>`
-      : `<section class="sl-new sl-wide"><p class="stg-k"><span>01</span><span>// start</span></p><h2>${state.bets.length ? 'Nothing live' : 'Place your first bet'}</h2>
-          <p class="stg-note">Stake credits on something you'll do. Prove it before the deadline and keep them. Miss it and they're gone.</p>
+      : `<section class="sl-new sl-wide"><p class="stg-k"><span>01</span><span>// start</span></p><h2>${state.bets.length ? 'Nothing live' : 'Set your first goal'}</h2>
+          <p class="stg-note">Put credits on something you'll do. Prove it before the deadline to keep them.</p>
           <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">New goal</button></div></section>
         ${ideas.length ? `<section class="sl-new sl-wide"><p class="stg-k"><span>02</span><span>// from your setup</span></p><h2>Ideas</h2>
           <div class="stg-btns">${ideas.map(g => `<button type="button" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div></section>` : ''}
@@ -557,20 +557,20 @@
         <div class="sl-read">
           <p class="sl-greet">${greet}</p>
           <p class="sl-big"><span class="num" data-count="${bal.wallet}" data-count-key="wallet">${fmtCredits(bal.wallet)}</span><span>credits</span></p>
-          <dl class="sl-dl">
+          ${!state.bets.length ? '' : `<dl class="sl-dl">
             <div><dt>On the line</dt><dd>${fmtCredits(bal.atStake)}</dd></div>
             <div><dt>Next deadline</dt><dd>${next ? countdown(next.deadline) : '—'}</dd></div>
             <div><dt>Win rate</dt><dd>${st.winRate == null ? '—' : st.winRate + '%'}</dd></div>
             <div><dt>Streak</dt><dd>${st.streak}</dd></div>
             <div><dt>Kept</dt><dd>${fmtCredits(st.saved)}</dd></div>
             <div><dt>Grace</dt><dd>${tokens}</dd></div>
-          </dl>
+          </dl>`}
           <div class="sl-rank"><p><span>${esc(r.name)} · Lv ${r.level}</span><span>${r.next ? `${r.toNext} to ${esc(r.next)}` : 'Top'}</span></p>
             <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
         </div>
         <div class="stg-frame"></div>
         <div class="stg-side">
-          <p class="stg-desc">Bet credits on yourself. The sand is the time you have left. Prove it before it runs out and keep them.</p>
+          <p class="stg-desc">Put credits on a goal. The sand is the time you have left. Prove it before it runs out.</p>
           <h1 class="stg-title">Solo</h1>
         </div>
       </div>
@@ -728,7 +728,7 @@
   function stgLines() {
     const n = state.bets.length, nm = (state.settings.name || '').trim();
     const base = ['&lt;INITIALIZING...&gt;', 'PLEASE WAIT', '&lt;LOCK_READY&gt;', `PROFILE // ${nm ? esc(nm) : 'NO NAME'}`,
-      `SOUND // ${state.settings.sound !== false ? 'ON' : 'OFF'}`, `SOLO_BETS // ${n} ON DEVICE`, 'CAMPAIGNS // SAVED ONLINE'];
+      `SOUND // ${state.settings.sound !== false ? 'ON' : 'OFF'}`, `SOLO_GOALS // ${n} ON DEVICE`, 'CAMPAIGNS // SAVED ONLINE'];
     const ev = (ui.stgEv || []).map(e => `${String(e.t.getHours()).padStart(2, '0')}:${String(e.t.getMinutes()).padStart(2, '0')} ${esc(e.msg)}`);
     return base.concat(ev);
   }
@@ -766,10 +766,10 @@
           <button type="button" data-action="copy-prove-url">Copy prove link</button>
           ${installPrompt ? `<button type="button" data-action="install">Install Vault</button>` : ''}
           <button type="button" class="stg-link" data-action="stg-phone">${ui.phoneOpen ? 'Hide setup steps' : 'Setup steps'}</button>`)}
-        ${sec(4, 'backup', 'Backup', `<p class="stg-note">${nb} solo bet${nb === 1 ? '' : 's'} on this device</p>
+        ${sec(4, 'backup', 'Backup', `<p class="stg-note">${nb} solo goal${nb === 1 ? '' : 's'} on this device</p>
           <div class="stg-btns"><button type="button" data-action="export">Download</button><button type="button" data-action="import">Restore</button></div>
           <input type="file" id="import-file" accept="application/json,.json" class="hidden">`)}
-        ${sec(5, 'danger', 'Danger zone', `<p class="stg-note">Deletes solo bets, settings and photos on this device. Campaigns stay.</p>
+        ${sec(5, 'danger', 'Danger zone', `<p class="stg-note">Deletes solo goals, settings and photos on this device. Campaigns stay.</p>
           <button type="button" class="stg-danger" data-action="reset">Delete all data</button>`)}
         ${sec(6, 'about', 'About', `<p class="stg-note">Play credits only. Open source (MIT). Photos: Victor Freitas, Fernando Hernandez / Unsplash.</p>`)}
       </div>
@@ -1686,7 +1686,7 @@
   };
   const LEVEL = (l) => `<span class="lvl lvl-${l}">${Content.LEVEL_NAMES[l]}</span>`;
   // difficulty as four small bars (Light 1 .. Elite 4), and a player's daily load (sum of their habits' levels)
-  const PIPS = (l) => `<span class="pips p${l}" aria-label="${Content.LEVEL_NAMES[l]}">${[1, 2, 3, 4].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span>`;
+  const PIPS = (l) => `<span class="pips p${l}" role="img" aria-label="${Content.LEVEL_NAMES[l]}">${[1, 2, 3, 4].map(i => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span>`;
   const LOAD = (habits) => League.dailyLoad(habits);
   const LV_SUB = ['', 'Easy to keep up', 'Takes real effort', 'Pushes you daily', 'All in, no days off'];
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -1969,6 +1969,7 @@
       <svg class="stk-lead" aria-hidden="true" data-keep><path/><circle class="stk-halo" r="5"/><circle class="stk-dot" r="1.6"/><rect class="stk-end" width="3" height="3"/></svg>
       <div class="stk-top" aria-hidden="true"><i></i><span>Campaign setup</span><i></i></div>
       <ol class="stk-labs" aria-label="Your campaign so far">${labs}</ol>
+      <h1 class="sr-only">Start a campaign</h1>
       <div class="stk-panel">
         <p class="stk-kick" aria-label="Step ${c.step + 1} of ${CF_STEPS.length}"><span>${pad(c.step + 1)}</span><span class="stk-of">/ ${pad(CF_STEPS.length)}</span></p>
         <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
@@ -2484,7 +2485,7 @@
           <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
         </header>
         <div class="rd-axis" aria-hidden="true"><b>Discipline</b>${ticks.map(t => `<span class="num">${t}%</span>`).join('')}</div>
-        <aside class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
+        <section class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
           <button class="rd-lbt" data-action="lb-toggle" aria-expanded="${!!ui.lbOpen}" aria-controls="rd-board">
             <span class="k">Leaderboard</span>
             <span class="r num">${v.started ? `You ${pad2(myRank)}<i>/${pad2(n)}</i>` : `${pad2(n)} in`}</span>
@@ -2495,7 +2496,7 @@
             <ol>${board}</ol>
             <p class="rdb-note">${v.started ? 'The taller the peak, the better that player is doing.' : 'Peaks rise once the campaign starts.'}</p>
           </div>
-        </aside>
+        </section>
       </div>
     </section>`;
   }
@@ -3281,7 +3282,7 @@
       reader.onload = () => {
         try {
           const { state: incoming, media } = Storage.importJSON(reader.result);
-          if (confirm(`Import ${incoming.bets.length} bets and ${incoming.vault.length} vault entries? This replaces your current data.`)) {
+          if (confirm(`Import ${incoming.bets.length} goals and ${incoming.vault.length} vault entries? This replaces your current data.`)) {
             state = incoming; commit(); Storage.restoreMedia(media).then(n => { toast(`Imported${n ? ' with ' + n + ' photo' + (n === 1 ? '' : 's') : ''}`); stgLog('BACKUP_RESTORED'); if (window.VaultLock) window.VaultLock.pulse('housing'); render(); });
           }
         } catch (err) { alert(err.message); }

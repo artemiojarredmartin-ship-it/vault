@@ -659,7 +659,8 @@ function loadFigure() {
   const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url);
   const offerUrl = new URL('../assets/hero/figure_offer.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url);
   const offer = fetch(offerUrl).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-  const fall = fetch(new URL('../assets/hero/figure_fall.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  // the falling pose (2.2 MB) is only fetched when the intro will actually play
+  const fall = !(intro.wanted && !reduced) ? Promise.resolve(null) : fetch(new URL('../assets/hero/figure_fall.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(buf => Promise.all([offer, fall]).then(([ob, fb]) => { const f = readFigure(buf, ob, fb); intro.ready = !!fb; loadSky(); addBody(f.body, f.drift, f.rim); }))
     .catch(() => {
