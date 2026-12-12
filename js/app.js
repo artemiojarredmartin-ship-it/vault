@@ -24,7 +24,7 @@
 
   const app = document.getElementById('app');
   const sheetRoot = document.getElementById('sheet-root');
-  const TABS = ['league', 'leagues', 'create', 'room', 'join', 'today', 'prove', 'bets', 'settings'];
+  const TABS = ['league', 'leagues', 'create', 'room', 'join', 'today', 'prove', 'bets', 'settings', 'avatar'];
 
   // ---------- time (supports the testing "time machine") ----------
   function now() { return Date.now() + (state.settings.clockOffset || 0); }
@@ -207,7 +207,7 @@
   // ---------- render ----------
   function render() {
     Core.tick(state, now());
-    const views = { today, prove, bets, settings, league: home, leagues: leaguesView, create: createView, room: roomView, join: joinView };
+    const views = { today, prove, bets, settings, avatar: avatarView, league: home, leagues: leaguesView, create: createView, room: roomView, join: joinView };
     const onboarding = needsSetup();
     document.body.classList.toggle('onboarding', onboarding);
     if (onboarding) { app.innerHTML = welcome(); sheetRoot.innerHTML = ''; afterRender(); return; }
@@ -1521,6 +1521,8 @@
     animateCounts();
     if (ui.tab === 'settings') attachLock(); else if (window.VaultLock) window.VaultLock.detach();
     if (GLASS_TABS.includes(ui.tab)) attachGlass(); else if (window.VaultGlass) window.VaultGlass.detach();
+    if (ui.tab === 'avatar') attachAvatar(); else if (window.Avatar) window.Avatar.detach();
+    syncAvatarNav();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
@@ -1762,6 +1764,177 @@
     cloudBoot();
     return heroStill({ story: true });   // the figure + its scroll story; the demo chat, season strip and closing stay cut (v3.20)
   }
+
+  // ---------- Avatar (v3.31) ----------
+  // Your figure of light. One level per PERFECT DAY: a calendar day on which you proved every habit in every campaign
+  // that was live that day (today counts the moment you finish). Levels only go up: perfect days are also kept in
+  // localStorage, so leaving a campaign never takes them away. js/avatar.js draws it; AV_STEPS = the pieces it gains.
+  const AV_STEPS = [
+    { lv: 1, key: 'dial', name: 'Floor dial', say: 'A turning dial under your feet' },
+    { lv: 2, key: 'halo', name: 'Halo', say: 'A ring of light behind your head' },
+    { lv: 3, key: 'scan', name: 'Scan line', say: 'Light that runs up your body' },
+    { lv: 4, key: 'core', name: 'Red core', say: 'A red core in your chest' },
+    { lv: 5, key: 'orbit', name: 'Orbit', say: 'A ring with two satellites' },
+    { lv: 7, key: 'sparks', name: 'Sparks', say: 'Sparks rising around you' },
+    { lv: 10, key: 'cage', name: 'Cage', say: 'A geodesic cage of light' },
+    { lv: 14, key: 'orbit2', name: 'Second orbit', say: 'A dashed orbit and a tick dial' },
+    { lv: 21, key: 'gold', name: 'Gold', say: 'Your edges turn gold' },
+    { lv: 30, key: 'lattice', name: 'Lattice', say: 'Gold lines across your body' },
+    { lv: 45, key: 'aura', name: 'Aura', say: 'A sphere of light around you' },
+    { lv: 60, key: 'crown', name: 'Crown', say: 'A crown of light' },
+  ];
+  window.AV_STEPS = AV_STEPS;
+  const AV_RANKS = [[60, 'Ascended'], [45, 'Radiant'], [21, 'Gilded'], [10, 'Forged'], [5, 'Charged'], [1, 'Kindled'], [0, 'Outline']];
+  const avRank = (lv) => AV_RANKS.find(([n]) => lv >= n)[1];
+  const AV_KEY = 'vault.avatar.v1';
+  function avStore() { try { return Object.assign({ sex: null, seen: null, days: [], revealed: false }, JSON.parse(localStorage.getItem(AV_KEY) || '{}')); } catch (e) { return { sex: null, seen: null, days: [], revealed: false }; } }
+  function avSave(s) { try { localStorage.setItem(AV_KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
+  const av = { full: {}, loading: false, at: 0, info: null };
+  const ymdAdd = (ymd, n) => { const d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  // the campaigns the avatar reads: your real ones (or the test campaign with ?mock)
+  function avLeagues() {
+    if (MOCK) return [{ g: { id: 'mock' }, d: mockLeague(false), me: 'u1' }];
+    return (cloud.leagues || []).filter(g => av.full[g.id]).map(g => ({ g, d: av.full[g.id], me: (Cloud.me() || {}).id }));
+  }
+  const avEligible = () => !!(MOCK || (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues && cloud.leagues.length));
+  async function avLoad(force) {
+    if (MOCK || av.loading || !avEligible()) { avCompute(); return; }
+    if (!force && Date.now() - av.at < 60e3) return;
+    av.loading = true;
+    await Promise.all((cloud.leagues || []).map(async g => { try { av.full[g.id] = await Cloud.load(g.id); } catch (e) { /* skip that one */ } }));
+    av.loading = false; av.at = Date.now();
+    avCompute();
+    if (ui.tab === 'avatar') render(); else syncAvatarNav();
+  }
+  function avCompute() {
+    const st = avStore(), byDate = {}, today = [], matches = [];
+    for (const { g, d, me: myId } of avLeagues()) {
+      if (!d || !d.league || d.league.rules !== 2 || !d.league.starts_on || !myId) continue;
+      const t = Cloud.today(d.league), v = League.tableFromCloud(d, t, myId), mine = v.members.find(m => m.id === myId);
+      if (!mine || !mine.habits.length) continue;
+      const last = Math.min(t, v.days - 1);
+      for (let day = 0; day <= last; day++) {
+        const date = ymdAdd(d.league.starts_on, day), ok = v.complete(myId, day);
+        const val = ok ? 1 : day < t ? 0 : -1;               // -1: today, not finished yet
+        byDate[date] = byDate[date] == null ? val : Math.min(byDate[date], val);
+      }
+      if (v.started && !v.finished) {
+        const done = v.provedToday(myId, v.day), sched = v.schedule[v.day] || { pairs: [] };
+        const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null, oppM = opp && v.members.find(m => m.id === opp);
+        mine.habits.forEach(h => today.push({ lg: g.id, lgName: v.name, h, done: done.includes(h.id), day: v.day }));
+        matches.push({ lg: g.id, name: v.name, day: v.day, days: v.days, opp: oppM ? oppM.name : null, oppDone: opp ? v.provedToday(opp, v.day).length : 0, oppAll: oppM ? oppM.habits.length : 0,
+          myDone: done.length, myAll: mine.habits.length, stake: v.stake[myId], oppStake: opp ? v.stake[opp] : 0, chips: v.chips[myId], rank: v.rows.findIndex(r => r.id === myId) + 1, n: v.members.length });
+      }
+    }
+    const perfect = new Set(st.days.concat(Object.keys(byDate).filter(k => byDate[k] === 1)));
+    if (!MOCK) { st.days = [...perfect].sort(); avSave(st); }
+    let lvl = perfect.size;
+    const q = new URLSearchParams(location.search).get('avlv'); if (q != null && !isNaN(+q)) lvl = Math.max(0, +q | 0);   // testing: ?avlv=12
+    // streak: perfect days in a row, ending today (or yesterday while today is still open)
+    const td = new Date(now()); const iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    let cur = iso(td); if (!perfect.has(cur)) { td.setDate(td.getDate() - 1); cur = iso(td); }
+    let streak = 0; while (perfect.has(cur)) { streak++; td.setDate(td.getDate() - 1); cur = iso(td); }
+    const sorted = [...perfect].sort(); let best = 0, run = 0, prev = null;
+    for (const s of sorted) { run = prev && ymdAdd(prev, 1) === s ? run + 1 : 1; best = Math.max(best, run); prev = s; }
+    av.info = { level: lvl, streak, best: Math.max(best, streak), today, matches, perfectToday: today.length > 0 && today.every(x => x.done) };
+    return av.info;
+  }
+  // the nav item appears (with a dissolve, once) as soon as you have an account and a campaign
+  function syncAvatarNav() {
+    const a = document.querySelector('.tabs a[data-nav="avatar"]'); if (!a) return;
+    const on = avEligible();
+    if (!on) { a.hidden = true; return; }
+    const st = avStore();
+    if (a.hidden) {
+      a.hidden = false;
+      if (!st.revealed && !MOCK) { a.classList.add('av-reveal'); st.revealed = true; avSave(st); setTimeout(() => a.classList.remove('av-reveal'), 3600); }
+      if (!av.info) avLoad();
+    }
+    const info = av.info, seen = st.seen;
+    a.classList.toggle('av-pip', !!(info && seen != null && info.level > seen && ui.tab !== 'avatar'));
+  }
+  function avatarView() {
+    cloudBoot();
+    if (!avEligible()) return cloud.ready ? `<section class="av av-empty"><div><h1 class="av-title">Avatar</h1><p>Join or start a campaign to wake your avatar.</p><a class="av-btn" href="#/leagues">My campaigns</a></div></section>`
+      : `<section class="av av-empty"><p>Loading</p></section>`;
+    if (!av.info) { avLoad(); avCompute(); }
+    const info = av.info || { level: 0, streak: 0, best: 0, today: [], matches: [] }, st = avStore();
+    const sex = st.sex || 'male', L = info.level;
+    const next = AV_STEPS.find(s => s.lv > L), prevLv = (AV_STEPS.filter(s => s.lv <= L).pop() || { lv: 0 }).lv;
+    const pct = next ? Math.round((L - prevLv) / (next.lv - prevLv) * 100) : 100;
+    const left = info.today.filter(x => !x.done), total = info.today.length;
+    const tasks = total ? info.today.map(x => `<li class="av-task${x.done ? ' ok' : ''}">
+        <span class="av-tick" aria-hidden="true">${x.done ? ICON.check : ''}</span>
+        <span class="av-tt"><strong>${esc(x.h.title)}</strong>${info.matches.length > 1 ? `<span>${esc(x.lgName)}</span>` : ''}</span>
+        ${x.done ? '<span class="av-ok">Done</span>' : `<a class="av-go" href="#/leagues/${esc(x.lg)}/today">Prove it</a>`}</li>`).join('')
+      : '<li class="av-task none">No live campaign today.</li>';
+    const todayHead = !total ? 'Nothing due today' : !left.length ? 'Perfect day. Level earned.' : `${total - left.length} of ${total} done`;
+    const matches = info.matches.map(m => `<a class="av-m" href="#/leagues/${esc(m.lg)}">
+        <span class="av-mk">${esc(m.name)} · day ${m.day + 1}/${m.days}</span>
+        <span class="av-mv"><b>You</b><i class="num">${m.myDone}/${m.myAll}</i><em>vs</em><i class="num">${m.opp ? `${m.oppDone}/${m.oppAll}` : '—'}</i><b>${m.opp ? esc(m.opp) : 'Bye day'}</b></span>
+        <span class="av-mk">On the line <b class="num">${m.stake}</b> cr · #${m.rank} of ${m.n}</span></a>`).join('') || '<p class="av-note">Your matchups show here once a campaign starts.</p>';
+    const path = AV_STEPS.map(s => `<li class="${s.lv <= L ? 'on' : ''}${next && s === next ? ' next' : ''}"><span class="num">${String(s.lv).padStart(2, '0')}</span><b>${s.name}</b></li>`).join('');
+    return `<section class="av" data-sex="${sex}">
+      <div class="av-stage" data-keep aria-hidden="true"></div>
+      <div class="av-top"><span>Avatar</span><span>${esc((Cloud.profile() || {}).name || state.settings.name || 'You')}</span><span class="stg-hide-s">${new Date(now()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+      <div class="av-mid">
+        <aside class="av-left">
+          <h1 class="sr-only">Your avatar</h1>
+          <p class="av-k">Level</p>
+          <p class="av-lv num" data-av-lv>${String(L).padStart(2, '0')}</p>
+          <p class="av-rank">${avRank(L)}</p>
+          <div class="av-next">
+            <div class="av-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+            <p>${next ? `Next: <b>${next.name}</b> at level ${next.lv}. ${plural(next.lv - L, 'more perfect day')}.` : 'Every piece unlocked.'}</p>
+          </div>
+          <dl class="av-stats">
+            <div><dt>Perfect days</dt><dd class="num">${L}</dd></div>
+            <div><dt>Streak</dt><dd class="num">${info.streak}</dd></div>
+            <div><dt>Best</dt><dd class="num">${info.best}</dd></div>
+          </dl>
+          <div class="av-sex" role="radiogroup" aria-label="Avatar body">
+            <button type="button" role="radio" aria-checked="${sex === 'male'}" data-action="av-sex" data-sex="male">Male</button>
+            <button type="button" role="radio" aria-checked="${sex === 'female'}" data-action="av-sex" data-sex="female">Female</button>
+          </div>
+        </aside>
+        <div class="av-frame"><div class="av-up" aria-live="polite"></div></div>
+        <aside class="av-right">
+          <section class="av-sec">
+            <h2>Today</h2>
+            <p class="av-note">${todayHead}${left.length ? '. Clear them all to level up.' : ''}</p>
+            <ul class="av-tasks">${tasks}</ul>
+          </section>
+          <section class="av-sec">
+            <h2>${info.matches.length > 1 ? 'Matchups' : 'Matchup'}</h2>
+            ${matches}
+          </section>
+        </aside>
+      </div>
+      <ol class="av-path" aria-label="Unlocks">${path}</ol>
+    </section>`;
+  }
+  function attachAvatar() {
+    const st0 = app.querySelector('.av-stage'); if (!st0 || !window.Avatar || !av.info) return;
+    const st = avStore(), L = av.info.level, sex = st.sex || 'male';
+    const loaded = !!(MOCK || av.at);                     // don't count a level-up until the campaigns have loaded
+    window.Avatar.attach(st0, { level: st.seen != null && st.seen < L && !av.played ? st.seen : L, sex });
+    window.Avatar.set({ sex });
+    if (!loaded) return;
+    if (st.seen != null && L > st.seen && !av.played) {
+      av.played = true;
+      const from = st.seen; window.Avatar.upgrade(from, L);
+      const got = AV_STEPS.filter(s => s.lv > from && s.lv <= L);
+      const up = app.querySelector('.av-up');
+      if (up) setTimeout(() => {
+        up.innerHTML = `<p class="av-up-k">Level up</p><p class="av-up-n num">${String(L).padStart(2, '0')}</p>${got.length ? `<p class="av-up-g">New: ${got.map(s => s.name).join(' · ')}</p>` : '<p class="av-up-g">Brighter</p>'}`;
+        up.classList.add('on'); Sfx.win();
+        setTimeout(() => up.classList.remove('on'), 4200);
+      }, reducedMotion() ? 0 : 1900);
+    }
+    if (st.seen !== L) { st.seen = L; avSave(st); }
+    syncAvatarNav();
+  }
+  window.addEventListener('avatar-ready', () => { if (ui.tab === 'avatar') attachAvatar(); });
 
   // ---------- My Leagues ----------
   // red light streaks behind My leagues (drift slowly; light travels along the main ones)
@@ -3052,6 +3225,7 @@
         form.elements['t' + slot].value = btn.dataset.g; rebalance(form); if (form.dataset.form === 'cloud-create') updateTicket(form); Sfx.chip(); break;
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
+      case 'av-sex': { const st = avStore(); st.sex = btn.dataset.sex; avSave(st); if (window.Avatar) window.Avatar.set({ sex: st.sex }); render(); break; }
       case 'hero-start': if (!demoSeen()) { markDemo(); ui.demoTour = true; growInto(btn, '#/leagues/example'); } else growInto(btn, '#/leagues/new'); break;
       case 'tour-own': endTour(); go('#/leagues/new'); break;
       case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
@@ -3506,7 +3680,7 @@
           if (!id) { render(); return; }
           ui.sheet = null; Camera.stop();
           payout({ kicker: 'Posted to the campaign', amount: 10, sub: `${s2.title} · your friends can see it now` });
-          Sfx.win(); celebrate(); refreshLeague();
+          Sfx.win(); celebrate(); refreshLeague(); avLoad(true);
         });
         render();
         break;
