@@ -1790,15 +1790,19 @@
   function avStore() { try { return Object.assign({ sex: null, seen: null, days: [], revealed: false }, JSON.parse(localStorage.getItem(AV_KEY) || '{}')); } catch (e) { return { sex: null, seen: null, days: [], revealed: false }; } }
   function avSave(s) { try { localStorage.setItem(AV_KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
   const av = { full: {}, loading: false, at: 0, info: null };
+  // ?avdemo: an experienced player in The Inner Circle (the sample campaign), so anyone can see a levelled-up avatar
+  const AV_DEMO = /[?&]avdemo\b/.test(location.search);
+  const AV_DEMO_STATS = { level: 38, streak: 12, best: 19 };
   const ymdAdd = (ymd, n) => { const d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   // the campaigns the avatar reads: your real ones (or the test campaign with ?mock)
   function avLeagues() {
+    if (AV_DEMO) return [{ g: { id: EXAMPLE_ID }, d: exampleLeague(), me: 'u1' }];
     if (MOCK) return [{ g: { id: 'mock' }, d: mockLeague(false), me: 'u1' }];
     return (cloud.leagues || []).filter(g => av.full[g.id]).map(g => ({ g, d: av.full[g.id], me: (Cloud.me() || {}).id }));
   }
-  const avEligible = () => !!(MOCK || (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues && cloud.leagues.length));
+  const avEligible = () => !!(AV_DEMO || MOCK || (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues && cloud.leagues.length));
   async function avLoad(force) {
-    if (MOCK || av.loading || !avEligible()) { avCompute(); return; }
+    if (AV_DEMO || MOCK || av.loading || !avEligible()) { avCompute(); return; }
     if (!force && Date.now() - av.at < 60e3) return;
     av.loading = true;
     await Promise.all((cloud.leagues || []).map(async g => { try { av.full[g.id] = await Cloud.load(g.id); } catch (e) { /* skip that one */ } }));
@@ -1827,7 +1831,7 @@
       }
     }
     const perfect = new Set(st.days.concat(Object.keys(byDate).filter(k => byDate[k] === 1)));
-    if (!MOCK) { st.days = [...perfect].sort(); avSave(st); }
+    if (!MOCK && !AV_DEMO) { st.days = [...perfect].sort(); avSave(st); }
     let lvl = perfect.size;
     const q = new URLSearchParams(location.search).get('avlv'); if (q != null && !isNaN(+q)) lvl = Math.max(0, +q | 0);   // testing: ?avlv=12
     // streak: perfect days in a row, ending today (or yesterday while today is still open)
@@ -1836,6 +1840,7 @@
     let streak = 0; while (perfect.has(cur)) { streak++; td.setDate(td.getDate() - 1); cur = iso(td); }
     const sorted = [...perfect].sort(); let best = 0, run = 0, prev = null;
     for (const s of sorted) { run = prev && ymdAdd(prev, 1) === s ? run + 1 : 1; best = Math.max(best, run); prev = s; }
+    if (AV_DEMO) { lvl = q != null && !isNaN(+q) ? lvl : AV_DEMO_STATS.level; streak = AV_DEMO_STATS.streak; best = AV_DEMO_STATS.best; }
     av.info = { level: lvl, streak, best: Math.max(best, streak), today, matches, perfectToday: today.length > 0 && today.every(x => x.done) };
     return av.info;
   }
@@ -1847,7 +1852,7 @@
     const st = avStore();
     if (a.hidden) {
       a.hidden = false;
-      if (!st.revealed && !MOCK) { a.classList.add('av-reveal'); st.revealed = true; avSave(st); setTimeout(() => a.classList.remove('av-reveal'), 3600); }
+      if (!st.revealed && !MOCK && !AV_DEMO) { a.classList.add('av-reveal'); st.revealed = true; avSave(st); setTimeout(() => a.classList.remove('av-reveal'), 3600); }
       if (!av.info) avLoad();
     }
     const info = av.info, seen = st.seen;
@@ -1876,7 +1881,7 @@
     const path = AV_STEPS.map(s => `<li class="${s.lv <= L ? 'on' : ''}${next && s === next ? ' next' : ''}"><span class="num">${String(s.lv).padStart(2, '0')}</span><b>${s.name}</b></li>`).join('');
     return `<section class="av" data-sex="${sex}">
       <div class="av-stage" data-keep aria-hidden="true"></div>
-      <div class="av-top"><span>Avatar</span><span>${esc((Cloud.profile() || {}).name || state.settings.name || 'You')}</span><span class="stg-hide-s">${new Date(now()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+      <div class="av-top"><span>Avatar</span><span>${AV_DEMO ? 'Demo player · The Inner Circle' : esc((Cloud.profile() || {}).name || state.settings.name || 'You')}</span><span class="stg-hide-s">${new Date(now()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
       <div class="av-mid">
         <aside class="av-left">
           <h1 class="sr-only">Your avatar</h1>
@@ -1916,7 +1921,8 @@
   function attachAvatar() {
     const st0 = app.querySelector('.av-stage'); if (!st0 || !window.Avatar || !av.info) return;
     const st = avStore(), L = av.info.level, sex = st.sex || 'male';
-    const loaded = !!(MOCK || av.at);                     // don't count a level-up until the campaigns have loaded
+    if (AV_DEMO) st.seen = av.played ? L : L - 1;
+    const loaded = !!(AV_DEMO || MOCK || av.at);                     // don't count a level-up until the campaigns have loaded
     window.Avatar.attach(st0, { level: st.seen != null && st.seen < L && !av.played ? st.seen : L, sex });
     window.Avatar.set({ sex });
     if (!loaded) return;
@@ -1931,7 +1937,7 @@
         setTimeout(() => up.classList.remove('on'), 4200);
       }, reducedMotion() ? 0 : 1900);
     }
-    if (st.seen !== L) { st.seen = L; avSave(st); }
+    if (st.seen !== L && !AV_DEMO) { st.seen = L; avSave(st); }
     syncAvatarNav();
   }
   window.addEventListener('avatar-ready', () => { if (ui.tab === 'avatar') attachAvatar(); });
