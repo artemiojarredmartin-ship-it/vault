@@ -74,17 +74,31 @@ def stance(V, H, deg):
     V[:, 0] += np.sign(V[:, 0]) * np.clip(hip - z, 0, None) * tn * w
     return V
 
+def rot(V, m, piv, a, ax):
+    """rotate the masked vertices about piv by angle a (array or scalar) in the plane of axes ax=(i, j)"""
+    i, j = ax; d = V[m] - piv; c, si = np.cos(a), np.sin(a)
+    p = d[:, i] * c - d[:, j] * si; q = d[:, i] * si + d[:, j] * c
+    V[m, i] = piv[i] + p; V[m, j] = piv[j] + q
+    return V
+
 def lower_arms(V, H):
-    sh = 0.815 * H
+    """A-pose -> a relaxed natural stance: arms down by the sides, a little in front of the body, elbows softly bent,
+    so the hands sit beside the thighs where you can see them (not behind the back)."""
+    sh = 0.815 * H; u = H / 1.69
     for s in (1, -1):
-        piv = np.array([s * 0.19 * H / 1.69, 0, sh])
+        piv = np.array([s * 0.19 * u, 0, sh])
         m = arm_mask(V, H, s)
-        wgt = np.clip((s * V[m, 0] - 0.15 * H / 1.69) / (0.06 * H / 1.69), 0, 1)
-        a = -s * 0.32 * wgt
-        d = V[m] - piv
-        c, si = np.cos(a), np.sin(a)
-        x = d[:, 0] * c - d[:, 2] * si; z = d[:, 0] * si + d[:, 2] * c
-        V[m, 0] = piv[0] + x; V[m, 2] = piv[2] + z
+        wgt = np.clip((s * V[m, 0] - 0.15 * u) / (0.06 * u), 0, 1)
+        V = rot(V, m, piv, -s * 0.34 * wgt, (0, 2))                  # down toward the sides
+        # swing the whole arm forward from the shoulder so the hands come out in front of the hips
+        piv2 = np.array([0, V[m, 1].mean(), sh])
+        V = rot(V, m, piv2, -0.05 * wgt, (1, 2))   # negative = toward the front (-y)
+        # soft elbow: the forearm bends forward a little, eased in below the elbow so the mesh never tears
+        ze = 0.62 * H
+        near = m & (np.abs(V[:, 2] - ze) < 0.02 * H)
+        el = V[near].mean(0) if near.any() else np.array([s * 0.22 * u, 0, ze])
+        ang = -0.18 * np.clip((ze + 0.02 * H - V[m, 2]) / (0.07 * H), 0, 1)
+        V = rot(V, m, el, ang, (1, 2))
     return V
 
 def athletic(V, H):
@@ -202,7 +216,7 @@ def write(out, A, NA, B=None, NB=None):
 if not os.environ.get('ONLY_FEMALE'):
     V, T, H = load('GEO-body_male_realistic')
     VB = athletic(V, H)
-    VA, VB = stance(lower_arms(V.copy(), H), H, 2.5), stance(lower_arms(VB, H), H, 2.5)
+    VA, VB = stance(lower_arms(V.copy(), H), H, 1.6), stance(lower_arms(VB, H), H, 1.6)
     f, u, v = tri_sample(T, VA, N)
     PA, NA = eval_samples(T, VA, f, u, v); PB, NB = eval_samples(T, VB, f, u, v)
     write('male.bin', PA, NA, PB, NB)
@@ -210,11 +224,9 @@ if not os.environ.get('ONLY_FEMALE'):
 
 # female: feminine shape + long hair
 V, T, H = load('GEO-body_female_realistic')
-V = stance(lower_arms(feminine(V, H), H), H, 1.5)
-NH = 3200
-f, u, v = tri_sample(T, V, N - NH)
+V = stance(lower_arms(feminine(V, H), H), H, 1.0)
+# no hair (by request; hair() is kept above in case it comes back: sample N - NH body points and append hair(V, H, NH))
+f, u, v = tri_sample(T, V, N)
 P, Nn = eval_samples(T, V, f, u, v)
-HP, HN = hair(V, H, NH)
-P, Nn = np.concatenate([P, HP]), np.concatenate([Nn, HN])
 write('female.bin', P, Nn)
-if PREVIEW: preview(os.path.join(PREVIEW, 'female.png'), [P], H); preview(os.path.join(PREVIEW, 'hair.png'), [HP[:int(NH * 0.45)], HP[int(NH * 0.45):]], H)
+if PREVIEW: preview(os.path.join(PREVIEW, 'female.png'), [P], H)

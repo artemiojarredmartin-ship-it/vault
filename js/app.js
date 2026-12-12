@@ -1971,13 +1971,16 @@
   function avOwnerBar(L) {
     if (!ownerOK) return '';
     const jumps = [0, 1, 2, 3, 4, 5, 7, 10, 14, 21, 30, 45, 60];
-    return `<div class="av-owner" role="group" aria-label="Owner preview">
-      <span class="av-owner-k">Owner preview</span>
+    const shut = localStorage.getItem('vault.owner.shut') === '1';
+    return `<div class="av-owner${shut ? ' is-shut' : ''}" role="group" aria-label="Owner preview">
+      <button type="button" class="av-owner-t" data-action="av-owner-fold" aria-expanded="${!shut}"><span class="av-owner-k">Owner preview</span><span class="av-owner-c" aria-hidden="true">${shut ? '+' : '−'}</span></button>
+      <div class="av-owner-b">
       <label class="av-owner-r"><span class="sr-only">Level</span><input id="av-range" type="range" min="0" max="60" value="${L}" data-av-range aria-label="Preview level"></label>
       <span class="av-owner-jumps">${jumps.map(n => `<button type="button" data-action="av-lv" data-lv="${n}"${n === L ? ' aria-pressed="true"' : ''}>${n}</button>`).join('')}</span>
       <button type="button" data-action="av-play">Play level-up</button>
       <button type="button" data-action="av-demo" aria-pressed="${!!ui.avDemo}">Inner Circle demo</button>
       <button type="button" data-action="av-real"${ui.avLv == null && !ui.avDemo ? ' aria-pressed="true"' : ''}>My real avatar</button>
+      </div>
     </div>`;
   }
   document.addEventListener('input', (e) => {
@@ -3278,6 +3281,7 @@
       case 'av-lv': if (ownerOK) { ui.avLv = +btn.dataset.lv; avCompute(); if (window.Avatar) window.Avatar.set({ level: ui.avLv }); render(); } break;
       case 'av-play': if (ownerOK && av.info && window.Avatar) { av.played = true; avLevelUp(Math.max(0, av.info.level - 1), av.info.level, true); } break;
       case 'av-demo': if (ownerOK) { ui.avDemo = !ui.avDemo; av.played = true; avCompute(); render(); } break;
+      case 'av-owner-fold': { const sh = localStorage.getItem('vault.owner.shut') === '1'; localStorage.setItem('vault.owner.shut', sh ? '0' : '1'); render(); } break;
       case 'av-real': if (ownerOK) { ui.avLv = null; ui.avDemo = false; av.played = true; av.info = null; avLoad(true); render(); } break;
       case 'av-sex': { const st = avStore(); st.sex = btn.dataset.sex; avSave(st); if (window.Avatar) window.Avatar.set({ sex: st.sex }); render(); break; }
       case 'hero-start': if (!demoSeen()) { markDemo(); ui.demoTour = true; growInto(btn, '#/leagues/example'); } else growInto(btn, '#/leagues/new'); break;
