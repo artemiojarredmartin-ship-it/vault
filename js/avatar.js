@@ -13,7 +13,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const V = '3';
+const V = '4';
 const STEEL = new THREE.Color('#8f9bb0'), CREAM = new THREE.Color('#f4efe4'), RED = new THREE.Color('#ff3b2f'), GOLD = new THREE.Color('#f0cf7a');
 // level at which each piece appears (keep in step with AV_STEPS in app.js)
 const AT = { dial: 1, halo: 2, scan: 3, core: 4, orbit: 5, sparks: 7, cage: 10, orbit2: 14, gold: 21, lattice: 30, aura: 45, crown: 60 };

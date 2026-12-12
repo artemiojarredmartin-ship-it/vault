@@ -89,10 +89,10 @@ def lower_arms(V, H):
         piv = np.array([s * 0.19 * u, 0, sh])
         m = arm_mask(V, H, s)
         wgt = np.clip((s * V[m, 0] - 0.15 * u) / (0.06 * u), 0, 1)
-        V = rot(V, m, piv, -s * 0.34 * wgt, (0, 2))                  # down toward the sides
+        V = rot(V, m, piv, -s * 0.22 * wgt, (0, 2))                  # down toward the sides
         # swing the whole arm forward from the shoulder so the hands come out in front of the hips
         piv2 = np.array([0, V[m, 1].mean(), sh])
-        V = rot(V, m, piv2, -0.05 * wgt, (1, 2))   # negative = toward the front (-y)
+        V = rot(V, m, piv2, -0.1 * wgt, (1, 2))   # negative = toward the front (-y)
         # soft elbow: the forearm bends forward a little, eased in below the elbow so the mesh never tears
         ze = 0.62 * H
         near = m & (np.abs(V[:, 2] - ze) < 0.02 * H)
