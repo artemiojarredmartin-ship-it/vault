@@ -2767,3 +2767,13 @@ body[data-tab="avatar"] .site-header { background: rgba(0, 0, 0, .72); border-co
   .av-up-n { font-size: 3.4rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tabs a.av-reveal, .tabs a.av-reveal svg, .tabs a.av-reveal::before, .av-up.on, .tabs a.av-pip::before { animation-duration: .01s; } }
+/* owner-only preview bar (Avatar) */
+.av .av-owner { position: fixed; left: 1rem; bottom: 1rem; z-index: 40; max-width: 460px; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; padding: .7rem .8rem; border: 1px dashed rgba(255, 59, 47, .6); background: rgba(8, 6, 6, .94); box-shadow: 0 10px 40px rgba(0, 0, 0, .7); }
+.av-owner-k { color: #ff3b2f; font-size: .68rem; letter-spacing: .2em; }
+.av-owner-r input { width: 160px; accent-color: #ff3b2f; }
+.av-owner-jumps { display: inline-flex; flex-wrap: wrap; gap: .2rem; }
+.av-owner button { min-height: 0; padding: .4rem .55rem; border: 1px solid var(--hair-lo); border-radius: 0; background: rgba(0, 0, 0, .6); color: var(--tx); box-shadow: none;
+  font: 400 .66rem/1 var(--display); letter-spacing: .1em; cursor: pointer; }
+.av-owner button:hover, .av-owner button:focus-visible { border-color: #fff; color: #fff; outline: none; }
+.av-owner button[aria-pressed="true"] { background: #fff; color: #000; border-color: #fff; }
+@media (max-width: 760px) { .av .av-owner { left: .5rem; right: .5rem; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); max-width: none; } .av-owner-r { flex: 1 1 100%; } .av-owner-r input { width: 100%; } }

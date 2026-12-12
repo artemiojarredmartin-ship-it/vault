@@ -1790,19 +1790,41 @@
   function avStore() { try { return Object.assign({ sex: null, seen: null, days: [], revealed: false }, JSON.parse(localStorage.getItem(AV_KEY) || '{}')); } catch (e) { return { sex: null, seen: null, days: [], revealed: false }; } }
   function avSave(s) { try { localStorage.setItem(AV_KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
   const av = { full: {}, loading: false, at: 0, info: null };
-  // ?avdemo: an experienced player in The Inner Circle (the sample campaign), so anyone can see a levelled-up avatar
-  const AV_DEMO = /[?&]avdemo\b/.test(location.search);
+  // OWNER PREVIEW: only the owner can preview levels, level-ups and the demo player. Unlock once per device with
+  // ?owner=<private key> (only its SHA-256 is in this file; the key itself is kept on that device). ?owner=off locks again.
+  const OWNER_HASH = 'aa5bc0f016b5e70ce9043c73fe34ed778c8bef59f045e1fb9c392d0be7d68f96';
+  let ownerOK = false;
+  const sha256 = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  (async () => {
+    try {
+      const sp = new URLSearchParams(location.search), given = sp.get('owner');
+      if (given != null) {
+        if (given === 'off') { localStorage.removeItem('vault.owner'); toast('Owner preview off'); }
+        else if (await sha256(given) === OWNER_HASH) { localStorage.setItem('vault.owner', given); toast('Owner preview on', 'win'); }
+        sp.delete('owner'); const qs = sp.toString();
+        history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+      }
+      const kept = localStorage.getItem('vault.owner');
+      ownerOK = !!(kept && await sha256(kept) === OWNER_HASH);
+    } catch (e) { ownerOK = false; }
+    if (ownerOK) { const q = new URLSearchParams(location.search); if (q.has('avdemo')) ui.avDemo = true; if (q.get('avlv') != null && !isNaN(+q.get('avlv'))) ui.avLv = Math.max(0, +q.get('avlv') | 0); }
+    av.info = null; render();
+  })();
+  // demo: an experienced player in The Inner Circle (the sample campaign), owner only
+  const avDemo = () => ownerOK && !!ui.avDemo;
+  const avMock = () => ownerOK && !!MOCK;
+  const avPreview = () => avDemo() || avMock() || (ownerOK && ui.avLv != null);   // preview: never saves anything
   const AV_DEMO_STATS = { level: 38, streak: 12, best: 19 };
   const ymdAdd = (ymd, n) => { const d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   // the campaigns the avatar reads: your real ones (or the test campaign with ?mock)
   function avLeagues() {
-    if (AV_DEMO) return [{ g: { id: EXAMPLE_ID }, d: exampleLeague(), me: 'u1' }];
-    if (MOCK) return [{ g: { id: 'mock' }, d: mockLeague(false), me: 'u1' }];
+    if (avDemo()) return [{ g: { id: EXAMPLE_ID }, d: exampleLeague(), me: 'u1' }];
+    if (avMock()) return [{ g: { id: 'mock' }, d: mockLeague(false), me: 'u1' }];
     return (cloud.leagues || []).filter(g => av.full[g.id]).map(g => ({ g, d: av.full[g.id], me: (Cloud.me() || {}).id }));
   }
-  const avEligible = () => !!(AV_DEMO || MOCK || (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues && cloud.leagues.length));
+  const avEligible = () => !!(ownerOK || avDemo() || avMock() || (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues && cloud.leagues.length));
   async function avLoad(force) {
-    if (AV_DEMO || MOCK || av.loading || !avEligible()) { avCompute(); return; }
+    if (avDemo() || avMock() || av.loading || !avEligible()) { avCompute(); return; }
     if (!force && Date.now() - av.at < 60e3) return;
     av.loading = true;
     await Promise.all((cloud.leagues || []).map(async g => { try { av.full[g.id] = await Cloud.load(g.id); } catch (e) { /* skip that one */ } }));
@@ -1831,16 +1853,16 @@
       }
     }
     const perfect = new Set(st.days.concat(Object.keys(byDate).filter(k => byDate[k] === 1)));
-    if (!MOCK && !AV_DEMO) { st.days = [...perfect].sort(); avSave(st); }
+    if (!avMock() && !avDemo()) { st.days = [...perfect].sort(); avSave(st); }   // real perfect days only (a level preview doesn't touch them)
     let lvl = perfect.size;
-    const q = new URLSearchParams(location.search).get('avlv'); if (q != null && !isNaN(+q)) lvl = Math.max(0, +q | 0);   // testing: ?avlv=12
+    const q = ownerOK && ui.avLv != null ? ui.avLv : null; if (q != null) lvl = q;   // owner preview
     // streak: perfect days in a row, ending today (or yesterday while today is still open)
     const td = new Date(now()); const iso = (x) => new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     let cur = iso(td); if (!perfect.has(cur)) { td.setDate(td.getDate() - 1); cur = iso(td); }
     let streak = 0; while (perfect.has(cur)) { streak++; td.setDate(td.getDate() - 1); cur = iso(td); }
     const sorted = [...perfect].sort(); let best = 0, run = 0, prev = null;
     for (const s of sorted) { run = prev && ymdAdd(prev, 1) === s ? run + 1 : 1; best = Math.max(best, run); prev = s; }
-    if (AV_DEMO) { lvl = q != null && !isNaN(+q) ? lvl : AV_DEMO_STATS.level; streak = AV_DEMO_STATS.streak; best = AV_DEMO_STATS.best; }
+    if (avDemo()) { lvl = q != null ? lvl : AV_DEMO_STATS.level; streak = AV_DEMO_STATS.streak; best = AV_DEMO_STATS.best; }
     av.info = { level: lvl, streak, best: Math.max(best, streak), today, matches, perfectToday: today.length > 0 && today.every(x => x.done) };
     return av.info;
   }
@@ -1852,7 +1874,7 @@
     const st = avStore();
     if (a.hidden) {
       a.hidden = false;
-      if (!st.revealed && !MOCK && !AV_DEMO) { a.classList.add('av-reveal'); st.revealed = true; avSave(st); setTimeout(() => a.classList.remove('av-reveal'), 3600); }
+      if (!st.revealed && !avMock() && !avDemo()) { a.classList.add('av-reveal'); st.revealed = true; avSave(st); setTimeout(() => a.classList.remove('av-reveal'), 3600); }
       if (!av.info) avLoad();
     }
     const info = av.info, seen = st.seen;
@@ -1881,7 +1903,7 @@
     const path = AV_STEPS.map(s => `<li class="${s.lv <= L ? 'on' : ''}${next && s === next ? ' next' : ''}"><span class="num">${String(s.lv).padStart(2, '0')}</span><b>${s.name}</b></li>`).join('');
     return `<section class="av" data-sex="${sex}">
       <div class="av-stage" data-keep aria-hidden="true"></div>
-      <div class="av-top"><span>Avatar</span><span>${AV_DEMO ? 'Demo player · The Inner Circle' : esc((Cloud.profile() || {}).name || state.settings.name || 'You')}</span><span class="stg-hide-s">${new Date(now()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+      <div class="av-top"><span>Avatar</span><span>${avDemo() ? 'Demo player · The Inner Circle' : esc((Cloud.profile() || {}).name || state.settings.name || 'You')}</span><span class="stg-hide-s">${new Date(now()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
       <div class="av-mid">
         <aside class="av-left">
           <h1 class="sr-only">Your avatar</h1>
@@ -1916,30 +1938,52 @@
         </aside>
       </div>
       <ol class="av-path" aria-label="Unlocks">${path}</ol>
+      ${avOwnerBar(L)}
     </section>`;
   }
   function attachAvatar() {
     const st0 = app.querySelector('.av-stage'); if (!st0 || !window.Avatar || !av.info) return;
     const st = avStore(), L = av.info.level, sex = st.sex || 'male';
-    if (AV_DEMO) st.seen = av.played ? L : L - 1;
-    const loaded = !!(AV_DEMO || MOCK || av.at);                     // don't count a level-up until the campaigns have loaded
+    if (avPreview()) st.seen = av.played ? L : Math.max(0, L - 1);
+    const loaded = !!(avDemo() || avMock() || av.at);                     // don't count a level-up until the campaigns have loaded
     window.Avatar.attach(st0, { level: st.seen != null && st.seen < L && !av.played ? st.seen : L, sex });
     window.Avatar.set({ sex });
     if (!loaded) return;
     if (st.seen != null && L > st.seen && !av.played) {
       av.played = true;
-      const from = st.seen; window.Avatar.upgrade(from, L);
-      const got = AV_STEPS.filter(s => s.lv > from && s.lv <= L);
-      const up = app.querySelector('.av-up');
-      if (up) setTimeout(() => {
-        up.innerHTML = `<p class="av-up-k">Level up</p><p class="av-up-n num">${String(L).padStart(2, '0')}</p>${got.length ? `<p class="av-up-g">New: ${got.map(s => s.name).join(' · ')}</p>` : '<p class="av-up-g">Brighter</p>'}`;
-        up.classList.add('on'); Sfx.win();
-        setTimeout(() => up.classList.remove('on'), 4200);
-      }, reducedMotion() ? 0 : 1900);
+      avLevelUp(st.seen, L);
     }
-    if (st.seen !== L && !AV_DEMO) { st.seen = L; avSave(st); }
+    if (st.seen !== L && !avPreview()) { st.seen = L; avSave(st); }
     syncAvatarNav();
   }
+  function avLevelUp(from, L, fast) {
+    window.Avatar.upgrade(from, L);
+    const got = AV_STEPS.filter(s => s.lv > from && s.lv <= L);
+    const up = app.querySelector('.av-up');
+    if (up) setTimeout(() => {
+      up.classList.remove('on'); void up.offsetWidth;
+      up.innerHTML = `<p class="av-up-k">Level up</p><p class="av-up-n num">${String(L).padStart(2, '0')}</p>${got.length ? `<p class="av-up-g">New: ${got.map(s => s.name).join(' · ')}</p>` : '<p class="av-up-g">Brighter</p>'}`;
+      up.classList.add('on'); Sfx.win();
+      clearTimeout(av.upT); av.upT = setTimeout(() => up.classList.remove('on'), 4200);
+    }, reducedMotion() ? 0 : fast ? 300 : 1900);
+  }
+  // the owner's preview bar (only after the private key unlocked this device)
+  function avOwnerBar(L) {
+    if (!ownerOK) return '';
+    const jumps = [0, 1, 2, 3, 4, 5, 7, 10, 14, 21, 30, 45, 60];
+    return `<div class="av-owner" role="group" aria-label="Owner preview">
+      <span class="av-owner-k">Owner preview</span>
+      <label class="av-owner-r"><span class="sr-only">Level</span><input id="av-range" type="range" min="0" max="60" value="${L}" data-av-range aria-label="Preview level"></label>
+      <span class="av-owner-jumps">${jumps.map(n => `<button type="button" data-action="av-lv" data-lv="${n}"${n === L ? ' aria-pressed="true"' : ''}>${n}</button>`).join('')}</span>
+      <button type="button" data-action="av-play">Play level-up</button>
+      <button type="button" data-action="av-demo" aria-pressed="${!!ui.avDemo}">Inner Circle demo</button>
+      <button type="button" data-action="av-real"${ui.avLv == null && !ui.avDemo ? ' aria-pressed="true"' : ''}>My real avatar</button>
+    </div>`;
+  }
+  document.addEventListener('input', (e) => {
+    if (!ownerOK || !e.target.matches || !e.target.matches('[data-av-range]')) return;
+    ui.avLv = +e.target.value; avCompute(); if (window.Avatar) window.Avatar.set({ level: ui.avLv }); render();
+  });
   window.addEventListener('avatar-ready', () => { if (ui.tab === 'avatar') attachAvatar(); });
 
   // ---------- My Leagues ----------
@@ -3231,6 +3275,10 @@
         form.elements['t' + slot].value = btn.dataset.g; rebalance(form); if (form.dataset.form === 'cloud-create') updateTicket(form); Sfx.chip(); break;
       }
       case 'cl-vote-cons': cloudDo(() => Cloud.voteConsequence(cloud.current, btn.dataset.c), 'Vote locked in.').then(refreshLeague); break;
+      case 'av-lv': if (ownerOK) { ui.avLv = +btn.dataset.lv; avCompute(); if (window.Avatar) window.Avatar.set({ level: ui.avLv }); render(); } break;
+      case 'av-play': if (ownerOK && av.info && window.Avatar) { av.played = true; avLevelUp(Math.max(0, av.info.level - 1), av.info.level, true); } break;
+      case 'av-demo': if (ownerOK) { ui.avDemo = !ui.avDemo; av.played = true; avCompute(); render(); } break;
+      case 'av-real': if (ownerOK) { ui.avLv = null; ui.avDemo = false; av.played = true; av.info = null; avLoad(true); render(); } break;
       case 'av-sex': { const st = avStore(); st.sex = btn.dataset.sex; avSave(st); if (window.Avatar) window.Avatar.set({ sex: st.sex }); render(); break; }
       case 'hero-start': if (!demoSeen()) { markDemo(); ui.demoTour = true; growInto(btn, '#/leagues/example'); } else growInto(btn, '#/leagues/new'); break;
       case 'tour-own': endTour(); go('#/leagues/new'); break;
