@@ -13,7 +13,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const V = '1';
+const V = '2';
 const STEEL = new THREE.Color('#8f9bb0'), CREAM = new THREE.Color('#f4efe4'), RED = new THREE.Color('#ff3b2f'), GOLD = new THREE.Color('#f0cf7a');
 // level at which each piece appears (keep in step with AV_STEPS in app.js)
 const AT = { dial: 1, halo: 2, scan: 3, core: 4, orbit: 5, sparks: 7, cage: 10, orbit2: 14, gold: 21, lattice: 30, aura: 45, crown: 60 };
@@ -23,36 +23,39 @@ let R = null;
 function loadBody(sex) {
   if (!bins[sex]) bins[sex] = fetch(`assets/avatar/${sex}.bin?v=${V}`).then(r => { if (!r.ok) throw new Error('avatar'); return r.arrayBuffer(); }).then(buf => {
     const dv = new DataView(buf);
-    if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'AVT1') throw new Error('avatar.bin');
-    const n = dv.getUint32(4, true), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
-    for (let i = 0, o = 8; i < n; i++, o += 9) {
-      for (let k = 0; k < 3; k++) { pos[i * 3 + k] = dv.getInt16(o + k * 2, true) / 8000; nor[i * 3 + k] = dv.getInt8(o + 6 + k) / 127; }
-    }
-    return { n, pos, nor };
+    if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'AVT2') throw new Error('avatar.bin');
+    // 'AVT2': n, hasB, then block A (and block B: the athletic build, same points) of int16 xyz/8000 + int8 normal/127
+    const n = dv.getUint32(4, true), hasB = dv.getUint32(8, true) === 1;
+    const block = (o0) => { const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+      for (let i = 0, o = o0; i < n; i++, o += 9) for (let k = 0; k < 3; k++) { pos[i * 3 + k] = dv.getInt16(o + k * 2, true) / 8000; nor[i * 3 + k] = dv.getInt8(o + 6 + k) / 127; }
+      return { pos, nor }; };
+    const A = block(12), B = hasB ? block(12 + n * 9) : A;
+    return { n, pos: A.pos, nor: A.nor, pos2: B.pos, nor2: B.nor, hasB };
   });
   return bins[sex];
 }
 
 // ---------- the body ----------
 const bodyVS = `
-attribute vec3 aNor; attribute vec4 aRnd; attribute float aIdx;
-uniform float uTime, uFill, uFillOld, uSweep, uForm, uBurst, uPx, uScan, uH, uLevel;
+attribute vec3 aNor; attribute vec3 aPos2; attribute vec3 aNor2; attribute vec4 aRnd; attribute float aIdx;
+uniform float uTime, uFill, uFillOld, uSweep, uForm, uBurst, uPx, uScan, uH, uLevel, uBuild;
 varying float vA; varying float vRim; varying float vH; varying float vScan; varying float vCore;
 void main() {
+  vec3 base = mix(position, aPos2, uBuild); vec3 bn = normalize(mix(aNor, aNor2, uBuild) + 1e-5);
   // new points reveal from the feet up as uSweep runs 0 -> 1.2
-  float shown = aIdx < uFillOld ? 1.0 : (aIdx < uFill ? smoothstep(0.0, 0.08, uSweep - position.y / uH) : 0.0);
-  vec3 p = position + aNor * (0.004 * sin(uTime * 1.7 + aRnd.w * 40.0));
+  float shown = aIdx < uFillOld ? 1.0 : (aIdx < uFill ? smoothstep(0.0, 0.08, uSweep - base.y / uH) : 0.0);
+  vec3 p = base + bn * (0.004 * sin(uTime * 1.7 + aRnd.w * 40.0));
   vec3 dir = normalize(aRnd.xyz - 0.5 + 0.0001);
   float f = 1.0 - uForm; f = f * f;
   p += dir * f * (0.9 + aRnd.w * 1.6) + vec3(0.0, f * (aRnd.y - 0.3) * 1.2, 0.0);
-  p += aNor * uBurst * (0.05 + 0.18 * aRnd.w);
+  p += bn * uBurst * (0.05 + 0.18 * aRnd.w);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  vec3 n = normalize(normalMatrix * aNor);
+  vec3 n = normalize(normalMatrix * bn);
   vRim = 1.0 - abs(dot(n, normalize(-mv.xyz)));
-  vH = position.y / uH;
+  vH = base.y / uH;
   float s = fract(uTime * 0.16);
   vScan = uScan * exp(-pow((vH - (s * 1.3 - 0.15)) * 26.0, 2.0));
-  vCore = exp(-pow(length(position - vec3(0.0, uH * 0.72, 0.02)) * 9.0, 2.0));
+  vCore = exp(-pow(length(base - vec3(0.0, uH * 0.72, 0.02)) * 9.0, 2.0));
   vA = shown * (0.55 + 0.45 * aRnd.z) * (0.25 + 0.75 * uForm);
   gl_PointSize = uPx * (1.0 + 0.9 * aRnd.z + uBurst * 1.5) * (2.4 / -mv.z);
   if (shown < 0.01) gl_PointSize = 0.0;
@@ -152,7 +155,7 @@ function buildPieces(H, px, body) {
     spin.add(segs(a, aa, m)); const tick = segs(t, ta, m); g.add(spin, tick); g.rotation.set(-0.42, 0, -0.3); g.position.y = H * 0.5; g.userData.spin = spin; add('orbit2', g, m); }
   // lattice: lines joining near points on the body
   { const m = lineMat(GOLD), pts = [], p = [], al = [], N = Math.min(body.n, 900);
-    for (let i = 0; i < N; i++) pts.push([body.pos[i * 3], body.pos[i * 3 + 1], body.pos[i * 3 + 2]]);
+    const bp = body.pos2 || body.pos; for (let i = 0; i < N; i++) pts.push([bp[i * 3], bp[i * 3 + 1], bp[i * 3 + 2]]);
     for (let i = 0; i < N; i++) {
       const near = [];
       for (let j = 0; j < N; j++) if (j !== i) { const d = (pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2 + (pts[i][2] - pts[j][2]) ** 2; if (d < 0.012) near.push([d, j]); }
@@ -173,7 +176,9 @@ function buildPieces(H, px, body) {
 function targetOp(key, level) { return level >= AT[key] ? 1 : 0; }
 function look(level) {
   const g = 1 - Math.exp(-level / 12);
+  const b = Math.min(1, level / 30);
   return {
+    build: b * b * (3 - 2 * b),   // the male body grows from his starting build into the athletic one by level 30
     fill: 0.34 + 0.66 * (1 - Math.exp(-level / 9)),
     bright: (1.3 + 0.45 * g) * Math.pow(0.34 / (0.34 + 0.66 * (1 - Math.exp(-level / 9))), 0.8),   // denser body = dimmer points, same overall light
     rimK: 0.6 + 0.6 * g,
@@ -217,11 +222,12 @@ function build() {
     const g = new THREE.BufferGeometry(), n = b.n, rnd = new Float32Array(n * 4), idx = new Float32Array(n);
     for (let i = 0; i < n; i++) { rnd[i * 4] = Math.random(); rnd[i * 4 + 1] = Math.random(); rnd[i * 4 + 2] = Math.random(); rnd[i * 4 + 3] = Math.random(); idx[i] = i / n; }
     g.setAttribute('position', new THREE.BufferAttribute(b.pos, 3)); g.setAttribute('aNor', new THREE.BufferAttribute(b.nor, 3));
+    g.setAttribute('aPos2', new THREE.BufferAttribute(b.pos2, 3)); g.setAttribute('aNor2', new THREE.BufferAttribute(b.nor2, 3));
     g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4)); g.setAttribute('aIdx', new THREE.BufferAttribute(idx, 1));
     const L = look(r.level);
     r.mat = new THREE.ShaderMaterial({ vertexShader: bodyVS, fragmentShader: bodyFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uTime: { value: 0 }, uFill: { value: L.fill }, uFillOld: { value: L.fill }, uSweep: { value: 1.2 }, uForm: { value: r.form }, uBurst: { value: 0 },
-        uPx: { value: 1.45 * r.dpr }, uScan: { value: L.scan }, uH: { value: r.H }, uLevel: { value: r.level },
+        uPx: { value: 1.45 * r.dpr }, uScan: { value: L.scan }, uH: { value: r.H }, uLevel: { value: r.level }, uBuild: { value: L.build },
         uBase: { value: L.base }, uRimC: { value: L.rim.clone() }, uAccent: { value: RED.clone() }, uBright: { value: L.bright }, uRimK: { value: L.rimK }, uCoreK: { value: L.coreK } } });
     r.points = new THREE.Points(g, r.mat); r.points.frustumCulled = false; r.root.add(r.points);
     r.body = b;
@@ -253,6 +259,7 @@ function set(opts = {}) {
 function applyLook() {
   if (!R.mat) return;
   const L = look(R.level), u = R.mat.uniforms;
+  u.uBuild.value = L.build;
   u.uFill.value = L.fill; u.uFillOld.value = Math.min(u.uFillOld.value, L.fill); if (!R.up) { u.uFillOld.value = L.fill; u.uSweep.value = 1.2; }
   u.uScan.value = L.scan; u.uBase.value.copy(L.base); u.uRimC.value.copy(L.rim); u.uBright.value = L.bright; u.uRimK.value = L.rimK; u.uCoreK.value = L.coreK;
 }
