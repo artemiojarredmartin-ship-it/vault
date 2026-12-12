@@ -348,12 +348,28 @@ function draw(R, t) {
         el.style.opacity = String(Math.min(1, Math.max(0, (g - 0.5) * 3)));
       });
     }
-    else R.peaks.forEach((p, i) => {
-      const el = R.tagEls[i]; if (!el) return;
-      tmp.set(p.x, (0.3 + R.hCur[i] * 1.18) * ease + 0.3, p.z).project(R.camera);
-      el.style.transform = `translate(${((tmp.x + 1) / 2 * R.w).toFixed(1)}px, ${((1 - tmp.y) / 2 * R.h).toFixed(1)}px)`;
-      el.style.opacity = String(Math.min(1, Math.max(0, (g - 0.55) * 3)));
-    });
+    else {
+      // dots sit on the summits; labels flip left near the right edge and step up when they would overlap another
+      const pts = R.peaks.map((p, i) => { tmp.set(p.x, (0.3 + R.hCur[i] * 1.18) * ease + 0.3, p.z).project(R.camera); return { i, x: (tmp.x + 1) / 2 * R.w, y: (1 - tmp.y) / 2 * R.h }; });
+      const boxes = [];
+      pts.slice().sort((a, b) => a.y - b.y).forEach(o => {
+        const el = R.tagEls[o.i]; if (!el) return;
+        if (!el._w) { const bw = el.querySelector('b'), ew = el.querySelector('em'); el._w = Math.max(bw ? bw.offsetWidth : 0, ew ? ew.offsetWidth : 0) || 80; }
+        const flip = o.x + 10 + el._w > R.w - 6;
+        const x0 = flip ? o.x - 10 - el._w : o.x + 10, x1 = x0 + el._w;
+        let lift = 0;
+        for (let k = 0; k < 4; k++) {
+          const y0 = o.y - 16 - lift, y1 = o.y + 9 - lift;
+          if (!boxes.some(b => x0 < b[1] + 4 && x1 > b[0] - 4 && y0 < b[3] && y1 > b[2])) break;
+          lift += 26;
+        }
+        boxes.push([x0, x1, o.y - 16 - lift, o.y + 9 - lift]);
+        el.classList.toggle('flip', flip);
+        el.style.setProperty('--lift', lift + 'px');
+        el.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px)`;
+        el.style.opacity = String(Math.min(1, Math.max(0, (g - 0.55) * 3)));
+      });
+    }
   }
 }
 function loop(R) {

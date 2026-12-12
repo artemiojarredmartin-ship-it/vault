@@ -24,6 +24,7 @@
 
   const app = document.getElementById('app');
   const sheetRoot = document.getElementById('sheet-root');
+  const GLASS_TABS = ['today', 'prove'];   // declared early: the owner check renders before the Solo section is reached
   const TABS = ['league', 'leagues', 'create', 'room', 'join', 'today', 'prove', 'bets', 'settings', 'avatar'];
 
   // ---------- time (supports the testing "time machine") ----------
@@ -1178,7 +1179,7 @@
   function realInvite() {
     const p = cloud.preview, signed = !!Cloud.profile();
     const notNow = `<button class="ghost sm" data-action="cl-cancel-join">Not now</button>`;
-    const shell = (inner) => `<section class="invite"><div class="invite-art" aria-hidden="true"><img src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div><div class="invite-body">${inner}</div></section>`;
+    const shell = (inner) => `<section class="invite">${INVITE_ART}<div class="invite-body">${inner}</div></section>`;
     if (cloud.previewErr) return shell(`<h1 class="inv-title">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Check the code with your friend and try again.</p>${codeForm()}<div class="row mt"><button class="ghost sm" data-action="cl-cancel-join">Start my own campaign</button></div>`);
     if (!p) return shell(`<h1 class="inv-title">Opening your invite…</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode)}</span></p>`);
     if (p.started) return shell(`<h1 class="inv-title">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><div class="row mt">${notNow}</div>`);
@@ -2391,10 +2392,12 @@
   }
   function pickerState(ctx) { return ctx === 'jp' ? ui.jp : ui.cf; }
 
+  // invite header: the same silver flow-line field as My campaigns (the old chip/vault render is retired)
+  const INVITE_ART = `<div class="invite-art" aria-hidden="true"><img src="assets/bg/flow-poster.jpg?v=4" alt=""><span class="invite-mark">${BRAND_MARK}</span></div>`;
   // ---------- invite (v3) ----------
   function joinView() {
     cloudBoot();
-    const shell = (inner) => `<section class="invite"><div class="invite-art" aria-hidden="true"><img src="assets/hero/final-1920.jpg?v=${HERO_V}" alt=""></div><div class="invite-body">${inner}</div></section>`;
+    const shell = (inner) => `<section class="invite">${INVITE_ART}<div class="invite-body">${inner}</div></section>`;
     if (!cloud.ready || (!cloud.preview2 && !cloud.previewErr)) return shell(`<h1 class="inv-title display">Opening your invite…</h1><p class="muted">Code <span class="code">${esc(cloud.joinCode || '')}</span></p>`);
     if (cloud.previewErr) return shell(`<h1 class="inv-title display">That invite didn't open</h1><p class="muted">${esc(cloud.previewErr)} Check the code with your friend and try again.</p>
       <form data-form="cloud-code" class="code-inline mt"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" required><button type="submit">Open</button></form>`);
@@ -3137,7 +3140,6 @@
     if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
   }
   addEventListener('resize', fitPoster, { passive: true });
-  const GLASS_TABS = ['today', 'prove'];
   function soloWin(i) {
     const off = state.settings.clockOffset || 0;
     if (ui.tab === 'prove') {
