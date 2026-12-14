@@ -1,7 +1,7 @@
 {
   "name": "Vault — bet on yourself",
   "short_name": "Vault",
-  "description": "Bet on yourself. Prove it with a live challenge. Missed stakes are locked, not lost.",
+  "description": "Daily habit challenges with friends. Prove it with a live photo. Last place does the forfeit.",
   "id": "./",
   "start_url": "./#today",
   "scope": "./",

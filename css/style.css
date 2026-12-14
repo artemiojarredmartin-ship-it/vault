@@ -2823,3 +2823,25 @@ body[data-tab="join"] .site-header { background: rgba(0, 0, 0, .72); border-colo
 .rd-tbox { overflow-x: clip; }
 .rd-lane { letter-spacing: .08em; }
 @media (max-width: 760px) { .rd-tbox .rd-tstage { right: 6.4rem; } .rd2-trend .rd-days { margin-right: 6.4rem; } .rd-lane em { display: none; } }
+
+/* v3.34 hero: one plain line under the headline + the start button on the first screen */
+.halo-pitch { margin: 1rem 0 0; max-width: 40ch; color: rgba(255, 255, 255, .62); font: 400 max(.8rem, var(--fs-min))/1.6 var(--display); letter-spacing: .08em; }
+.halo-now { display: flex; align-items: center; gap: 1.4rem; margin-top: 1.4rem; flex-wrap: wrap; }
+.halo-now .halo-link { text-decoration: none; }
+.halo-now .halo-link:hover, .halo-now .halo-link:focus-visible { color: #fff; border-color: #fff; outline: none; }
+@media (max-width: 760px) {
+  .halo-pitch { font-size: max(.74rem, var(--fs-min)); }
+  .halo-now { gap: 1rem; margin-top: 1.1rem; }
+  .halo-scroll .halo-copy { bottom: calc(3% + 5.6rem); }
+}
+
+/* v3.34 Settings: the controls get real size; the lock fits the space above them (lock.js measures .stg-row) */
+.stg-sec { gap: .7rem; }
+.stg-sec h2 { font-size: .9rem; }
+.stg-note { font-size: max(.74rem, var(--fs-min)); }
+.stg button { min-height: 36px; padding: .55rem .85rem; font-size: max(.7rem, var(--fs-min)); }
+.stg .stg-link { min-height: 32px; font-size: max(.7rem, var(--fs-min)); }
+.stg-f input { min-height: 36px; font-size: .8rem; }
+.stg-sw-l { font-size: max(.74rem, var(--fs-min)); }
+@media (pointer: coarse) { .stg button, .stg-f input, .stg .stg-link { min-height: 44px; } }
+.halo-pitch { text-shadow: 0 1px 10px rgba(0, 0, 0, .9), 0 0 2px rgba(0, 0, 0, .8); }

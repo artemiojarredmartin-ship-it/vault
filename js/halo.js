@@ -580,9 +580,29 @@ function layer(src, vert, extra) {
   g.setAttribute('aNor3', new THREE.BufferAttribute(src.nor3 || src.nor || new Float32Array(src.pos.length), 3));
   g.setAttribute('aPos4', new THREE.BufferAttribute(src.pos4 || src.pos3 || src.pos, 3));
   g.setAttribute('aNor4', new THREE.BufferAttribute(src.nor4 || src.nor3 || src.nor || new Float32Array(src.pos.length), 3));
+  g.userData.idx = src.idx;
   const m = pts(g, vert, Object.assign(U(), extra || {}));
+  bodyLayers.push(m);
   m.material.userData.body = true; m.material.userData.alpha = m.material.uniforms.uAlpha.value;
   m.renderOrder = 1; figure.add(m);
+}
+const bodyLayers = [];
+// the offer pose (figure_offer.bin, 1.1 MB) is only needed for the last chapter, so on most visits it loads
+// after the figure is already on screen and is patched into the same points here
+function applyOffer(offer) {
+  if (!offer || offer.byteLength < 8 || String.fromCharCode(...new Uint8Array(offer, 0, 4)) !== 'HOFR') return;
+  const ov = new DataView(offer);
+  bodyLayers.forEach(m => {
+    const idx = m.geometry.userData.idx; if (!idx) return;
+    const p2 = new Float32Array(idx.length * 3), n2 = new Float32Array(idx.length * 3);
+    for (let i = 0; i < idx.length; i++) {
+      const q = 8 + idx[i] * 9;
+      p2[i * 3] = ov.getInt16(q, true) / 7000; p2[i * 3 + 1] = ov.getInt16(q + 2, true) / 7000; p2[i * 3 + 2] = ov.getInt16(q + 4, true) / 7000;
+      n2[i * 3] = ov.getInt8(q + 6) / 127; n2[i * 3 + 1] = ov.getInt8(q + 7) / 127; n2[i * 3 + 2] = ov.getInt8(q + 8) / 127;
+    }
+    m.geometry.setAttribute('aPos2', new THREE.BufferAttribute(p2, 3));
+    m.geometry.setAttribute('aNor2', new THREE.BufferAttribute(n2, 3));
+  });
 }
 function addBody(body, drift, rim) {
   layer(body, bodyVert); layer(drift, driftVert); layer(rim, rimVert, { uRim: { value: TUNE.rimAlpha } });
@@ -617,7 +637,7 @@ function readFigure(buf, offer, fall) {
   const nv = dv.getUint32(4, true), ns = dv.getUint32(8, true);
   const take = (start, count, want, withNormal, keepFn) => {
     const pos3 = fv ? new Float32Array(want * 3) : null, nor3 = fv ? new Float32Array(want * 3) : null, pos4 = fv ? new Float32Array(want * 3) : null, nor4 = fv ? new Float32Array(want * 3) : null;
-    const pos2 = ov ? new Float32Array(want * 3) : null, nor2 = ov ? new Float32Array(want * 3) : null, pos = new Float32Array(want * 3), rnd = new Float32Array(want * 4), bri = new Float32Array(want), prt = new Float32Array(want), nor = withNormal ? new Float32Array(want * 3) : null;
+    const idx = new Uint32Array(want), pos2 = ov ? new Float32Array(want * 3) : null, nor2 = ov ? new Float32Array(want * 3) : null, pos = new Float32Array(want * 3), rnd = new Float32Array(want * 4), bri = new Float32Array(want), prt = new Float32Array(want), nor = withNormal ? new Float32Array(want * 3) : null;
     let i = 0;
     for (let k = 0; k < count && i < want; k++) {
       const o = 12 + (start + k) * 12;
@@ -625,7 +645,7 @@ function readFigure(buf, offer, fall) {
       const depth = dv.getUint8(o + 9) * 0.6 / 255, part = dv.getUint8(o + 10), chord = dv.getUint8(o + 11) * 0.4 / 255;
       const low = Math.min(1, Math.max(0, (0.6 - y) / 4.4));
       if (keepFn && Math.random() > keepFn(y, part, low)) continue;
-      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; idx[i] = start + k;
       if (ov) {
         const q = 8 + (start + k) * 9;
         pos2[i * 3] = ov.getInt16(q, true) / 7000; pos2[i * 3 + 1] = ov.getInt16(q + 2, true) / 7000; pos2[i * 3 + 2] = ov.getInt16(q + 4, true) / 7000;
@@ -646,7 +666,7 @@ function readFigure(buf, offer, fall) {
       bri[i] = shade(x, y, part, chord); prt[i] = part;
       i++;
     }
-    return { pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3), pos2: pos2 && pos2.subarray(0, i * 3), nor2: nor2 && nor2.subarray(0, i * 3), pos3: pos3 && pos3.subarray(0, i * 3), nor3: nor3 && nor3.subarray(0, i * 3), pos4: pos4 && pos4.subarray(0, i * 3), nor4: nor4 && nor4.subarray(0, i * 3) };
+    return { idx: idx.subarray(0, i), pos: pos.subarray(0, i * 3), rnd: rnd.subarray(0, i * 4), bri: bri.subarray(0, i), prt: prt.subarray(0, i), nor: nor && nor.subarray(0, i * 3), pos2: pos2 && pos2.subarray(0, i * 3), nor2: nor2 && nor2.subarray(0, i * 3), pos3: pos3 && pos3.subarray(0, i * 3), nor3: nor3 && nor3.subarray(0, i * 3), pos4: pos4 && pos4.subarray(0, i * 3), nor4: nor4 && nor4.subarray(0, i * 3) };
   };
   // thinner toward the feet and the fingertips
   const thin = (y, part, low) => (1 - 0.35 * low * low) * (part === 2 && y < 0.2 ? 0.9 : 1);
@@ -658,11 +678,17 @@ function readFigure(buf, offer, fall) {
 function loadFigure() {
   const url = new URL('../assets/hero/figure.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url);
   const offerUrl = new URL('../assets/hero/figure_offer.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url);
-  const offer = fetch(offerUrl).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  const getOffer = () => fetch(offerUrl).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  // with the intro, everything loads during the loading screen as before; otherwise the offer pose comes later
+  const early = intro.wanted && !reduced;
+  const offer = early ? getOffer() : Promise.resolve(null);
   // the falling pose (2.2 MB) is only fetched when the intro will actually play
   const fall = !(intro.wanted && !reduced) ? Promise.resolve(null) : fetch(new URL('../assets/hero/figure_fall.bin?v=' + (window.HALO_VERSION || '3.6.0'), import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
   fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then(buf => Promise.all([offer, fall]).then(([ob, fb]) => { const f = readFigure(buf, ob, fb); intro.ready = !!fb; loadSky(); addBody(f.body, f.drift, f.rim); }))
+    .then(buf => Promise.all([offer, fall]).then(([ob, fb]) => {
+      const f = readFigure(buf, ob, fb); intro.ready = !!fb; loadSky(); addBody(f.body, f.drift, f.rim);
+      if (!early) setTimeout(() => getOffer().then(applyOffer), 1200);
+    }))
     .catch(() => {
       // fall back to the built-in body
       shoulder.value = 2.7;
@@ -766,7 +792,9 @@ function resize() {
 // between them (uSway) so the limbs move. Sky: blender/sky_scene.py → assets/intro/sky.webp, a tall plate on a
 // plane far behind him that scrolls up. Any click, key, wheel or touch skips to the crash.
 const FALL_S = 7.4;
-const intro = { wanted: !!window.__booting && !/[?&](nointro|mock)\b/.test(location.search), ready: false, on: false, t0: 0, crashAt: 0, el: null, last: 0, tau: 0, sky: null, hid: null };
+let introSeen = false; try { introSeen = !!localStorage.getItem('vault.intro'); } catch (e) { /* private mode */ }
+// the fall plays once per device (and never with ?nointro / ?mock); ?intro forces it for testing
+const intro = { wanted: !!window.__booting && (/[?&]intro\b/.test(location.search) || (!introSeen && !/[?&](nointro|mock)\b/.test(location.search))), ready: false, on: false, t0: 0, crashAt: 0, el: null, last: 0, tau: 0, sky: null, hid: null };
 // how fast time runs at second s of the fall: full speed, ease into slow motion, ramp up for the impact
 function fallRate(s) {
   const k = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -831,6 +859,7 @@ function skipEv(e) {
 }
 const SKIP_EVS = ['wheel', 'keydown', 'pointerdown', 'touchmove'];
 function startIntro() {
+  try { localStorage.setItem('vault.intro', '1'); } catch (e) { /* private mode */ }
   if (intro.on) return;
   intro.el = introDom(); if (!intro.el) { formStart = performance.now() + 250; return; }
   intro.on = true; intro.t0 = performance.now(); intro.crashAt = 0; intro.tau = 0; intro.last = 0;

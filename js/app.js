@@ -417,8 +417,8 @@
     { k: 'The proof', t: 'Prove it with<br>a live photo.', p: 'Each day you get a random challenge, like holding up three fingers. Two minutes, camera only. Friends can call a proof rigged.',
       d: [['Window', '2 min'], ['Uploads', 'None'], ['Judges', 'Friends']] },
     { k: 'The credits', t: 'Win your day,<br>win their credits.', p: 'Each day you go up against one friend. Finish your habits while they miss theirs and you take their credits: 50 to 200 a habit, by how hard it is. Fewest credits at the end loses.',
-      d: [['Stake', '10 a day'], ['Rival', 'New daily'], ['Money', 'None']] },
-    { k: 'The stakes', t: 'Last place<br>pays up.', p: 'Before the campaign starts, your group sets the stakes. Last place cooks Sunday dinner.', end: true },
+      d: [['Per habit', '50–200'], ['Rival', 'New daily'], ['Money', 'None']] },
+    { k: 'The forfeit', t: 'Last place<br>pays up.', p: 'Before the campaign starts, your group picks the forfeit. Last place cooks Sunday dinner.', end: true },
   ];
   const BRAND_MARK = `<svg class="vmark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11.6l8 4.7 8-4.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 17.6l8 4.7 8-4.7" fill="none" stroke="#ff5a45" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
   const BRAND_LOCKUP = `<span class="hm-icon">${BRAND_MARK}</span><span class="hm-word"><svg class="hm-wm" viewBox="0 0 606 100" fill="currentColor" aria-hidden="true"><g transform="translate(0 0)"><path class="wm-l" d="M0 0H25L50 70L75 0H100L63 100H37Z"/></g><g transform="translate(130 0)"><path class="wm-l" d="M37 0H63L100 100H75L50 30L25 100H0Z"/></g><g transform="translate(260 0)"><path class="wm-l" d="M0 0H24V60Q24 76 40 76H60Q76 76 76 60V0H100V62Q100 100 62 100H38Q0 100 0 62Z"/></g><g transform="translate(390 0)"><path class="wm-l" d="M0 0H24V76H86V100H0Z"/></g><g transform="translate(506 0)"><path class="wm-l" d="M0 0H100V24H62V100H38V24H0Z"/></g></svg></span>`;
@@ -438,6 +438,8 @@
       <p class="halo-mark" role="img" aria-label="Vault">${BRAND_LOCKUP}</p>
       <div class="halo-copy hs-0">
         <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
+        ${story ? `<p class="halo-pitch">Daily habit challenges with friends. Prove it with a live photo. Last place does the forfeit.</p>
+        <div class="halo-now"><button class="halo-btn" ${cta}>${label}</button><a class="halo-link" href="#/leagues/example">See a live demo</a></div>` : ''}
       </div>
       ${inner}
     </section>`;
@@ -505,7 +507,6 @@
     Storage.save(state);
     ui.lgMode = null; cloud.current = null;
     // first time through: straight into the demo league and its walkthrough
-    if (!demoSeen()) { markDemo(); ui.demoTour = true; go('#/leagues/example'); window.scrollTo({ top: 0 }); return; }
     setTab('league');
     window.scrollTo({ top: 0 });
     playIntro(); // the cinematic reveal, straight after the setup questions
@@ -728,7 +729,8 @@
   function stgLog(msg) { (ui.stgEv = ui.stgEv || []).push({ t: new Date(), msg }); if (ui.stgEv.length > 6) ui.stgEv.shift(); }
   function stgLines() {
     const n = state.bets.length, nm = (state.settings.name || '').trim();
-    const base = ['&lt;INITIALIZING...&gt;', 'PLEASE WAIT', '&lt;LOCK_READY&gt;', `PROFILE // ${nm ? esc(nm) : 'NO NAME'}`,
+    const ver = ((document.querySelector('script[src*="js/app.js"]') || {}).src || '').match(/v=([\d.]+)/);
+    const base = [`VERSION // ${ver ? ver[1] : '—'}`, `PROFILE // ${nm ? esc(nm) : 'NO NAME'}`,
       `SOUND // ${state.settings.sound !== false ? 'ON' : 'OFF'}`, `SOLO_GOALS // ${n} ON DEVICE`, 'CAMPAIGNS // SAVED ONLINE'];
     const ev = (ui.stgEv || []).map(e => `${String(e.t.getHours()).padStart(2, '0')}:${String(e.t.getMinutes()).padStart(2, '0')} ${esc(e.msg)}`);
     return base.concat(ev);
@@ -1741,7 +1743,6 @@
     const prevTab = ui.tab;
     ui.tab = r.tab; ui.roomId = r.id || null; ui.roomSub = r.sub || null;
     // first time anyone opens Leagues: walk them through the demo campaign
-    if (r.tab === 'leagues' && !demoSeen()) { markDemo(); ui.demoTour = true; history.replaceState(null, '', '#/leagues/example'); ui.tab = 'room'; ui.roomId = 'example'; }
     if (r.tab === 'join') {
       if (cloud.joinCode !== r.code) { cloud.joinCode = r.code; cloud.preview = null; cloud.preview2 = null; cloud.previewErr = null; ui.jp = null; if (cloud.ready) loadPreview(); }
     } else if (prevTab === 'join') { cloud.joinCode = null; }
@@ -2572,15 +2573,10 @@
       ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. Open it to talk. If a proof looks fake, the group can vote it rigged and it stops counting.'],
     ],
     demo: [
-      ['.rd', 'Welcome to The Inner Circle', 'A demo campaign with 8 players, halfway through 28 days. Every peak is a player and its height is how disciplined they have been. This is what a good campaign looks like.'],
-      ['.rd-stage', 'One peak per player', 'Peaks grow each day a player clears every habit and shrink when they miss. Your peak is red. Tap any name for their stats.'],
-      ['.rd-lb', 'The leaderboard', 'Your rank lives here. Open it for the full standings.'],
-      ['.rd-today', 'Today\'s tasks', 'Your list for today. Open it to see each habit, what it is worth and what is left. Prove each one with a live photo before midnight.'],
-      ['.rd2-trend', 'Credits over time', 'Credits are the score. Clear your list and you gain; miss one habit and you lose. Most credits at the end wins.'],
+      ['.rd-stage', 'One peak per player', 'A demo campaign: 8 players, halfway through 28 days. Each peak is a player; it grows on days they clear every habit and shrinks when they miss. Yours is red.'],
+      ['.rd-today', 'Today\'s tasks', 'Your list for today. Prove each habit with a live photo before midnight.'],
       ['.rd2-you', 'Your matchup', () => `One rival a day. ${creditScale()} Clear yours while they miss and their credits are yours.`],
-      ['.rd2-mu', 'Everyone today', 'Every pair in the campaign, filling up as habits get proved.'],
-      ['.rd-lounge', 'The lounge', 'Proof photos and chat land here. If a proof looks fake, the group votes it rigged and it stops counting.'],
-      ['.rd-help', 'Ready for your own?', 'Tap How it works any time for a refresher. When you\'re ready, start a campaign and invite your friends.'],
+      ['.rd-help', 'Ready for your own?', 'How it works replays this any time. When you\'re ready, start a campaign and invite your friends.'],
     ],
     lobby: [
       ['.rd-steps', 'Getting started', 'Your checklist. Finish each step and the campaign is ready to go.'],
@@ -2634,6 +2630,7 @@
   function demoSeen() { try { return !!localStorage.getItem('vault.demo2'); } catch (e) { return true; } }
   function markDemo() { try { localStorage.setItem('vault.demo2', '1'); } catch (e) { /* private mode */ } }
   function maybeTour() {
+    if (ui.roomId === EXAMPLE_ID && !demoSeen() && !ui.roomSub && app.querySelector('.rd')) { markDemo(); ui.demoTour = true; }
     if (ui.roomId === EXAMPLE_ID && ui.demoTour && !ui.roomSub && app.querySelector('.rd')) {
       ui.demoTour = false; clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour) startTour('demo'); }, 1800); return;
     }
@@ -2961,9 +2958,9 @@
     };
     const mine = v.provedToday(myId, day), done = mine.length === meM(v).habits.length;
     const theirs = opp ? v.provedToday(opp, day).length === mm(opp).habits.length : false;
-    const status = !opp ? (done ? 'Bye day, cleared. Your stake is safe.' : 'Bye day. Clear your habits to keep your stake.')
-      : done && theirs ? 'Both cleared. Both stakes double.' : done ? `You've cleared. If ${nameOf(opp)} misses, their ${League.STAKE} credits are yours.`
-      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} credits to them.` : `${League.STAKE} credits each on the line. Clear every habit to win the hand.`;
+    const status = !opp ? (done ? 'Bye day, cleared. Your credits are safe.' : 'Bye day. Clear your habits to keep your credits.')
+      : done && theirs ? 'Both cleared. You both gain.' : done ? `You've cleared. If ${nameOf(opp)} misses, their ${League.STAKE} credits are yours.`
+      : theirs ? `${nameOf(opp)} has cleared. Finish yours or lose ${League.STAKE} credits to them.` : `${League.STAKE} credits each on the line. Clear every habit to win the day.`;
     const reel = opp ? `<div class="mu-reel ${played ? 'static' : 'spin'}" data-reel${played ? '' : ` data-skip="${Math.min(spunMs, 2400)}" style="--skip:-${Math.min(spunMs, 2400)}ms"`}>
         <div class="mu-side">${strip(myId, 'me')}<strong>You</strong><span class="mu-prog num">${prog(myId)} proved</span></div>
         <div class="mu-vs display">vs</div>
@@ -3235,7 +3232,7 @@
       case 'retake': ui.sheet.shot = null; ui.sheet.shotAt = null; render(); break;
       case 'flip-cam': Camera.flip(); render(); break;
 
-      case 'cancel-bet': tryRun(() => Core.cancelBet(state, btn.dataset.id, now()), 'Cancelled. Stake returned.'); break;
+      case 'cancel-bet': tryRun(() => Core.cancelBet(state, btn.dataset.id, now()), 'Cancelled. Credits returned.'); break;
       case 'extend-bet': tryRun(() => Core.extendBet(state, btn.dataset.id, now()), 'Deadline pushed back 24 hours. Grace token spent.'); break;
       case 'dismiss-away': ui.away = []; render(); break;
       case 'template': {
@@ -3286,7 +3283,7 @@
       case 'av-owner-fold': { const sh = localStorage.getItem('vault.owner.shut') === '1'; localStorage.setItem('vault.owner.shut', sh ? '0' : '1'); render(); } break;
       case 'av-real': if (ownerOK) { ui.avLv = null; ui.avDemo = false; av.played = true; av.info = null; avLoad(true); render(); } break;
       case 'av-sex': { const st = avStore(); st.sex = btn.dataset.sex; avSave(st); if (window.Avatar) window.Avatar.set({ sex: st.sex }); render(); break; }
-      case 'hero-start': if (!demoSeen()) { markDemo(); ui.demoTour = true; growInto(btn, '#/leagues/example'); } else growInto(btn, '#/leagues/new'); break;
+      case 'hero-start': growInto(btn, '#/leagues/new'); break;
       case 'tour-own': endTour(); go('#/leagues/new'); break;
       case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
       case 'cf-unit': { const c = ui.cf; c.unit = btn.dataset.u; const [lo, hi] = DUR[c.unit]; c.n = Math.min(hi, Math.max(lo, c.n)); ui.noStagger = true; render(); break; }

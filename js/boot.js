@@ -262,7 +262,9 @@
 
   // ---------- timing ----------
   // the screen always plays in full (it's part of the site, not a wait), and stays longer only if the hero isn't ready
-  const SHOW = reduced ? 900 : 5600, MAX = 12000;
+  // first visit plays the full show; returning visitors get a short version (~2.2 s) so the site isn't a wait
+  let back = false; try { back = !!localStorage.getItem('vault.booted'); localStorage.setItem('vault.booted', '1'); } catch (e) { /* private mode */ }
+  const SHOW = reduced ? 900 : back ? 2200 : 5600, MAX = back ? 6000 : 12000;
   const t0 = performance.now();
   const stats = window.__bootStats = { frames: 0, slow: 0, worst: 0, at: [] };
   let clock = 0, ready = false, prog = 0, leaving = false, last = t0, raf = 0;
