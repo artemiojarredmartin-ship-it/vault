@@ -15,6 +15,9 @@ const small = Math.min(screen.width, screen.height) < 700;
 const MAXP = 16;
 const CREAM = new THREE.Color('#f7f2e8'), HOT = new THREE.Color('#ff3b2f');
 
+// label widths are re-measured once the custom font has loaded (measured early they came out too narrow, so edge tags didn't flip)
+let fontsOk = false; if (document.fonts) document.fonts.ready.then(() => { fontsOk = true; });
+
 // ---------- tiny seeded noise (CPU, built once per data shape) ----------
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -358,8 +361,8 @@ function draw(R, t) {
       const boxes = [];
       pts.slice().sort((a, b) => a.y - b.y).forEach(o => {
         const el = R.tagEls[o.i]; if (!el) return;
-        if (!el._w) { const bw = el.querySelector('b'), ew = el.querySelector('em'); el._w = Math.max(bw ? bw.offsetWidth : 0, ew ? ew.offsetWidth : 0) || 80; }
-        const flip = o.x + 10 + el._w > R.w - 6;
+        if (!el._w || el._wf !== fontsOk) { el._wf = fontsOk; const bw = el.querySelector('b'), ew = el.querySelector('em'); el._w = Math.max(bw ? bw.offsetWidth : 0, ew ? ew.offsetWidth : 0) || 80; }
+        const flip = o.x + 10 + el._w > R.w - 16;
         const x0 = flip ? o.x - 10 - el._w : o.x + 10, x1 = x0 + el._w;
         let lift = 0;
         for (let k = 0; k < 4; k++) {
