@@ -43,8 +43,8 @@
       for (const w2 of words) { const t = line ? line + ' ' + w2 : w2; if (ctx.measureText(t).width > c.width - 32 && line) { lines.push(line); line = w2; } else line = t; }
       if (line) lines.push(line);
       const bh = lines.length * (fs + 6) + 14;
-      ctx.fillStyle = 'rgba(10,40,28,.72)'; ctx.fillRect(0, 0, c.width, bh);
-      ctx.fillStyle = '#f6dc97'; lines.forEach((l, i) => ctx.fillText(l, 16, 8 + fs + i * (fs + 6)));
+      ctx.fillStyle = 'rgba(0,0,0,.66)'; ctx.fillRect(0, 0, c.width, bh);
+      ctx.fillStyle = '#f3ead2'; lines.forEach((l, i) => ctx.fillText(l, 16, 8 + fs + i * (fs + 6)));
     }
     // stamp
     const label = `${code}  ${new Date().toLocaleString()}`;

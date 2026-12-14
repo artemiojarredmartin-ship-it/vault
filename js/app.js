@@ -1070,7 +1070,7 @@
   // catches up: reload the open campaign when it comes back to the front, and once a minute check if the day turned
   let wakeDay = null, wakeAt = 0;
   function wakeCheck(force) {
-    if (!cloud.current || !cloud.data || !cloud.data.league || document.visibilityState !== 'visible') return;
+    if (!cloud.current || cloud.current === 'mock' || cloud.current === 'example' || !cloud.data || !cloud.data.league || document.visibilityState !== 'visible') return;
     const d = Cloud.today(cloud.data.league);
     if (force || d !== wakeDay) { wakeDay = d; if (Date.now() - wakeAt > 5000) { wakeAt = Date.now(); refreshLeague(); } }
   }
@@ -1733,6 +1733,7 @@
     if ((m = /^\/leagues\/([0-9a-f-]{36}|example)\/today$/.exec(h))) return { tab: 'room', id: m[1], sub: 'today' };
     if ((m = /^\/leagues\/([0-9a-f-]{36})$/.exec(h))) return { tab: 'room', id: m[1] };
     if (h === '/leagues/mock' && MOCK) return { tab: 'room', id: 'mock' };
+    if (h === '/leagues/mock/today' && MOCK) return { tab: 'room', id: 'mock', sub: 'today' };
     if (h === '/leagues/example') return { tab: 'room', id: 'example' };
     if (h === '/leagues') return { tab: 'leagues' };
     if (h === '' || h === '/' || h === 'league') return { tab: 'league' };

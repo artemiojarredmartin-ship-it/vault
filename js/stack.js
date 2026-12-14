@@ -257,7 +257,10 @@ function overlay(dt) {
   const ox = gr.left - sr.left, oy = gr.top - sr.top;
   sect.querySelectorAll('.stk-lab').forEach(el => {
     const i = Number(el.dataset.i), p = toScreen(-W / 2, PY[i] - 0.1, D / 2);
-    el.style.left = (ox + p.x) + 'px'; el.style.top = (oy + p.y) + 'px';
+    // keep the label (drawn to the LEFT of its plane) inside the screen on narrow phones
+    const key = el.className + el.textContent.length;
+    if (el._k !== key) { el._k = key; el._w = el.offsetWidth; }
+    el.style.left = Math.max(ox + p.x, el._w + 22 - sr.left) + 'px'; el.style.top = (oy + p.y) + 'px';
     el.style.setProperty('--in', planes[i] ? Math.min(1, planes[i].m.uniforms.uIntro.value * 1.4).toFixed(3) : 1);
   });
   const lead = sect.querySelector('.stk-lead'), panel = sect.querySelector('.stk-panel');
