@@ -1806,7 +1806,7 @@
   const av = { full: {}, loading: false, at: 0, info: null };
   // OWNER PREVIEW: only the owner can preview levels, level-ups and the demo player. Unlock once per device with
   // ?owner=<private key> (only its SHA-256 is in this file; the key itself is kept on that device). ?owner=off locks again.
-  const OWNER_HASH = 'aa5bc0f016b5e70ce9043c73fe34ed778c8bef59f045e1fb9c392d0be7d68f96';
+  const OWNER_HASH = 'f6bc323030beb3c688dfeddfd37e1c189432d5d7954b09fedb7037bdd5653b10';
   let ownerOK = false;
   const sha256 = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
   (async () => {
