@@ -33,6 +33,7 @@ function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v 
 const VERT = /* glsl */`
 uniform float uH[${MAXP}];
 uniform float uTime, uGrow, uSize, uScale, uYou, uTop;
+uniform vec2 uEdge;   // board ground half-size; dots fade out toward its rims so no hard edge or corner shows (0 = off)
 attribute float aBase, aRand, aSpray, aLit;
 attribute vec2 aPeak, aShape;
 attribute vec3 aCol;
@@ -53,6 +54,7 @@ void main(){
   float lift = clamp(y / uTop, 0.0, 1.0);
   vB = (0.3 + 0.7 * pow(lift, 0.6)) * (0.45 + 0.75 * aLit);
   vA = (aSpray > 0.0 ? 0.35 : 1.0) * (0.72 + 0.28 * sin(uTime * 1.7 + aRand * 60.0));
+  if (uEdge.x > 0.0) vA *= smoothstep(0.0, 0.3, 1.0 - abs(position.x) / uEdge.x) * smoothstep(0.0, 1.8, uEdge.y - abs(position.z));
   vYou = (float(i0) == uYou ? aShape.x : 0.0) + (float(i1) == uYou ? aShape.y : 0.0);
   vYou = clamp(vYou * 1.6, 0.0, 1.0);
   vCol = aCol;
@@ -86,7 +88,7 @@ function create(kind) {
   R.mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uH: { value: R.hCur }, uTime: { value: 0 }, uGrow: { value: reduced ? 1 : 0 }, uSize: { value: kind === 'board' ? 0.019 : 0.015 },
-      uScale: { value: 1 }, uYou: { value: -1 }, uTop: { value: 5 }, uFade: { value: 1 }, uUseCol: { value: kind === 'trend' ? 1 : 0 }, uCream: { value: CREAM }, uHot: { value: HOT } }
+      uScale: { value: 1 }, uYou: { value: -1 }, uTop: { value: 5 }, uEdge: { value: new THREE.Vector2(0, 0) }, uFade: { value: 1 }, uUseCol: { value: kind === 'trend' ? 1 : 0 }, uCream: { value: CREAM }, uHot: { value: HOT } }
   });
   if (kind === 'trend') {
     R.canvas.addEventListener('pointermove', (e) => hoverLane(R, pickLane(R, e.clientX, e.clientY)));
@@ -163,7 +165,9 @@ function buildBoard(R, peaks) {
   });
   // the range keeps its density; the ground now runs edge to edge, with extra dots for the extra width
   const X0 = span / 2 + 1.5, X = Math.max(X0, floorHalf(R, span)), Z = 4.2;
-  R.floorFor = X;
+  // the ground fades out a little past the outer peaks: far-off floor dots used to pile up into a bright line near the
+  // horizon and the floor's corners swung in and out of view with the camera sway (the "glitching corners")
+  R.floorFor = X; R.mat.uniforms.uEdge.value.set(Math.min(X, n > 1 ? half * 1.24 + 1.5 : span / 2 + 3), Z);
   const N0 = small ? 70000 : 170000, NP = Math.round(N0 * 0.66), NF = Math.min(Math.round(N0 * 0.48 * X / X0), small ? 110000 : 260000), N = NP + NF;
   const pos = new Float32Array(N * 3), base = new Float32Array(N), rnd = new Float32Array(N), spray = new Float32Array(N),
     pk = new Float32Array(N * 2), sh = new Float32Array(N * 2), lt = new Float32Array(N);

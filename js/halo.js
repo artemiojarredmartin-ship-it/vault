@@ -793,8 +793,11 @@ function resize() {
 // plane far behind him that scrolls up. Any click, key, wheel or touch skips to the crash.
 const FALL_S = 7.4;
 let introSeen = false; try { introSeen = !!localStorage.getItem('vault.intro'); } catch (e) { /* private mode */ }
-// the fall plays once per device (and never with ?nointro / ?mock); ?intro forces it for testing
-const intro = { wanted: !!window.__booting && (/[?&]intro\b/.test(location.search) || (!introSeen && !/[?&](nointro|mock)\b/.test(location.search))), ready: false, on: false, t0: 0, crashAt: 0, el: null, last: 0, tau: 0, sky: null, hid: null };
+// THE FALL intro is switched OFF for the first test release (owner's call, Dec 2026). All its code and assets stay;
+// the full version lives on branch keep/fall-intro (tag fall-intro-kept). Set FALL_INTRO = true to bring it back
+// (it then plays once per device). ?intro still forces it for testing.
+const FALL_INTRO = false;
+const intro = { wanted: !!window.__booting && (/[?&]intro\b/.test(location.search) || (FALL_INTRO && !introSeen && !/[?&](nointro|mock)\b/.test(location.search))), ready: false, on: false, t0: 0, crashAt: 0, el: null, last: 0, tau: 0, sky: null, hid: null };
 // how fast time runs at second s of the fall: full speed, ease into slow motion, ramp up for the impact
 function fallRate(s) {
   const k = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

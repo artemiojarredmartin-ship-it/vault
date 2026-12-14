@@ -243,6 +243,7 @@
     if (!anyOpen && (sheetTop != null || panelWasOpen) && ui.opener) { const n = document.querySelector(ui.opener); if (n) n.focus({ preventScroll: true }); ui.opener = null; }
     const w = state.wallet.credits;
     document.getElementById('wallet-pill').innerHTML = `${chipIco()}<span class="num" data-count="${w}" data-count-key="hdr">${fmtCredits(w)}</span>`;
+    document.getElementById('wallet-pill').setAttribute('aria-label', `${fmtCredits(w)} solo credits`);
     const r = Core.rank(state);
     if (ui.lastLevel && r.level > ui.lastLevel) { toast(`Rank up: ${r.name}`, 'win'); Sfx.rankUp(); }
     ui.lastLevel = r.level;
@@ -1040,7 +1041,7 @@
     return p;
   }
   async function cloudDo(fn, ok) {
-    if (cloud.busy) return null;
+    if (cloud.busy) { toast('One moment, still saving…'); return null; }
     cloud.busy = true;
     try { const r = await fn(); if (ok) toast(ok, 'win'); return r; }
     catch (err) { toast(err.message, 'lock'); return null; }
@@ -1064,6 +1065,17 @@
     } catch (err) { cloud.loadErr = /JSON object|0 rows|no rows/i.test(err.message) ? 'This campaign doesn’t exist, or you’re not in it.' : err.message; cloud.data = null; }
     if ((ui.tab === 'room') && !(ui.sheet && ui.sheet.kind === 'prove-league')) render();
   }
+
+  // an open tab or home-screen app that sat in the background (realtime sleeps on iPhone) or crossed midnight
+  // catches up: reload the open campaign when it comes back to the front, and once a minute check if the day turned
+  let wakeDay = null, wakeAt = 0;
+  function wakeCheck(force) {
+    if (!cloud.current || !cloud.data || !cloud.data.league || document.visibilityState !== 'visible') return;
+    const d = Cloud.today(cloud.data.league);
+    if (force || d !== wakeDay) { wakeDay = d; if (Date.now() - wakeAt > 5000) { wakeAt = Date.now(); refreshLeague(); } }
+  }
+  document.addEventListener('visibilitychange', () => { wakeCheck(true); if (document.visibilityState === 'visible' && ui.sheet && !ui.sheet.shot && document.getElementById('cam') && !Camera.live()) render(); });
+  setInterval(() => wakeCheck(false), 60 * 1000);
 
   function league() {
     if (ui.lgMode === 'demo') return lg ? demoLeague() : leagueSetup();
@@ -1798,6 +1810,7 @@
   let ownerOK = false;
   const sha256 = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
   (async () => {
+    await Promise.resolve();   // let the rest of this file load first: rendering earlier hit names not yet defined (avEligible, GLASS_TABS)
     try {
       const sp = new URLSearchParams(location.search), given = sp.get('owner');
       if (given != null) {
@@ -2495,19 +2508,30 @@
     </dl><p class="rd-note">${creditScale()}</p>`;
   }
   const creditScale = () => `Each habit is worth credits by level: ${[1, 2, 3, 4].map(l => `${Content.LEVEL_NAMES[l]} ${League.LEVEL_CREDITS[l]}`).join(' · ')}.`;
+  // when today ends in the campaign's time zone (the server closes each day at the campaign's midnight, not the phone's)
+  function dayEnd(tz) {
+    const t = now();
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(t)).map(x => [x.type, +x.value]));
+      const off = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(t / 1000) * 1000;
+      return Date.UTC(p.year, p.month - 1, p.day + 1) - off;
+    } catch (e) { const m = new Date(t); m.setHours(24, 0, 0, 0); return m.getTime(); }
+  }
+  // " (9:00 PM your time)" when the campaign's midnight isn't the phone's midnight
+  const yourTime = (ms) => { const d = new Date(ms); return d.getHours() || d.getMinutes() ? ` (${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} your time)` : ''; };
   // the one thing to do today, right under the poster
   function todayBar(v, nameOf) {
     const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
     const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
     const mine = v.provedToday(myId, day), habits = meM(v).habits, left = habits.filter(h => !mine.includes(h.id));
-    const mid = new Date(now()); mid.setHours(24, 0, 0, 0);
+    const mid = new Date(dayEnd(v.tz));
     const next = left[0];
     const head = !left.length ? (opp ? `All done for today. Now it's on ${nameOf(opp)}.` : 'All done for today. Your credits are safe.')
       : opp ? `Prove ${left.length === habits.length ? 'your' : `${left.length} more`} ${plural(left.length, 'habit').replace(/^\d+ /, '')} to beat ${nameOf(opp)} today`
       : `Bye day. Prove ${left.length === habits.length ? 'your' : `${left.length} more`} ${plural(left.length, 'habit').replace(/^\d+ /, '')} to keep your credits`;
     return `<section class="rd-today" aria-label="Today">
       <div class="rt-dots" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
-      <div class="rt-txt"><strong>${head}</strong><span>On the line today <b class="num">${v.stake[myId]}</b> cr${opp ? `, ${nameOf(opp)} <b class="num">${v.stake[opp]}</b>` : ''}. Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
+      <div class="rt-txt"><strong>${head}</strong><span>On the line today <b class="num">${v.stake[myId]}</b> cr${opp ? `, ${nameOf(opp)} <b class="num">${v.stake[opp]}</b>` : ''}. Day ${v.day + 1} closes in <b class="num" data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>${yourTime(mid.getTime())}. ${left.length ? 'Each habit needs a live photo.' : 'Results settle at midnight.'}</span></div>
       <a class="rd-start rt-go" href="#/leagues/${esc(v.id)}/today">Today's tasks${left.length ? ` <span class="num">${habits.length - left.length}/${habits.length}</span>` : ' ✓'}</a>
     </section>`;
   }
@@ -2518,7 +2542,7 @@
     const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
     const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
     const habits = meM(v).habits, mine = v.provedToday(myId, day), nDone = habits.filter(h => mine.includes(h.id)).length;
-    const mid = new Date(now()); mid.setHours(24, 0, 0, 0);
+    const mid = new Date(dayEnd(v.tz));
     const oppM = opp && v.members.find(m => m.id === opp), oppDone = opp ? v.provedToday(opp, day).length : 0;
     const all = nDone === habits.length;
     const items = habits.map((h, i) => {
@@ -2531,9 +2555,9 @@
     return `<div class="tk">
       <a class="rd-back" href="#/leagues/${esc(v.id)}">${ICON.back}<span>${esc(v.name)}</span></a>
       <header class="tk-head">
-        <p class="tk-eyebrow num">Day ${day + 1} / ${v.days} · closes in <b data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b></p>
+        <p class="tk-eyebrow num">Day ${day + 1} / ${v.days} · closes in <b data-countdown="${mid.getTime()}" data-label="">${fmtDur(mid.getTime() - now())}</b>${yourTime(mid.getTime())}</p>
         <h1 class="tk-title">Today's tasks</h1>
-        <p class="tk-sub">${all ? 'All done. Your credits are safe for today.' : `${nDone} of ${habits.length} done. Prove each one with a live photo before midnight.`}</p>
+        <p class="tk-sub">${all ? 'All done. Your credits are safe for today.' : `${nDone} of ${habits.length} done. Prove each one with a live photo before the day closes${yourTime(mid.getTime())}.`}</p>
         <div class="tk-bar" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
       </header>
       <ol class="tk-list">${items}</ol>
@@ -3226,7 +3250,9 @@
         const target = sheetTarget(ui.sheet);
         const ch = target.challenge;
         if (!ch || now() > ch.expiresAt) { toast('Time ran out. Draw a new challenge.', 'lock'); render(); break; }
-        ui.sheet.shot = Camera.capture(v, target.proofCode, ch.text); ui.sheet.shotAt = now();
+        try {
+          ui.sheet.shot = Camera.capture(v, target.proofCode, ch.text); ui.sheet.shotAt = now();
+        } catch (err) { toast(err.message, 'lock'); if (!Camera.live()) render(); break; }
         Camera.stop(); Sfx.chip(); render(); break;
       }
       case 'retake': ui.sheet.shot = null; ui.sheet.shotAt = null; render(); break;
@@ -3416,7 +3442,9 @@
         const v2 = document.getElementById('cam'); if (!v2) break;
         const s2 = ui.sheet;
         if (!s2.ch || Date.now() > s2.ch.expiresAt) { toast('Time ran out. Draw a new challenge.', 'lock'); render(); break; }
-        s2.shot = Camera.capture(v2, (cloud.data && cloud.data.league.code) || '', s2.ch.text); s2.shotAt = Date.now();
+        try {
+          s2.shot = Camera.capture(v2, (cloud.data && cloud.data.league.code) || '', s2.ch.text); s2.shotAt = Date.now();
+        } catch (err) { toast(err.message, 'lock'); if (!Camera.live()) render(); break; }
         Camera.stop(); Sfx.chip(); render(); break;
       }
       case 'cl-vote': cloudDo(() => Cloud.vote(btn.dataset.id, btn.dataset.fake === '1'), btn.dataset.fake === '1' ? 'Flagged as rigged. The campaign decides.' : 'Voted legit.').then(refreshLeague); break;
@@ -3733,6 +3761,9 @@
       }
       case 'cloud-proof': {
         const s2 = ui.sheet;
+        if (cloud.data && cloud.data.league && Cloud.today(cloud.data.league) !== s2.day) {
+          ui.sheet = null; Camera.stop(); toast('A new day started. Here is today\'s list.', 'lock'); refreshLeague(); render(); break;
+        }
         cloudDo(() => Cloud.postProof(s2.league, s2.habit, s2.day, s2.ch && s2.ch.text, s2.shot)).then(id => {
           if (!id) { render(); return; }
           ui.sheet = null; Camera.stop();
@@ -3769,6 +3800,8 @@
     applyRoute();
     window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', window.scrollY > 40), { passive: true });
     playIntro(); // first visit and returning visits both open on the film
+    // a new version never reloads the page while someone is taking a proof photo, writing or saving: it waits until they're done
+    function safeReload() { if (ui.sheet || cloud.busy || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) setTimeout(safeReload, 2000); else location.reload(); }
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
         reg.update();
@@ -3781,7 +3814,7 @@
       // when a new version takes over, reload once so the page shows it straight away
       let swReloaded = false;
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !swReloaded) { swReloaded = true; location.reload(); } });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !swReloaded) { swReloaded = true; safeReload(); } });
     }
     // belt and braces: ask the server which version is live; if this page is older, wipe the saved copy and reload once
     (function freshCheck() {
@@ -3796,7 +3829,7 @@
         Promise.all([
           'caches' in window ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : null,
           navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.update().catch(() => {})))) : null
-        ]).finally(() => location.reload());
+        ]).finally(() => safeReload());
       }).catch(() => {});
       run();
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });

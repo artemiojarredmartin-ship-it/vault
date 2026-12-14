@@ -28,6 +28,8 @@
   }
 
   // Restore the saved session (no network sign-up). Returns the profile or null.
+  // trim to n characters without splitting an emoji in half
+  const cut = (t, n) => Array.from(t.trim()).slice(0, n).join('');
   async function restore() {
     const { data } = await client().auth.getSession();
     user = data.session ? data.session.user : null;
@@ -39,7 +41,7 @@
 
   // First time: guest account + display name. No email needed.
   async function signUp(name) {
-    name = String(name || '').trim().slice(0, 30);
+    name = cut(String(name || ''), 30);
     if (!name) throw new Error('Pick a name your friends will recognize.');
     if (!user) user = check(await client().auth.signInAnonymously()).user;
     const color = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -47,13 +49,13 @@
     return profile;
   }
   async function rename(name) {
-    profile = check(await client().from('profiles').update({ name: String(name).trim().slice(0, 30) }).eq('id', user.id).select().single());
+    profile = check(await client().from('profiles').update({ name: cut(String(name), 30) }).eq('id', user.id).select().single());
     return profile;
   }
 
   // habits: [{ title, chips }] — chips must add up to 10 (checked again on the server)
   const habitsJson = (list) => list.filter(h => h && String(h.title || '').trim()).slice(0, 3)
-    .map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: String(h.title).trim().slice(0, 60), chips: Math.max(1, Math.round(Number(h.chips) || 0)) }));
+    .map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: cut(String(h.title), 60), chips: Math.max(1, Math.round(Number(h.chips) || 0)) }));
   const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'; } catch (e) { return 'America/New_York'; } };
 
   async function createLeague({ name, tier, weeks, habits }) {
@@ -71,7 +73,7 @@
     return rows.map(r => r.leagues).filter(Boolean).sort((a, b) => String(b.starts_on || '9').localeCompare(String(a.starts_on || '9')));
   }
   // v3 leagues: any length, N habits from the catalog, creator-set stakes.
-  const pickedJson = (list) => list.map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: String(h.title).trim().slice(0, 60), cat: h.cat || null, level: h.level || null }));
+  const pickedJson = (list) => list.map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: cut(String(h.title), 60), cat: h.cat || null, level: h.level || null }));
   async function createLeagueV2({ name, days, habitCount, punish, reward, habits, minLevel }) {
     return check(await client().rpc('create_league_v2', {
       p_name: name, p_days: days, p_habit_count: habitCount,
@@ -85,21 +87,29 @@
   async function leaveLeague(id) { check(await client().from('members').delete().eq('league_id', id).eq('user_id', user.id)); }
 
   // Everything needed to render one league.
+  // long campaigns have hundreds of entries: ask for their votes/reactions 100 ids at a time so the request URL stays short
+  async function inChunks(c, table, col, ids) {
+    const parts = [];
+    for (let i = 0; i < ids.length; i += 100) parts.push(c.from(table).select('*').in(col, ids.slice(i, i + 100)));
+    const rs = await Promise.all(parts);
+    const bad = rs.find(r => r.error);
+    return bad || { data: rs.flatMap(r => r.data || []) };
+  }
   async function load(id) {
     const c = client();
     const [league, members, entries, punishments, cvotes] = await Promise.all([
       c.from('leagues').select('*').eq('id', id).single(),
       c.from('members').select('user_id, habits, joined_at').eq('league_id', id),
-      c.from('entries').select('*').eq('league_id', id).order('created_at', { ascending: true }).limit(2000),
+      c.from('entries').select('*').eq('league_id', id).order('created_at', { ascending: false }).limit(3000),
       c.from('punishments').select('*').eq('league_id', id),
       c.from('consequence_votes').select('user_id, choice, created_at').eq('league_id', id).order('created_at', { ascending: true })
     ]);
-    const g = check(league), ms = check(members), es = check(entries), ps = check(punishments);
+    const g = check(league), ms = check(members), es = check(entries).reverse(), ps = check(punishments);
     const ids = es.map(e => e.id), uids = ms.map(m => m.user_id), pids = ps.map(p => p.id);
     const [profiles, votes, reactions, pvotes] = await Promise.all([
       c.from('profiles').select('id, name, color').in('id', uids.length ? uids : ['00000000-0000-0000-0000-000000000000']),
-      ids.length ? c.from('sus_votes').select('*').in('entry_id', ids) : { data: [] },
-      ids.length ? c.from('reactions').select('*').in('entry_id', ids) : { data: [] },
+      inChunks(c, 'sus_votes', 'entry_id', es.filter(e => e.kind === 'proof').map(e => e.id)),
+      inChunks(c, 'reactions', 'entry_id', ids),
       pids.length ? c.from('punishment_votes').select('*').in('punishment_id', pids) : { data: [] }
     ]);
     const prof = {}; for (const p of check(profiles)) prof[p.id] = p;
@@ -148,7 +158,7 @@
       path = `${league}/${user.id}/${id}.jpg`;
       check(await client().storage.from('proofs').upload(path, dataUrlToBlob(opts.photo), { contentType: 'image/jpeg', upsert: false }));
     }
-    const res = await client().from('entries').insert({ id, league_id: league, kind: 'chat', body: String(body || '').trim().slice(0, 280) || null, photo_path: path, reply_to: opts.replyTo || null });
+    const res = await client().from('entries').insert({ id, league_id: league, kind: 'chat', body: cut(String(body || ''), 280) || null, photo_path: path, reply_to: opts.replyTo || null });
     if (res.error && path) client().storage.from('proofs').remove([path]);
     check(res);
   }
@@ -172,7 +182,7 @@
 
   async function photoUrls(paths) {
     if (!paths.length) return {};
-    const res = await client().storage.from('proofs').createSignedUrls(paths, 3600);
+    const res = await client().storage.from('proofs').createSignedUrls(paths, 7 * 24 * 3600);
     const out = {}; for (const r of res.data || []) if (r.signedUrl) out[r.path] = r.signedUrl;
     return out;
   }

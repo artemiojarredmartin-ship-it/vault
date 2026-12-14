@@ -1899,12 +1899,12 @@ body.touring { overflow-x: hidden; }
 .tour-card { position: fixed; left: 0; top: 0; z-index: 81; width: min(340px, calc(100vw - 24px)); padding: 1.1rem 1.2rem 1rem; background: #060606;
   border: 1px solid rgba(243, 234, 210, .18); border-top: 1px solid #ff3b2f; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); color: #f3ead2;
   transition: left .45s var(--ease), top .45s var(--ease); animation: pfx-in .35s var(--ease) both; }
-.tour-n { font: 400 max(.52rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; color: rgba(243, 234, 210, .45); }
+.tour-n { font: 400 max(.52rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; color: rgba(243, 234, 210, .66); }
 .tour-card h2 { margin: .6rem 0 .5rem; font: 400 .9rem/1.2 var(--display); letter-spacing: .1em; color: #fff; }
 .tour-card p { margin: 0; font: 400 max(.64rem, var(--fs-min))/1.65 var(--font); letter-spacing: .05em; color: rgba(243, 234, 210, .72); }
 .tour-act { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; }
 .tour-act > span { display: flex; gap: .5rem; }
-.tour-skip { all: unset; cursor: pointer; font: 400 max(.54rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; color: rgba(243, 234, 210, .45); }
+.tour-skip { all: unset; cursor: pointer; font: 400 max(.54rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; color: rgba(243, 234, 210, .66); }
 .tour-skip:hover { color: #fff; }
 .tour-btn { all: unset; cursor: pointer; padding: .6rem 1rem; font: 400 max(.56rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; background: #f3ead2; color: #000; border: 1px solid #f3ead2; }
 .tour-btn:hover { background: #fff; }
@@ -2840,7 +2840,7 @@ body[data-tab="join"] .site-header { background: rgba(0, 0, 0, .72); border-colo
 .stg-sec h2 { font-size: .9rem; }
 .stg-note { font-size: max(.74rem, var(--fs-min)); }
 .stg button { min-height: 36px; padding: .55rem .85rem; font-size: max(.7rem, var(--fs-min)); }
-.stg .stg-link { min-height: 32px; font-size: max(.7rem, var(--fs-min)); }
+.stg .stg-link { min-height: 32px; font-size: max(.7rem, var(--fs-min)); line-height: 1.7; text-align: left; }
 .stg-f input { min-height: 36px; font-size: .8rem; }
 .stg-sw-l { font-size: max(.74rem, var(--fs-min)); }
 @media (pointer: coarse) { .stg button, .stg-f input, .stg .stg-link { min-height: 44px; } }

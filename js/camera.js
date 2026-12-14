@@ -26,6 +26,8 @@
 
   /** Grab a frame, burn the proof code + time into it, return a downscaled JPEG data URL. */
   function capture(videoEl, code, challenge, maxW = 720) {
+    // a feed that hasn't started (or died while the app was in the background) would give a black photo
+    if (!videoEl.videoWidth || !stream || !stream.getVideoTracks().some(t => t.readyState === 'live')) throw new Error('Camera isn\'t ready yet. Wait a second and try again.');
     const w = videoEl.videoWidth || 640, h = videoEl.videoHeight || 480;
     const scale = Math.min(1, maxW / w);
     const c = document.createElement('canvas');
@@ -53,5 +55,6 @@
     return c.toDataURL('image/jpeg', 0.72);
   }
 
-  global.Camera = { available, start, stop, capture, flip, facingMode };
+  function live() { return !!(stream && stream.getVideoTracks().some(t => t.readyState === 'live')); }
+  global.Camera = { available, start, stop, capture, flip, facingMode, live };
 })(window);

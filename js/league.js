@@ -544,6 +544,7 @@
       }
     }
     v.feed.sort((a, b) => a.t - b.t);
+    v.tz = g.tz || null;
     const complete = (id, d) => { const m = members.find(x => x.id === id); const s = ok[id + '|' + d]; return !!(m && m.habits.length && s && m.habits.every(h => s.has(h.id))); };
     v.complete = complete;
     v.provedToday = (id, d) => { const m = members.find(x => x.id === id); const st = ok[id + '|' + d]; return m && st ? m.habits.filter(h => st.has(h.id)).map(h => h.id) : []; };
