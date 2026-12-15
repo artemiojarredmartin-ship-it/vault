@@ -2133,7 +2133,7 @@
     const s = cloud.summ[g.id];
     const days = g.days || g.weeks * 7, day = Cloud.today(g);
     const status = !g.starts_on ? (g.created_by === me() ? 'Lobby · you start it' : 'Lobby · waiting for host') : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
-    const tail = s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} cr` : s ? ` · ${plural(s.n, 'player')}` : '';
+    const tail = s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} credits` : s ? ` · ${plural(s.n, 'player')}` : '';
     const leave = !g.starts_on ? `<button class="lgx-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
     return lgNode(`#/leagues/${g.id}`, g.name, status + tail, '', leave);
   }
@@ -2194,7 +2194,7 @@
     [c.name, live(1) ? durLabel(c.n, c.unit) : '', live(2) ? 'x'.repeat(c.count * 2) + c.count : '', live(3) ? stakes : '', c.habits.map(h => h.title).join(' ')]
       .forEach((t, i) => window.Stack.text(i, t || ''));
   }
-  const CF_STEPS = [['Title', 'name'], ['Campaign', 'dur'], ['Commitment', 'count'], ['Stakes', 'stakes'], ['Habits', 'habits']];
+  const CF_STEPS = [['Title', 'name'], ['Length', 'dur'], ['Commitment', 'count'], ['Stakes', 'stakes'], ['Habits', 'habits']];
   function createView() {
     const c = ui.cf || (ui.cf = cf0());
     const pad = (i) => String(i).padStart(2, '0');
@@ -2258,7 +2258,7 @@
         <output class="cf-read display" id="cf-dur-read" for="cf-dur-n">${durLabel(c.n, c.unit)}</output>
         <input type="range" class="gold-range" id="cf-dur-n" name="n" min="${lo}" max="${hi}" step="1" value="${c.n}" style="--p:${(c.n - lo) / (hi - lo || 1) * 100}%" aria-label="Season length in ${c.unit}">
         <div class="range-ends"><span>${durLabel(lo, c.unit)}</span><span>${durLabel(hi, c.unit)}</span></div>
-        <button class="primary gilt cf-go" type="submit">Next</button></form>`;
+        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button></div></form>`;
     }
     if (c.step === 2) return `<form data-form="cf-count" class="cf-step">${dots}
         <h2 class="cf-q display">How many habits does everyone commit to?</h2>
@@ -2269,8 +2269,8 @@
         <p class="cf-note">Every player proves all of them, every day, to win their matchup.</p>
         <h3 class="cf-q2 display">Minimum difficulty for every habit</h3>
         <div class="cf-min" role="radiogroup" aria-label="Minimum difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${c.minLevel === l}" class="${c.minLevel === l ? 'on' : ''}" data-action="cf-min" data-l="${l}">${PIPS(l)}<strong class="display">${Content.LEVEL_NAMES[l]}</strong><small>${LV_SUB[l]}</small></button>`).join('')}</div>
-        <p class="cf-note">Nobody can pick a habit easier than this, so every rival carries a fair load. Daily minimum: <b class="num" id="cf-minload">${c.count * c.minLevel}</b> load (<span id="cf-minwhy">${plural(c.count, 'habit')}</span> × ${Content.LEVEL_NAMES[c.minLevel]}).</p>
-        <button class="primary gilt cf-go" type="submit">Next</button></form>`;
+        <p class="cf-note">Nobody can pick a habit easier than this, so every matchup is fair. Each player puts at least <b class="num" id="cf-minload">${c.count * League.LEVEL_CREDITS[c.minLevel]}</b> credits on the line a day (<span id="cf-minwhy">${plural(c.count, 'habit')}</span> × ${Content.LEVEL_NAMES[c.minLevel]}).</p>
+        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button></div></form>`;
     if (c.step === 3) {
       // plain words first; the tier names stay as small tags
       const PLAIN = { mark: ['Last place only', 'Whoever ends with the fewest credits'], reckoning: ['Bottom third', 'The lowest third of the group, at least two people'], ruin: ['Anyone who slips', 'Everyone without a perfect record'],
@@ -2305,7 +2305,7 @@
           <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
         </div>
         ${any ? `<label class="cf-terms"><input type="checkbox" name="terms" ${c.terms ? 'checked' : ''}><span>Everyone agrees to it, and it's legal and safe. <small>By ticking this you accept the campaign terms.</small></span></label>` : ''}
-        <button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Next</button></form>`;
+        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Next</button></div></form>`;
     }
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
     const ok = c.habits.length === c.count;
@@ -2313,7 +2313,12 @@
       <h2 class="cf-q display">Choose your ${plural(c.count, 'habit')}</h2>
       ${habitPicker(c, 'cf')}
       ${signed ? '' : `<label class="line-field">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
-      <button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button>
+      ${ok ? `<div class="cf-recap"><dl>
+        <div><dt>Campaign</dt><dd>${esc(c.name)}</dd></div><div><dt>Length</dt><dd>${durLabel(c.n, c.unit)}</dd></div>
+        <div><dt>Habits</dt><dd>${plural(c.count, 'habit')} each · ${Content.LEVEL_NAMES[c.minLevel]} or harder</dd></div>
+        <div><dt>Stakes</dt><dd>${c.pick.p || c.pick.r ? stakesSummary(c.pick.p && c.punish.tier, c.pick.p && c.punish.text, c.pick.r && c.reward.tier, c.pick.r && c.reward.text) : 'For pride'}</dd></div></dl>
+        <p>Next you get an invite link. Friends open it, pick their own ${plural(c.count, 'habit')} (${Content.LEVEL_NAMES[c.minLevel]} or harder) and join.</p></div>` : ''}
+      <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button></div>
       ${signed ? '' : '<p class="hint">No email or password. Vault remembers you in this browser.</p>'}</form>`;
   }
 
@@ -2352,15 +2357,15 @@
         <span class="pre-top"><span class="pre-ico">${ICON[f.icon] || ''}</span><strong class="display">${esc(f.name)}</strong>${PIPS(lv)}</span>
         <span class="pre-blurb">${esc(f.blurb)}</span>
         <span class="pre-habits">${pr.habits.map(h => `<span>${esc(h.title)}</span>`).join('')}</span>
-        <span class="pre-meta num">${durLabel(pr.L.n, pr.L.unit)} · ${plural(pr.habits.length, 'habit')} · load ${League.dailyLoad(pr.habits)}</span>
-        <span class="pre-stake">Last place: ${esc(pr.L.p[1].toLowerCase())}</span>
+        <span class="pre-meta num">${durLabel(pr.L.n, pr.L.unit)} · ${plural(pr.habits.length, 'habit')} · ${League.dailyStake(pr.habits)} credits a day</span>
+        <span class="pre-stake">${STAKE_WHO[pr.L.p[0]] || 'Last place'}: ${esc(pr.L.p[1].toLowerCase())}</span>
         <span class="pre-use">Use this</span></button></li>`;
     }).join('');
     return `<div class="sheet-backdrop" data-action="cf-presets-close"><div class="sheet pre-sheet" role="dialog" aria-modal="true" aria-labelledby="pre-h">
       <div class="pre-head"><h2 id="pre-h" class="display">Ready-made campaigns</h2>
         <button class="ghost close" data-action="cf-presets-close" aria-label="Close">${ICON.x}</button></div>
       <p class="pre-sub">Pick a difficulty, then a focus. Everything is filled in for you: length, habits, minimum level and stakes. You can still change any of it.</p>
-      <div class="pre-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lv === l}" class="${lv === l ? 'on' : ''}" data-action="cf-preset-lv" data-l="${l}">${PIPS(l)}<strong>${Content.LEVEL_NAMES[l]}</strong><small>${League.LEVEL_CREDITS[l]} cr a day · ${LV_SUB[l]}</small></button>`).join('')}</div>
+      <div class="pre-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lv === l}" class="${lv === l ? 'on' : ''}" data-action="cf-preset-lv" data-l="${l}">${PIPS(l)}<strong>${Content.LEVEL_NAMES[l]}</strong><small>${League.LEVEL_CREDITS[l]} credits a day · ${LV_SUB[l]}</small></button>`).join('')}</div>
       <ul class="pre-list">${cards}</ul></div></div>`;
   }
 
@@ -3613,7 +3618,7 @@
       const c = ui.cf; c.count = Number(el.value);
       el.style.setProperty('--p', (c.count - 1) / 14 * 100 + '%');
       const o = document.getElementById('cf-count-read'); if (o) o.textContent = plural(c.count, 'habit');
-      const ml = document.getElementById('cf-minload'), mw = document.getElementById('cf-minwhy'); if (ml) ml.textContent = c.count * (c.minLevel || 1); if (mw) mw.textContent = plural(c.count, 'habit');
+      const ml = document.getElementById('cf-minload'), mw = document.getElementById('cf-minwhy'); if (ml) ml.textContent = c.count * League.LEVEL_CREDITS[c.minLevel || 1]; if (mw) mw.textContent = plural(c.count, 'habit');
       app.querySelectorAll('[data-action="cf-count"]').forEach(b => { b.disabled = b.dataset.d === '-1' ? c.count <= 1 : c.count >= 15; });
     }
     if (el.name === 'ptext' && ui.cf) ui.cf.punish.text = el.value;

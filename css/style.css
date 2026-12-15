@@ -2936,9 +2936,43 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 /* "Your own habit" sheet fits a phone: nothing runs off the right edge, levels as a 2x2 grid */
 .hp-own { overflow-x: hidden; }
 .hp-panel-top { min-width: 0; }
-.hp-panel-top h2 { min-width: 0; overflow-wrap: anywhere; }
+.hp-panel-top h2 { min-width: 0; overflow-wrap: normal; hyphens: none; }
 @media (max-width: 480px) {
   .hp-panel-top h2 { font-size: clamp(1.15rem, 6vw, 1.6rem); }
   .hp-own-lv { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; border-radius: 14px; padding: .35rem; }
   .hp-own-lv button { min-height: 44px; min-width: 0; justify-content: center; }
 }
+
+/* ---- v3.39 Create review fixes ---- */
+/* Back beside Next on every step after the first */
+.cf-nav { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.cf-nav .cf-go { margin: 0; }
+.cf-back { all: unset; box-sizing: border-box; cursor: pointer; min-height: 46px; padding: .7rem 1.2rem; border: 1px solid rgba(255, 255, 255, .25); border-radius: 2px;
+  font: 400 max(.7rem, var(--fs-min))/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .75); display: inline-flex; align-items: center; }
+.cf-back:hover { color: #fff; border-color: rgba(255, 255, 255, .6); }
+.cf-back:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+/* recap before Finalize, and what friends will do next */
+.cf-recap { margin: 1.4rem 0 1rem; padding: 1rem 1.1rem; border: 1px solid rgba(243, 234, 210, .16); background: rgba(243, 234, 210, .03); }
+.cf-recap dl { margin: 0; display: grid; gap: .55rem; }
+.cf-recap dl > div { display: grid; grid-template-columns: 6.5rem 1fr; gap: .8rem; align-items: baseline; }
+.cf-recap dt { font: 400 max(.6rem, var(--fs-min))/1.4 var(--display); letter-spacing: .16em; text-transform: uppercase; color: rgba(243, 234, 210, .55); }
+.cf-recap dd { margin: 0; color: #f3ead2; font-size: max(.78rem, var(--fs-min)); line-height: 1.5; }
+.cf-recap dd .stake-tag { display: flex; margin: 0 0 .2rem; }
+.cf-recap > p { margin: .9rem 0 0; color: rgba(243, 234, 210, .7); font-size: max(.74rem, var(--fs-min)); line-height: 1.6; }
+/* the habit list fits a phone: nothing runs off the right edge */
+.stk .sheet.hp-panel { width: 100%; box-sizing: border-box; overflow-x: hidden; }
+.stk .hp-var { min-width: 0; flex-wrap: wrap; }
+.stk .hp-panel :is(.hp-note, .hp-min, p) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  /* a sheet covers the whole screen, so the tab bar steps aside instead of sitting on its Done button */
+  body:has(.sheet-backdrop) .tabs { display: none; }
+  .stk .sheet.hp-panel { padding-bottom: env(safe-area-inset-bottom); }
+  /* after the first step the 3D box shrinks so each question and Next fit on screen */
+  .stk:not([data-step="0"]) { padding-top: calc(30svh + .25rem); }
+  .stk:not([data-step="0"]) :is(.stk-stage, .stk-labs) { height: 30svh; }
+}
+@media (max-width: 760px) and (max-height: 720px) {
+  .stk:not([data-step="0"]) { padding-top: calc(26svh + .25rem); }
+  .stk:not([data-step="0"]) :is(.stk-stage, .stk-labs) { height: 26svh; }
+}
+@media (max-width: 480px) { .stk .hp-panel-top h2 { font-size: .95rem; letter-spacing: .03em; } .stk .hp-panel-top { padding: 1rem; gap: .55rem; } }
