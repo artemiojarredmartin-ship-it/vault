@@ -511,7 +511,9 @@
   function needsSetup() { return !!ui.setupOpen && !cloud.joinCode; }
   function finishSetup(skip) {
     state.settings.onboarded = true; ui.setupOpen = false;
-    if (skip) state.settings.setupSkipped = true;
+    if (skip && ui.prevProfile) { state.settings.profile = ui.prevProfile; }   // v3.43: skipping a redo keeps the old answers
+    else if (skip) state.settings.setupSkipped = true;
+    ui.prevProfile = null;
     if (!skip) {
       state.settings.profile = { goals: ob.goals.slice(), mode: ob.mode || 'friends', level: ob.level || 'steady' };
       if (ob.name) state.settings.name = ob.name;
@@ -718,14 +720,18 @@
     const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
     const ios = isIOS();
     return `<details class="card phone-card" id="phone">
-      <summary><h2 class="mb0">Put Vault on your phone</h2><span class="small muted">One tap from your lock screen to a live challenge.</span></summary>
+      <summary><h2 class="mb0">Put Vault on your phone</h2><span class="small muted">Two taps, then it opens like an app.</span></summary>
       ${local ? `<p class="small" style="color:var(--partial)">You're on a local preview. Open the live site on your phone to set this up.</p>` : ''}
+      <div class="ph-easy">${ios
+        ? `<p><strong>On iPhone</strong></p><ol class="steps"><li>Open this page in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button (the square with an arrow, at the bottom).</li><li>Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol>`
+        : `<p><strong>On Android</strong></p><ol class="steps"><li>Open this page in <strong>Chrome</strong>.</li><li>Tap the menu <strong>⋮</strong> → <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li></ol>`}</div>
+      <p class="small mt"><strong>Extra (optional):</strong> a one-tap button that opens the camera for whatever is due.</p>
       <label>Quick prove link <span class="hint">opens straight to the camera for whatever is due</span>
         <div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(proveUrl)}" id="prove-url"><button type="button" data-action="copy-prove-url">Copy</button></div></label>
       ${installPrompt ? `<button class="primary big-cta mt" data-action="install">Install Vault</button>` : ''}
       <div class="setup-tabs mt">
         <details ${ios ? 'open' : ''}><summary><strong>iPhone</strong></summary>
-          <p class="small mt"><strong>Lock screen button</strong> (iOS 18+)</p>
+          <p class="small mt"><strong>Extra: lock screen button</strong> (iOS 18+)</p>
           <ol class="steps small">
             <li>Tap <strong>Copy</strong> above.</li>
             <li>Open the <strong>Shortcuts</strong> app → <strong>+</strong> → add the action <strong>Open URLs</strong> → paste the link. Name it <strong>Prove it</strong>.</li>
@@ -733,7 +739,7 @@
             <li>Tap the flashlight or camera button at the bottom → remove it → <strong>+</strong> → <strong>Shortcut</strong> → <strong>Prove it</strong>.</li>
           </ol>
           <p class="small mt"><strong>Home screen icon:</strong> in the shortcut's menu, tap <strong>Add to Home Screen</strong>.</p>
-          <p class="small muted">Heads up: on iPhone, Safari and a Safari "Add to Home Screen" app keep separate data. The shortcut opens Safari, so use Safari (or the shortcut icon) for everything and your bets stay in one place.</p>
+          <p class="small muted">Good to know: your campaigns are saved online and show up everywhere. Solo goals live on the device, so pick either Safari or the home screen icon for Solo and stick with it.</p>
         </details>
         <details ${ios ? '' : 'open'}><summary><strong>Android</strong></summary>
           <ol class="steps small mt">
@@ -770,10 +776,10 @@
           <div class="quick">${[[HOUR, '+1 hour'], [6 * HOUR, '+6 hours'], [DAY, '+1 day'], [7 * DAY, '+1 week'], [31 * DAY, '+31 days']].map(([ms, l]) => `<button class="sm" data-action="time" data-ms="${ms}">${l}</button>`).join('')}
             <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button></div></div>` : '';
     const sec = (i, key, title, body) => `<section class="stg-sec" data-part="${STG_PARTS[key]}" data-sec="${key}">
-        <p class="stg-k"><span>0${i}</span><span>// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`;
-    return `<div class="stg">
+        <p class="stg-k"><span>0${i}</span><span aria-hidden="true">// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`;
+    return `<div class="stg st">
       <div class="stg-stage" data-keep aria-hidden="true"></div>
-      <div class="stg-top"><span>${stamp}</span><span>VAULT_SETTINGS_V3</span><span class="stg-hide-s">&lt;LOCK // EXPLODED VIEW&gt;</span><span class="stg-hide-s">&lt;HOVER A SECTION&gt;</span></div>
+      <div class="stg-top"><span>${stamp}</span><span>VAULT_SETTINGS_V3</span><span class="stg-hide-s">&lt;LOCK // EXPLODED VIEW&gt;</span><span class="stg-hide-s">${state.settings.name ? esc(state.settings.name) : 'NO NAME YET'}</span></div>
       <div class="stg-mid">
         <ol class="stg-log" aria-label="Activity">${stgLines().map(l => `<li>${l}</li>`).join('')}</ol>
         <div class="stg-frame"></div>
@@ -783,20 +789,20 @@
         </div>
       </div>
       <div class="stg-row">
-        ${sec(1, 'profile', 'Profile', `<form data-form="settings" class="stg-f"><input name="name" maxlength="60" value="${esc(state.settings.name)}" placeholder="Your name" aria-label="Your name"><button type="submit">Save</button></form>
-          <button type="button" class="stg-link" data-action="redo-setup">Redo setup questions</button>`)}
+        ${sec(1, 'profile', 'Profile', `<label class="stg-l" for="stg-name">Your name</label><form data-form="settings" class="stg-f"><input id="stg-name" name="name" maxlength="30" autocapitalize="words" enterkeyhint="done" value="${esc(state.settings.name)}" placeholder="Your name"><button type="submit">Save</button></form>
+          <button type="button" class="stg-link" data-action="redo-setup">New habit ideas (redo setup)</button>`)}
         ${sec(2, 'sound', 'Sound', `<label class="stg-sw"><input type="checkbox" data-action="sound-toggle" ${soundOn ? 'checked' : ''}><span class="stg-sw-t" aria-hidden="true"></span><span class="stg-sw-l">${soundOn ? 'On' : 'Off'}</span></label>
           <p class="stg-note">Quiet chimes, only after you tap</p>`)}
         ${sec(3, 'phone', 'Phone', `<input type="hidden" id="prove-url" value="${esc(appUrl() + '#prove')}">
-          <button type="button" data-action="copy-prove-url">Copy prove link</button>
+          <p class="stg-note">Put Vault on your home screen, like an app.</p>
           ${installPrompt ? `<button type="button" data-action="install">Install Vault</button>` : ''}
-          <button type="button" class="stg-link" data-action="stg-phone">${ui.phoneOpen ? 'Hide setup steps' : 'Setup steps'}</button>`)}
+          <button type="button" data-action="stg-phone">${ui.phoneOpen ? 'Hide the steps' : 'Show me how'}</button>`)}
         ${sec(4, 'backup', 'Backup', `<p class="stg-note">${nb} solo goal${nb === 1 ? '' : 's'} on this device</p>
           <div class="stg-btns"><button type="button" data-action="export">Download</button><button type="button" data-action="import">Restore</button></div>
           <input type="file" id="import-file" accept="application/json,.json" class="hidden">`)}
-        ${sec(5, 'danger', 'Danger zone', `<p class="stg-note">Deletes solo goals, settings and photos on this device. Campaigns stay.</p>
+        ${sec(5, 'about', 'About', `<p class="stg-note">Play credits only. Open source (MIT). Photos: Victor Freitas, Fernando Hernandez / Unsplash.</p>`)}
+        ${sec(6, 'danger', 'Danger zone', `<p class="stg-note">Deletes solo goals, settings and photos on this device. Campaigns stay.</p>
           <button type="button" class="stg-danger" data-action="reset">Delete all data</button>`)}
-        ${sec(6, 'about', 'About', `<p class="stg-note">Play credits only. Open source (MIT). Photos: Victor Freitas, Fernando Hernandez / Unsplash.</p>`)}
       </div>
     </div>
     ${ui.phoneOpen || DEV ? `<div class="stack stg-more">${ui.phoneOpen ? phoneCard().replace('id="prove-url"', 'id="prove-url-2"') : ''}
@@ -3372,7 +3378,7 @@
       case 'ob-skip': finishSetup(true); break;
       case 'ob-finish': finishSetup(false); break;
       case 'open-setup': ui.setupOpen = true; Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); render(); window.scrollTo({ top: 0 }); break;
-      case 'redo-setup': ui.setupOpen = true; state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
+      case 'redo-setup': ui.prevProfile = state.settings.profile; ui.setupOpen = true; state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
       case 'refill': tryRun(() => Core.grant(state, 100 - state.wallet.credits, now(), 'Refill'), 'Refilled to 100 credits.'); break;
       case 'goal-idea': {
         const form = btn.closest('form'); if (!form) break;
@@ -3629,7 +3635,7 @@
       reader.onload = () => {
         try {
           const { state: incoming, media } = Storage.importJSON(reader.result);
-          if (confirm(`Import ${incoming.bets.length} goals and ${incoming.vault.length} vault entries? This replaces your current data.`)) {
+          if (confirm(`Restore ${incoming.bets.length} solo goals? This replaces what's on this device.`)) {
             state = incoming; commit(); Storage.restoreMedia(media).then(n => { toast(`Imported${n ? ' with ' + n + ' photo' + (n === 1 ? '' : 's') : ''}`); stgLog('BACKUP_RESTORED'); if (window.VaultLock) window.VaultLock.pulse('housing'); render(); });
           }
         } catch (err) { alert(err.message); }

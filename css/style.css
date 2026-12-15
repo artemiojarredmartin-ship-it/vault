@@ -3028,3 +3028,22 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   .sb-form summary { min-height: 44px; display: flex; align-items: center; }
   .sb-form [data-action=add-chip] { min-width: 44px; }
 }
+
+/* v3.43 Settings review fixes */
+.stg:has(+ .stg-more) { margin-bottom: 0; }             /* the setup card was sliding under the poster */
+.stg-more { position: relative; z-index: 1; margin-top: 1.5rem; }
+.stg-l { display: block; color: var(--tx-2); margin: .2rem 0 .1rem; }
+.stg .stg-link { min-height: 44px; display: inline-flex; align-items: center; }
+.stg-sw { min-height: 44px; }
+.stg-sw-t { width: 44px; height: 24px; }
+.stg-sw-t::after { top: 3px; left: 3px; width: 16px; height: 16px; }
+.stg-sw input:checked + .stg-sw-t::after { transform: translateX(20px); }
+.stg-sec[data-sec="danger"] { border-top: 1px solid rgba(255, 59, 47, .35); padding-top: .8rem; }
+.ph-easy { border: 1px solid var(--line, rgba(255,255,255,.16)); padding: .8rem 1rem; margin: .8rem 0; }
+.ph-easy .steps { margin: .3rem 0 0; }
+@media (max-width: 760px) {
+  .st .stg-frame { height: 26svh; min-height: 180px; }
+  .st .stg-stage { height: calc(26svh + 9rem); }
+  .st .stg-row { grid-template-columns: 1fr; }
+  .stg-f input, #prove-url-2, .phone-card input { font-size: 16px; }
+}
