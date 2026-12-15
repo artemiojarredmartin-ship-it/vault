@@ -431,6 +431,18 @@
 
   // Matchups for days 0..days-1. Same input → same schedule on every phone (no server needed).
   // 2 players: always each other. 3+: fresh random pairs daily. Odd count: the bye goes to whoever has had the fewest.
+  // v3.52 Daily Drop: one shared surprise photo a day, social only (no credits).
+  // The minute it lands is fixed per campaign + day (10:00 to 19:59 campaign time), so every phone agrees without a server.
+  const DROP_WINDOW_MS = 2 * 60 * 1000;
+  const DROP_CHALLENGES = [
+    'Show exactly what is in front of you right now', 'Your shoes, wherever you are', 'Hold up three fingers next to the nearest cup or bottle',
+    'The view out of the closest window', 'Your hand on the nearest door handle', 'Whatever you are reading or watching, with your thumb in shot',
+    'Something blue near you, held up to the camera', 'Peace sign with the ceiling behind you', 'Your current snack or drink (or the empty table)',
+    'Hold up four fingers and show the floor you are standing on', 'The nearest plant, tree or patch of grass', 'Your keys in your open hand',
+    'Point at the closest clock or screen showing the time', 'Thumbs up with the sky or a light behind you', 'Your bag or backpack, open',
+  ];
+  function dropMinute(leagueId, day) { return 600 + Math.floor(seeded(`drop|${leagueId}|${day}`)() * 600); }
+  function dropChallenge(leagueId, day) { return DROP_CHALLENGES[Math.floor(seeded(`dropch|${leagueId}|${day}`)() * DROP_CHALLENGES.length)]; }
   function dailySchedule(ids, days, seed) {
     const ids0 = ids.slice().sort(), out = [], byes = {};
     ids0.forEach(id => { byes[id] = 0; });
@@ -514,7 +526,7 @@
       punishTier: g.punish_tier || (g.consequence ? 'mark' : null), punishText: g.punish_text || g.consequence || null,
       rewardTier: g.reward_tier || null, rewardText: g.reward_text || null,
       started: !!g.starts_on, day: Math.max(0, Math.min(today, days - 1)), finished: !!g.starts_on && today >= days,
-      startChips: START_CREDITS, members, schedule: dailySchedule(ids, days, g.id), feed: [], chips: {}, record: {}, history: {}, streak: {}, done: {}, vault: 0
+      startChips: START_CREDITS, members, schedule: dailySchedule(ids, days, g.id), feed: [], chips: {}, record: {}, history: {}, streak: {}, done: {}, vault: 0, drops: {}
     };
     v.stake = {}; members.forEach(m => { v.stake[m.id] = dailyStake(m.habits); });
     ids.forEach(id => { v.chips[id] = v.startChips; v.record[id] = { w: 0, l: 0, d: 0 }; v.history[id] = []; v.streak[id] = { cur: 0, best: 0 }; v.done[id] = {}; });
@@ -537,6 +549,8 @@
         if (!rigged) (ok[e.user_id + '|' + e.day] = ok[e.user_id + '|' + e.day] || new Set()).add(e.habit_id);
         v.feed.push(Object.assign({ id: e.id, kind: 'proof', member: e.user_id, habit: h ? h.title : '', habitId: e.habit_id, day: e.day, photo: e.photo_path, challenge: e.challenge,
           rigged, rig: rig && { yes: rig.yes, no: rig.no, verdict: rig.verdict }, myVote: vs.find(x => x.voter_id === me) || null, t: Date.parse(e.created_at) }, reacts(e.id)));
+      } else if (e.kind === 'drop') {
+        if (e.day != null && ids.includes(e.user_id)) (v.drops[e.day] = v.drops[e.day] || []).push({ id: e.id, member: e.user_id, photo: e.photo_path, challenge: e.challenge || '', t: Date.parse(e.created_at) });
       } else if (e.kind === 'chat') {
         const q = e.reply_to && byId[e.reply_to];
         v.feed.push(Object.assign({ id: e.id, kind: 'chat', member: e.user_id, text: e.body || '', photo: e.photo_path,
@@ -584,6 +598,7 @@
     create, roundRobin, prove, endDay, sus, react, points, matchup, standings, pool, addCustom, finish, veto, markServed,
     fromCloud, susVerdict, cloudPool, screenPunishment, DAILY_CHIPS, chipsLeft, losers, consequenceTally, splitChips,
     member, weekOf, streakBefore,
+    DROP_WINDOW_MS, DROP_CHALLENGES, dropMinute, dropChallenge,
     STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake, START_CREDITS
   };
 });

@@ -3178,3 +3178,42 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 @keyframes gf-breathe { 50% { transform: scale(1.12); filter: drop-shadow(0 0 12px rgba(255, 180, 70, .8)); } }
 @media (prefers-reduced-motion: reduce) { .gf.lit .gf-ic { animation: none; } }
 .tk-head .gf { margin-top: 1rem; }
+
+/* v3.52 Daily Drop */
+.dd { margin: .7rem 0 0; padding: .6rem .8rem; border: 1px solid rgba(255, 255, 255, .12); background: rgba(0, 0, 0, .55); max-width: 30rem; }
+.dd.live { border-color: rgba(120, 200, 255, .55); box-shadow: 0 0 0 1px rgba(120, 200, 255, .15), 0 0 24px rgba(80, 170, 255, .12); }
+.dd-row { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.dd-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; color: #8fd0ff; }
+.dd-ic svg { width: 24px; height: 24px; }
+.dd p { margin: 0; display: grid; gap: .2rem; min-width: 0; flex: 1 1 14rem; }
+.dd strong { font: 400 max(.74rem, var(--fs-min))/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #e9e4d8; }
+.dd p span { color: #a7a29a; font-size: var(--t-sm, .85rem); line-height: 1.4; }
+.dd p span b { color: #8fd0ff; font-weight: 400; }
+.dd-go { all: unset; cursor: pointer; box-sizing: border-box; min-height: 44px; padding: 0 1rem; display: inline-flex; align-items: center; background: #8fd0ff; color: #000; font: 400 max(.66rem, var(--fs-min))/1 var(--display); letter-spacing: .14em; text-transform: uppercase; touch-action: manipulation; -webkit-user-select: none; user-select: none; transition: transform 120ms cubic-bezier(.2, .8, .2, 1); }
+.dd-go.late { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .45); }
+.dd-go:active { transform: scale(.97); }
+.dd-go:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+.dd-strip { list-style: none; margin: .7rem 0 0; padding: 0; display: flex; gap: .6rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
+.dd-strip li { flex: none; width: 92px; display: grid; gap: .25rem; scroll-snap-align: start; }
+.dd-strip img, .dd-ph { width: 92px; height: 122px; object-fit: cover; display: block; background: #111; border: 1px solid rgba(255, 255, 255, .1); }
+.dd-strip b { font: 400 max(.6rem, var(--fs-min))/1.2 var(--display); letter-spacing: .1em; text-transform: uppercase; color: #e9e4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-strip em { font-style: normal; font-size: .72rem; color: #a7a29a; }
+.dd-strip em.ok { color: #8fd0ff; }
+.tk-head .dd { margin-top: .7rem; }
+.tk > .dd { margin: 1.2rem 0 0; max-width: none; }
+@media (min-width: 761px) { .rd-meta .gf, .rd-meta .dd { display: inline-flex; vertical-align: top; max-width: 25rem; margin-right: .6rem; } .rd-meta .dd .dd-row { flex-wrap: nowrap; } .rd-meta .dd p { flex: 1 1 auto; } }
+/* v3.52 slim streak + drop rows in the room header */
+.rd-line { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .55rem; margin: .55rem 0 0; font-size: var(--t-sm, .85rem); color: #a7a29a; min-height: 30px; }
+.rd-line .rl-ic { width: 20px; height: 20px; display: grid; place-items: center; color: #6d6a64; flex: none; }
+.rd-line .rl-ic svg { width: 18px; height: 18px; }
+.rd-line > b { font: 400 max(.7rem, var(--fs-min))/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #e9e4d8; }
+.rd-line span b { color: #8fd0ff; font-weight: 400; }
+.gf-line.on .rl-ic { color: #ff9a3c; filter: drop-shadow(0 0 5px rgba(255, 140, 50, .55)); }
+.gf-line.lit .rl-ic { color: #ffc24a; }
+.dd-line .rl-ic { color: #8fd0ff; }
+.rl-go { all: unset; cursor: pointer; box-sizing: border-box; min-height: 32px; padding: 0 .7rem; display: inline-flex; align-items: center; border: 1px solid rgba(255, 255, 255, .4); color: #fff; font: 400 max(.6rem, var(--fs-min))/1 var(--display); letter-spacing: .14em; text-transform: uppercase; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.rl-go.hot { background: #8fd0ff; color: #000; border-color: #8fd0ff; }
+.rl-go:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+@media (pointer: coarse) { .rl-go { min-height: 44px; } }
+.dd-line.live > b { color: #8fd0ff; }
+.dd-line { margin-bottom: .6rem; }

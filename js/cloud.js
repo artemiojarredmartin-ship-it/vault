@@ -151,6 +151,18 @@
     }
     return id;
   }
+  async function postDrop(league, day, challenge, photoDataUrl) {   // v3.52 Daily Drop
+    const id = newId(), path = `${league}/${user.id}/${id}.jpg`;
+    check(await client().storage.from('proofs').upload(path, dataUrlToBlob(photoDataUrl), { contentType: 'image/jpeg', upsert: false }));
+    const res = await client().from('entries').insert({ id, league_id: league, kind: 'drop', day, challenge: challenge || null, photo_path: path });
+    if (res.error) {
+      client().storage.from('proofs').remove([path]);
+      if (/duplicate|unique/i.test(res.error.message)) throw new Error('You already posted today\'s drop.');
+      if (/row-level security|check constraint/i.test(res.error.message)) throw new Error('Today\'s drop is closed.');
+      check(res);
+    }
+    return id;
+  }
   async function postChat(league, body, opts = {}) {
     const id = newId();
     let path = null;
@@ -205,6 +217,6 @@
   global.Cloud = {
     available, restore, signUp, rename, me: () => user, profile: () => profile,
     createLeague, preview, joinLeague, createLeagueV2, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, leaveLobby, load, today,
-    postProof, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe
+    postProof, postDrop, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe
   };
 })(window);

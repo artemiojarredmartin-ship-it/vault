@@ -1446,8 +1446,8 @@
         <div class="cam-wrap"><img class="shot" src="${s.shot}" alt="your proof photo"></div>
         <div class="row cl-retake">${chLive ? `<button type="button" data-action="retake">Retake</button><span class="small muted">Retake open for <b class="num" data-chtimer="${ch.expiresAt}">${fmtClock(ch.expiresAt - t)}</b></span>` : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
     else if (!chLive) photo = `<div class="challenge-card sealed"><div class="seal" aria-hidden="true">?</div>
-        <span class="eyebrow">Live challenge · ${esc(cat.label)}</span>
-        <p class="mb0">${ch ? 'Time ran out. Draw a new one when you\'re ready.' : 'A random action to do on camera. Your campaign sees the photo and can call sus.'}</p>
+        <span class="eyebrow">${s.drop ? 'Same challenge for everyone' : `Live challenge · ${esc(cat.label)}`}</span>
+        <p class="mb0">${s.drop ? (ch ? 'Time ran out. Open it again when you\'re ready.' : 'Everyone in the campaign gets the same challenge today. It\'s just for fun, no credits.') : ch ? 'Time ran out. Draw a new one when you\'re ready.' : 'A random action to do on camera. Your campaign sees the photo and can call sus.'}</p>
         <p class="small muted">You'll have <strong>2 minutes</strong> to take the photo.</p>
         <button type="button" class="primary big-cta" data-action="cl-reveal">${ch ? 'Draw a new challenge' : 'I\'m ready, reveal it'}</button></div>`;
     else photo = `<div class="challenge-card live">
@@ -1460,7 +1460,7 @@
     const ready = !!s.shot;   // v3.41: live photo only, never a post without one
     return `<div class="sheet-backdrop" data-action="close-sheet-backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-label="Prove it">
       <button class="ghost close" data-action="close-sheet" aria-label="Close">✕</button>
-      <h2>Prove it</h2><p><strong>${esc(s.title)}</strong> · today only</p>
+      ${s.drop ? '<h2>Daily Drop</h2><p>One photo, same challenge for the whole campaign.</p>' : `<h2>Prove it</h2><p><strong>${esc(s.title)}</strong> · today only</p>`}
       <form data-form="cloud-proof">${photo}
         ${ready ? `<button class="primary big-cta" type="submit" ${cloud.busy ? 'disabled' : ''}>Post to the campaign</button>` : ''}
       </form></div></div>`;
@@ -1726,6 +1726,7 @@
   // =====================================================================
   const I = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
+    drop: I('<path d="M12 3v10"/><path d="M8 9l4 4 4-4"/><rect x="4" y="15" width="16" height="5" rx="1"/>'),
     flame: I('<path d="M12 21c3.6 0 6-2.5 6-5.8 0-3.6-2.7-5.6-3.6-9.2-1.7 1.4-2.6 3-2.7 4.9C10.6 9.8 9.9 8.6 9.6 7 7.6 9 6 11.6 6 15.2 6 18.5 8.4 21 12 21z"/><path d="M12 21c-1.6 0-2.7-1.2-2.7-2.8 0-1.8 1.4-2.9 2.7-4.6 1.3 1.7 2.7 2.8 2.7 4.6 0 1.6-1.1 2.8-2.7 2.8z"/>'),
     cali: I('<path d="M3 4h18"/><path d="M8 4v2.5M16 4v2.5"/><circle cx="12" cy="9.2" r="1.5"/><path d="M8 6.5l4 4.2 4-4.2"/><path d="M12 10.7v5.3l-2 5M12 16l2 5"/>'),
     custom: I('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>'),
@@ -2609,9 +2610,42 @@
     const sub = v.finished ? (g.best ? `Best run: ${plural(g.best, 'day')} with everyone clearing.` : '')
       : g.lit ? 'Everyone cleared today. The flame grows.'
       : `${g.clearedToday} of ${g.n} cleared today. ${left === 1 ? 'One more player' : `${left} more players`} to ${g.cur ? 'keep it alive' : 'light it'}.`;
-    if (compact) return `<span class="gf-mini${g.cur ? ' on' : ''}${g.lit ? ' lit' : ''}">${ICON.flame}<b class="num">${g.cur}</b></span>`;
+    if (compact) return `<p class="rd-line gf-line${g.cur ? ' on' : ''}${g.lit ? ' lit' : ''}"><span class="rl-ic">${ICON.flame}</span><b>${head}</b><span>${v.finished ? sub : g.lit ? 'everyone cleared today' : `${g.clearedToday} of ${g.n} cleared today`}</span></p>`;
     return `<div class="gf${g.cur ? ' on' : ''}${g.lit ? ' lit' : ''}" role="status"><span class="gf-ic">${ICON.flame}</span><p><strong>${head}</strong>${sub ? `<span>${sub}</span>` : ''}</p></div>`;
   }
+  // v3.52 Daily Drop: one shared surprise photo a day. Social only, never credits.
+  let exampleDropAt = 0;
+  function dropState(v) {
+    if (!v || !v.started || v.finished) return null;
+    const day = v.day, start = dayEnd(v.tz) - 864e5;
+    const at = v.id === EXAMPLE_ID && exampleDropAt ? exampleDropAt : start + League.dropMinute(v.id, day) * 60000;
+    const posts = (v.drops && v.drops[day]) || [], mine = posts.find(p => p.member === me());
+    const t = now(), end = at + League.DROP_WINDOW_MS;
+    return { day, at, end, landed: t >= at, live: t >= at && t < end, posts, mine, challenge: League.dropChallenge(v.id, day), late: (p) => Math.max(0, Math.round((p.t - end) / 60000)) };
+  }
+  const clockOf = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  function dropCard(v, nameOf, compact) {
+    const s = dropState(v); if (!s) return '';
+    if (compact) {
+      ui.dropNext = !s.landed ? s.at : s.live ? s.end : 0;
+      const n = `${s.posts.length} of ${v.members.length} posted`;
+      const what = !s.landed ? 'lands at a surprise time today' : s.mine ? `you posted · ${n}` : s.live ? `live now · <b class="num" data-countdown="${s.end}" data-label="left">${fmtDur(s.end - now())} left</b>` : `landed at ${clockOf(s.at)} · ${n}`;
+      const act = !s.landed ? '' : s.mine ? (s.posts.length ? `<a class="rl-go" href="#/leagues/${esc(v.id)}/today">See photos</a>` : '') : `<button type="button" class="rl-go${s.live ? ' hot' : ''}" data-action="drop-open" data-day="${s.day}">${s.live ? 'Do the drop' : 'Post late'}</button>`;
+      return `<p class="rd-line dd-line${s.live && !s.mine ? ' live' : ''}"><span class="rl-ic">${ICON.drop}</span><b>Daily Drop</b><span>${what}</span>${act}</p>`;
+    }
+    ui.dropNext = !s.landed ? s.at : s.live ? s.end : 0;   // re-render when the drop lands or its 2 minutes end
+    const count = `${s.posts.length} of ${v.members.length} posted`;
+    const tag = (p) => { const l = s.late(p); return l ? `${l} min late` : 'On time'; };
+    const strip = compact ? '' : s.posts.length ? `<ul class="dd-strip">${s.posts.slice().sort((a, b) => a.t - b.t).map(p => { const url = p.photo && cloud.photos[p.photo];
+      return `<li>${url ? `<img src="${esc(url)}" alt="${nameOf(p.member)}'s drop photo" loading="lazy">` : '<span class="dd-ph"></span>'}<b>${nameOf(p.member)}</b><em class="${s.late(p) ? '' : 'ok'}">${tag(p)}</em></li>`; }).join('')}</ul>` : '';
+    let body;
+    if (!s.landed) body = `<p><strong>Daily Drop</strong><span>${compact ? 'Lands at a surprise time today, between 10am and 8pm.' : 'Hasn\'t landed yet. Sometime between 10am and 8pm everyone gets the same surprise photo challenge, with 2 minutes to post. Just for fun, no credits.'}</span></p>`;
+    else if (s.mine) body = `<p><strong>Daily Drop · ${tag(s.mine)}</strong><span>Landed at ${clockOf(s.at)}. ${count}.</span></p>${compact && s.posts.length ? `<a class="dd-go late" href="#/leagues/${esc(v.id)}/today">See photos</a>` : ''}`;
+    else if (s.live) body = `<p><strong>Daily Drop is live</strong><span><b class="num" data-countdown="${s.end}" data-label="left">${fmtDur(s.end - now())} left</b> · ${count}</span></p><button type="button" class="dd-go" data-action="drop-open" data-day="${s.day}">Do the drop</button>`;
+    else body = `<p><strong>Daily Drop landed at ${clockOf(s.at)}</strong><span>${compact ? `Post it late. ${count}.` : `You missed the 2 minutes, but you can still post it late. ${count}.`}</span></p><button type="button" class="dd-go late" data-action="drop-open" data-day="${s.day}">Post it late</button>`;
+    return `<section class="dd${s.live && !s.mine ? ' live' : ''}" aria-label="Daily Drop"><div class="dd-row"><span class="dd-ic" aria-hidden="true">${ICON.drop}</span>${body}</div>${strip}</section>`;
+  }
+  setInterval(() => { if (ui.dropNext && now() >= ui.dropNext && (ui.tab === 'room') && !ui.sheet) { ui.dropNext = 0; render(); } }, 5000);
   function statusStrip(v, myRank, nameOf) {
     if (!v.started || v.finished) return '';
     const myId = me(), sched = v.schedule[v.day] || { pairs: [] };
@@ -2662,6 +2696,7 @@
         ${groupFlame(v)}
       </header>
       <ol class="tk-list">${items}</ol>
+      ${dropCard(v, nameOf)}
       <dl class="tk-stake">
         <div><dt>On the line</dt><dd class="num">${v.stake[myId]} credits</dd></div>
         <div><dt>${opp ? 'Rival' : 'Today'}</dt><dd>${opp ? `${nameOf(opp)} <span class="num">${oppDone}/${oppM.habits.length}</span>` : 'Bye day'}</dd></div>
@@ -2830,7 +2865,8 @@
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
           ${statusStrip(v, myRank, nameOf)}
-          ${groupFlame(v)}
+          ${groupFlame(v, true)}
+          ${dropCard(v, nameOf, true)}
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
@@ -3052,6 +3088,10 @@
     ['u3', 'u5'].forEach(u => react('c5', u, '🔥')); ['u2', 'u4', 'u6', 'u8'].forEach(u => react('c6', u, '💪'));
     const lift = entries.find(x => x.photo_path === 'demo/proof-lift.jpg'); if (lift) ['u1', 'u3', 'u6'].forEach(u => react(lift.id, u, '🔥'));
     cloud.photos['demo/proof-lift.jpg'] = 'assets/demo/proof-lift.jpg'; cloud.photos['demo/proof-read.jpg'] = 'assets/demo/proof-read.jpg';
+    // v3.52: today's drop landed 25 minutes ago; two players made it in time, one was late
+    exampleDropAt = Math.floor((Date.now() - 25 * 60000) / 60000) * 60000;
+    [['u2', 'demo/proof-lift.jpg', 40e3], ['u5', 'demo/proof-read.jpg', 95e3], ['u4', 'demo/proof-lift.jpg', 9 * 60e3]].forEach(([u, ph, dt], k) =>
+      entries.push({ id: `drop${k}`, kind: 'drop', user_id: u, day: TODAY, photo_path: ph, challenge: League.dropChallenge(EXAMPLE_ID, TODAY), created_at: new Date(exampleDropAt + dt).toISOString() }));
     const d = { league: { id: EXAMPLE_ID, code: 'INNER', name: 'The Inner Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone, punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone',
       reward_tier: 'sovereign', reward_text: 'Picks the next restaurant', created_by: 'u2', rules: 2 }, members, entries, votes, reactions };
@@ -3560,6 +3600,11 @@
       case 'cl-leave':
         if (confirm('Leave this campaign?')) cloudDo(() => Cloud.leaveLeague(cloud.current), 'You left the campaign.').then(() => closeLeague());
         break;
+      case 'drop-open': {   // v3.52 Daily Drop
+        const demo = ui.roomId === EXAMPLE_ID;
+        ui.sheet = { kind: 'prove-league', drop: true, league: demo ? EXAMPLE_ID : cloud.current, demo, habit: '__drop', title: 'Daily Drop', day: Number(btn.dataset.day) };
+        ui.sheet.ch = getCh(ui.sheet); render(); break;
+      }
       case 'cl-prove': {
         const demo = ui.roomId === EXAMPLE_ID;
         ui.sheet = { kind: 'prove-league', league: demo ? EXAMPLE_ID : cloud.current, demo, habit: btn.dataset.h, title: btn.dataset.title, day: Number(btn.dataset.day) };
@@ -3573,7 +3618,7 @@
             .catch(err => { s2.cameraError = (err && err.message) || 'permission denied'; if (ui.sheet === s2) render(); });
           break;
         }
-        const pick = Content.pickChallenge(s2.title, s2.ch && s2.ch.text);
+        const pick = s2.drop ? { text: League.dropChallenge(s2.league, s2.day) } : Content.pickChallenge(s2.title, s2.ch && s2.ch.text);
         const t0 = Date.now(); setCh(s2, { text: pick.text, issuedAt: t0, expiresAt: t0 + RULES.CHALLENGE_WINDOW_MS });
         Sfx.chip(); render(); break;
       }
@@ -3916,6 +3961,16 @@
       }
       case 'cloud-proof': {
         const s2 = ui.sheet;
+        if (s2.drop) {   // v3.52 Daily Drop
+          if (s2.demo) { ui.sheet = null; Camera.stop(); posted({ kicker: 'Demo drop', line: 'Posted', sub: 'In a real campaign your friends would see it now' }); Sfx.win(); render(); break; }
+          cloudDo(() => Cloud.postDrop(s2.league, s2.day, s2.ch && s2.ch.text, s2.shot), null, 'Couldn\'t post. Your photo is still here, tap Post to try again.').then(id => {
+            if (!id) { render(); return; }
+            ui.sheet = null; Camera.stop();
+            const v3 = cloud.data && League.tableFromCloud(cloud.data, Cloud.today(cloud.data.league), me()), st = dropState(v3), late = st && now() > st.end ? Math.round((now() - st.end) / 60000) : 0;
+            posted({ kicker: 'Drop posted', line: late ? `${late} min late` : 'On time', sub: 'Your campaign can see it now' }); Sfx.win(); refreshLeague();
+          });
+          break;
+        }
         if (s2.demo) {   // v3.41: the demo runs the whole flow, nothing is sent
           ui.sheet = null; Camera.stop(); posted({ kicker: 'Demo proof', line: 'Looks good', sub: `${s2.title} · in a real campaign your friends would see it now` }); Sfx.win(); render(); break;
         }

@@ -404,3 +404,26 @@ $$;
 -- create_league_v2 gains p_min_level int default 1 (stored on the league, checked with habits_meet_level);
 -- join_league_v2 checks habits_meet_level(p_habits, g.min_level) for rules = 2;
 -- preview_league_v2 also returns min_level. Full bodies: see the migration in Supabase.
+
+-- v3.52 Daily Drop: one photo per player per campaign day, social only (no credits)
+alter table public.entries drop constraint entries_kind_check;
+alter table public.entries add constraint entries_kind_check check (kind = any (array['proof','chat','drop']));
+alter table public.entries drop constraint entries_check;
+alter table public.entries add constraint entries_check check (kind = 'chat' or (kind = 'drop' and day is not null and photo_path is not null) or (habit_id is not null and day is not null));
+create unique index if not exists entries_one_drop_per_day on public.entries (league_id, user_id, day) where kind = 'drop';
+create or replace function private.can_post_drop(l uuid, d integer) returns boolean
+language sql stable security definer set search_path to 'public' as $$
+  select exists (
+    select 1 from leagues g join members m on m.league_id = g.id and m.user_id = auth.uid()
+    where g.id = l and g.starts_on is not null and g.result is null
+      and d = ((now() at time zone g.tz)::date - g.starts_on)
+      and d between 0 and private.league_days(g) - 1)
+$$;
+revoke all on function private.can_post_drop(uuid, integer) from public;
+grant execute on function private.can_post_drop(uuid, integer) to authenticated;
+drop policy "entries: post own" on public.entries;
+create policy "entries: post own" on public.entries for insert to authenticated with check (
+  user_id = auth.uid() and private.is_member(league_id)
+  and ((kind = 'chat')
+    or (kind = 'proof' and private.can_post_proof(league_id, habit_id, day))
+    or (kind = 'drop' and private.can_post_drop(league_id, day))));

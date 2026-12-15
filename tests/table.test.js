@@ -154,3 +154,16 @@ test('group streak: counts days everyone cleared, today only once lit, breaks on
   g = L.tableFromCloud(Object.assign({}, base, { league: Object.assign({}, base.league, { starts_on: null }), entries: [] }), 0, 'a').group;
   assert.strictEqual(g.cur, 0);
 });
+
+test('daily drop: fixed time and challenge per campaign day, drops collected per day', () => {
+  for (let d = 0; d < 40; d++) { const m = L.dropMinute('league-x', d); assert.ok(m >= 600 && m < 1200, 'between 10:00 and 19:59'); assert.strictEqual(m, L.dropMinute('league-x', d)); }
+  assert.ok(new Set(Array.from({ length: 20 }, (_, d) => L.dropMinute('league-x', d))).size > 10, 'the time moves day to day');
+  assert.ok(L.DROP_CHALLENGES.includes(L.dropChallenge('league-x', 3)));
+  const mk = (id) => ({ user_id: id, joined_at: id, profile: { name: id }, habits: [{ id: id + 'h', title: 'H' }] });
+  const data = { league: { id: 'L', code: 'ABC', name: 'T', days: 10, habit_count: 1, starts_on: '2026-01-01', created_by: 'a' }, members: [mk('a'), mk('b')], votes: [], reactions: [],
+    entries: [{ id: 'd1', kind: 'drop', user_id: 'a', day: 2, photo_path: 'L/a/d1.jpg', challenge: 'x', created_at: '2026-01-03T15:00:00Z' },
+      { id: 'd2', kind: 'drop', user_id: 'zz', day: 2, photo_path: 'p', created_at: '2026-01-03T15:00:00Z' }] };
+  const v = L.tableFromCloud(data, 3, 'a');
+  assert.strictEqual(v.drops[2].length, 1, 'only members count'); assert.strictEqual(v.drops[2][0].member, 'a');
+  assert.strictEqual(v.chips.a, v.chips.b, 'a drop never moves credits');
+});
