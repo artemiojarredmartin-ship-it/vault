@@ -2017,7 +2017,7 @@
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
     const ls = (signed && cloud.leagues) || [];
     const live = ls.filter(g => g.starts_on).length, lobby = ls.length - live;
-    const target = !cloud.ready ? 'Loading campaigns' : `${live + 1} active${lobby ? ` · ${lobby} in lobby` : ''}`;
+    const target = !cloud.ready ? 'Loading campaigns' : [live ? `${live} active` : lobby ? '' : 'No campaigns yet', lobby ? `${lobby} in lobby` : ''].filter(Boolean).join(' · ');
     const nodes = (cloud.ready ? ls.map(leagueCard).join('') : '<li class="lgx-n"><span class="lgx-box skeleton"></span></li>') + exampleCard();
     const many = ls.length + 1 >= 5;   // lots of leagues: two columns of squares that scroll inside the ring, so the ring never grows
     const err = cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the campaign server. Check your connection and reload.</p>` : '';
@@ -2030,7 +2030,7 @@
         ${many ? `<ol class="lgx-chain lgx-grid">${nodes}</ol><ol class="lgx-chain lgx-tail">` : `<ol class="lgx-chain">${nodes}`}
           <li class="lgx-n lgx-new"><a class="lgx-box" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a></li>
         </ol>
-        <form data-form="cloud-code" class="lgx-code"><label for="join-code">Have an invite code</label><input id="join-code" name="code" maxlength="6" placeholder="______" autocapitalize="characters" autocomplete="off" required><button type="submit">Join</button></form>
+        <form data-form="cloud-code" class="lgx-code"><label for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="60" placeholder="______" enterkeyhint="go" aria-describedby="join-code-err" autocapitalize="characters" autocomplete="off" required><button type="submit">Join</button><p class="lgx-code-err" id="join-code-err" role="alert"></p></form>
         ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
       </div></section>`;
   }
@@ -2132,7 +2132,7 @@
   function leagueCard(g) {
     const s = cloud.summ[g.id];
     const days = g.days || g.weeks * 7, day = Cloud.today(g);
-    const status = !g.starts_on ? 'Lobby · waiting for host' : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
+    const status = !g.starts_on ? (g.created_by === me() ? 'Lobby · you start it' : 'Lobby · waiting for host') : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
     const tail = s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} cr` : s ? ` · ${plural(s.n, 'player')}` : '';
     const leave = !g.starts_on ? `<button class="lgx-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
     return lgNode(`#/leagues/${g.id}`, g.name, status + tail, '', leave);
@@ -2943,7 +2943,8 @@
   function exampleCard() {
     const d = exampleLeague(), v = League.tableFromCloud(d, Cloud.today(d.league), 'u1');
     const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
-    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, `Demo · Day ${v.day + 1} / ${v.days} · #${rank} of ${v.members.length} · ${fmtCredits(v.chips.u1)} cr`);
+    void rank;   // the sample shows no rank or credits, so nobody mistakes it for their own campaign (v3.37)
+    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, 'Sample campaign · tap to look around').replace('class="lgx-n"', 'class="lgx-n lgx-sample"');
   }
 
 
@@ -3743,7 +3744,21 @@
           cloud.joinCode = null; cloud.preview = null; cloud.leagues = null; cloud.summ = {}; Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {}); Sfx.stake(); go('#/leagues/' + id);
         });
         break;
-      case 'cloud-code': go('#/join/' + String(f.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '')); break;
+      case 'cloud-code': {
+        // a pasted invite link works too: pull the code out of .../join/ABC123
+        const raw = String(f.code || '').trim(), m = /join[\/=]([A-Za-z0-9]{4,8})/.exec(raw);
+        const code = (m ? m[1] : raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const errEl = form.querySelector('.lgx-code-err'), input = form.querySelector('input[name="code"]');
+        if (!errEl) { go('#/join/' + code); break; }   // the hero box keeps the old behaviour
+        const fail = (msg) => { errEl.textContent = msg; form.classList.add('bad'); if (input) { input.value = code; input.focus(); } };
+        form.classList.remove('bad'); errEl.textContent = '';
+        if (code.length !== 6) { fail('Invite codes are 6 letters and numbers.'); break; }
+        const btn = form.querySelector('button[type="submit"]'); if (btn) btn.disabled = true;
+        Cloud.previewV2(code).then(p => { if (p) go('#/join/' + code); else fail('No campaign with that code.'); })
+          .catch(() => fail("Couldn't check that code. Check your connection and try again."))
+          .finally(() => { if (btn) btn.disabled = false; });
+        break;
+      }
       case 'cloud-chat': {
         const input = form.elements.body;
         cloudDo(() => Cloud.postChat(cloud.current, f.body)).then(() => { input.value = ''; refreshLeague(); });

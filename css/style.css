@@ -2915,3 +2915,16 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   .halo-scroll[data-ch="1"] [data-i="1"]::before, .halo-scroll[data-ch="2"] [data-i="2"]::before,
   .halo-scroll[data-ch="3"] [data-i="3"]::before, .halo-scroll[data-ch="4"] [data-i="4"]::before { opacity: 1; }
 }
+
+/* ---- v3.37 Campaigns list review fixes ---- */
+/* the sample campaign reads as a sample: dashed, quieter, no rank or credits */
+.lgx-sample .lgx-box { border-style: dashed; background: rgba(0, 0, 0, .18); }
+.lgx-sample .lgx-name { color: rgba(255, 255, 255, .72); }
+.lgx-sample .lgx-box:hover .lgx-name { color: #fff; }
+/* a wrong invite code is answered right under the box, and what you typed stays */
+.lgx-code { flex-wrap: wrap; }
+.lgx-code-err { flex-basis: 100%; margin: .2rem 0 0; font: 400 max(.62rem, var(--fs-min))/1.5 var(--display); letter-spacing: .1em; color: #ff8a80; }
+.lgx-code-err:empty { display: none; }
+.lgx-code.bad input { border-bottom-color: #ff5a45; }
+.lgx-code button:disabled { opacity: .5; }
+@media (max-width: 760px) { .lgx-code-err { text-align: center; } }
