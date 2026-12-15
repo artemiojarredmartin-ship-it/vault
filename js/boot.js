@@ -9,7 +9,8 @@
   const root = document.getElementById('boot');
   if (!root) return;
   // ?noboot skips the loading screen (handy when testing)
-  if (/[?&]noboot\b/.test(location.search)) { root.remove(); window.__booting = false; addEventListener('load', () => window.dispatchEvent(new Event('boot-done'))); return; }
+  // invite links and deep links go straight to their page: the show is for the front door only (v3.36)
+  if (/[?&]noboot\b/.test(location.search) || !/^(#\/?)?$/.test(location.hash)) { root.remove(); window.__booting = false; addEventListener('load', () => window.dispatchEvent(new Event('boot-done'))); return; }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.__booting = true;
   document.body.classList.add('booting');
@@ -264,7 +265,7 @@
   // the screen always plays in full (it's part of the site, not a wait), and stays longer only if the hero isn't ready
   // first visit plays the full show; returning visitors get a short version (~2.2 s) so the site isn't a wait
   let back = false; try { back = !!localStorage.getItem('vault.booted'); localStorage.setItem('vault.booted', '1'); } catch (e) { /* private mode */ }
-  const SHOW = reduced ? 900 : back ? 2200 : 5600, MAX = back ? 6000 : 12000;
+  const SHOW = reduced ? 900 : back ? 1800 : 3200, MAX = back ? 4000 : 6000;
   const t0 = performance.now();
   const stats = window.__bootStats = { frames: 0, slow: 0, worst: 0, at: [] };
   let clock = 0, ready = false, prog = 0, leaving = false, last = t0, raf = 0;
@@ -346,10 +347,12 @@
   // failsafe: whatever happens, the page is never left covered and the hero text never stays hidden
   (function failsafe() {
     if (leaving) return;
-    if (clock * 1000 > SHOW + 8000) { leave(); return; }
+    if (performance.now() - t0 > SHOW + 3500) { leave(); return; }   // wall clock: a slow phone never waits past this
     setTimeout(failsafe, 2000);
   })();
   window.addEventListener('error', e => { if (String(e.filename || '').includes('boot.js') && !leaving) leave(); });
+  // tap anywhere to skip
+  root.addEventListener('pointerdown', () => { if (!leaving) leave(); }, { once: true });
 
   layout();
   let lw = innerWidth, lh = innerHeight;

@@ -417,9 +417,9 @@
       d: [['Players', '2+'], ['Campaign', 'Up to 1 year'], ['Habits', 'Up to 15']] },
     { k: 'The proof', t: 'Prove it with<br>a live photo.', p: 'Each day you get a random challenge, like holding up three fingers. Two minutes, camera only. Friends can call a proof rigged.',
       d: [['Window', '2 min'], ['Uploads', 'None'], ['Judges', 'Friends']] },
-    { k: 'The credits', t: 'Win your day,<br>win their credits.', p: 'Each day you go up against one friend. Finish your habits while they miss theirs and you take their credits: 50 to 200 a habit, by how hard it is. Fewest credits at the end loses.',
+    { k: 'The credits', t: 'Win your day,<br>climb the board.', p: 'Each day you go up against one friend. Finish your habits while they miss theirs and you take their credits: 50 to 200 a habit, by how hard it is. Fewest credits at the end loses.',
       d: [['Per habit', '50–200'], ['Rival', 'New daily'], ['Money', 'None']] },
-    { k: 'The forfeit', t: 'Last place<br>pays up.', p: 'Before the campaign starts, your group picks the forfeit. Last place cooks Sunday dinner.', end: true },
+    { k: 'The forfeit', t: 'Last place<br>does the forfeit.', p: 'Before the campaign starts, your group picks the forfeit. Last place cooks Sunday dinner.', end: true },
   ];
   const BRAND_MARK = `<svg class="vmark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5 28 9.5v13L16 29.5 4 22.5v-13Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11.6l8 4.7 8-4.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 17.6l8 4.7 8-4.7" fill="none" stroke="#ff5a45" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
   const BRAND_LOCKUP = `<span class="hm-icon">${BRAND_MARK}</span><span class="hm-word"><svg class="hm-wm" viewBox="0 0 606 100" fill="currentColor" aria-hidden="true"><g transform="translate(0 0)"><path class="wm-l" d="M0 0H25L50 70L75 0H100L63 100H37Z"/></g><g transform="translate(130 0)"><path class="wm-l" d="M37 0H63L100 100H75L50 30L25 100H0Z"/></g><g transform="translate(260 0)"><path class="wm-l" d="M0 0H24V60Q24 76 40 76H60Q76 76 76 60V0H100V62Q100 100 62 100H38Q0 100 0 62Z"/></g><g transform="translate(390 0)"><path class="wm-l" d="M0 0H24V76H86V100H0Z"/></g><g transform="translate(506 0)"><path class="wm-l" d="M0 0H100V24H62V100H38V24H0Z"/></g></svg></span>`;
@@ -428,9 +428,10 @@
     const solo = (state.settings.profile || {}).mode === 'solo';
     const cta = solo ? 'data-action="hero-solo"' : 'data-action="hero-start"';
     const label = solo ? 'Set my first goal' : 'Start a campaign';
+    const codeBit = () => ui.heroCode ? `<form class="halo-code" data-form="cloud-code"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" autocomplete="off" aria-label="Invite code" required><button type="submit">Join</button></form>`
+          : `<button type="button" class="halo-link" data-action="hero-code">Have an invite code?</button>`;
     const act = `<button class="halo-btn" ${cta}>${label}</button>
-        ${ui.heroCode ? `<form class="halo-code" data-form="cloud-code"><input name="code" maxlength="6" placeholder="Invite code" autocapitalize="characters" autocomplete="off" aria-label="Invite code" required><button type="submit">Join</button></form>`
-          : `<button type="button" class="halo-link" data-action="hero-code">Have an invite code?</button>`}`;
+        ${codeBit()}`;
     // the figure itself is drawn by js/halo.js into .halo-stage (kept alive across re-renders)
     const hero = (inner) => `<section class="hstill halo-hero" aria-label="Vault">
       <div class="halo-stage" aria-hidden="true" data-keep></div>
@@ -440,7 +441,7 @@
       <div class="halo-copy hs-0">
         <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
         ${story ? `<p class="halo-pitch">Daily habit challenges with friends. Prove it with a live photo. Last place does the forfeit.</p>
-        <div class="halo-now"><button class="halo-btn" ${cta}>${label}</button><a class="halo-link" href="#/leagues/example">See a live demo</a></div>` : ''}
+        <div class="halo-now"><button class="halo-btn" ${cta}>${label}</button><div class="halo-alt">${solo ? '' : codeBit()}<a class="halo-link" href="#/leagues/example">See a live demo</a></div></div>` : ''}
       </div>
       ${inner}
     </section>`;

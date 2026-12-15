@@ -2901,3 +2901,17 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 .sheet .row > button:not(.primary), .sheet form > button:not(.primary):not(.cam-flip) { background: transparent; border: 1px solid rgba(243, 234, 210, .35); border-radius: 2px; color: #f3ead2;
   font: 400 max(.66rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; text-transform: uppercase; }
 .sheet .small.muted { color: rgba(243, 234, 210, .55); letter-spacing: .06em; }
+
+/* ---- v3.36 Home review fixes ---- */
+/* hero: second row holds "Have an invite code?" beside the demo link, so friends from a text can join from the first screen */
+.halo-alt { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; }
+.halo-alt .halo-code input { width: 8.5rem; }
+@media (max-width: 760px) {
+  .halo-now { flex-direction: column; align-items: flex-start; gap: .5rem; }
+  .halo-alt { gap: 0 1.4rem; }
+  /* chapter text sat on the brightest part of the particle body: a soft ground rises behind the active chapter only */
+  .hs-ch::before { content: ""; position: absolute; z-index: -1; left: calc(-4vw - 1.1rem); right: calc(-4vw - 1.1rem); top: -5rem; bottom: calc(-3vh - 1.5rem);
+    background: linear-gradient(to top, rgba(10, 10, 11, .92) 0, rgba(10, 10, 11, .78) 55%, rgba(10, 10, 11, 0) 100%); opacity: 0; transition: opacity .5s var(--ease); pointer-events: none; }
+  .halo-scroll[data-ch="1"] [data-i="1"]::before, .halo-scroll[data-ch="2"] [data-i="2"]::before,
+  .halo-scroll[data-ch="3"] [data-i="3"]::before, .halo-scroll[data-ch="4"] [data-i="4"]::before { opacity: 1; }
+}
