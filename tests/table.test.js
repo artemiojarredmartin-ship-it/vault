@@ -135,3 +135,22 @@ test('record: both clearing with different stakes is an even day, not a loss', (
   assert.deepStrictEqual(v.record.a, { w: 0, l: 0, d: 1 });
   assert.deepStrictEqual(v.record.b, { w: 0, l: 0, d: 1 });
 });
+
+test('group streak: counts days everyone cleared, today only once lit, breaks on a miss', () => {
+  const mk = (id) => ({ user_id: id, joined_at: id, profile: { name: id }, habits: [{ id: id + 'h', title: 'H' }] });
+  const proof = (u, d) => ({ id: u + d, kind: 'proof', user_id: u, habit_id: u + 'h', day: d, created_at: '2026-01-0' + (d + 1) + 'T10:00:00Z' });
+  const base = { league: { id: 'L', code: 'ABC', name: 'T', days: 10, habit_count: 1, starts_on: '2026-01-01', created_by: 'a' }, members: [mk('a'), mk('b')], votes: [], reactions: [] };
+  // day 0 both, day 1 only a (break), days 2-3 both, today (4) only a so far
+  const e1 = [proof('a', 0), proof('b', 0), proof('a', 1), proof('a', 2), proof('b', 2), proof('a', 3), proof('b', 3), proof('a', 4)];
+  let g = L.tableFromCloud(Object.assign({}, base, { entries: e1 }), 4, 'a').group;
+  assert.strictEqual(g.cur, 2); assert.strictEqual(g.best, 2); assert.strictEqual(g.lit, false); assert.strictEqual(g.clearedToday, 1);
+  // b clears today too: the flame lights and today counts
+  g = L.tableFromCloud(Object.assign({}, base, { entries: e1.concat([proof('b', 4)]) }), 4, 'a').group;
+  assert.strictEqual(g.cur, 3); assert.strictEqual(g.lit, true);
+  // nobody cleared yesterday: streak is 0 and we know it just broke
+  g = L.tableFromCloud(Object.assign({}, base, { entries: [proof('a', 0), proof('b', 0)] }), 2, 'a').group;
+  assert.strictEqual(g.cur, 0); assert.strictEqual(g.best, 1); assert.strictEqual(g.brokeYesterday, true);
+  // lobby: no streak
+  g = L.tableFromCloud(Object.assign({}, base, { league: Object.assign({}, base.league, { starts_on: null }), entries: [] }), 0, 'a').group;
+  assert.strictEqual(g.cur, 0);
+});

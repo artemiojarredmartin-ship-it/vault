@@ -3164,3 +3164,17 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 .sheet .close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .stg button { min-height: 44px; }
 .rd-help { min-height: 44px; height: auto; align-self: center; }
+
+/* v3.51 group streak flame */
+.gf { display: flex; align-items: center; gap: .75rem; margin: .7rem 0 0; padding: .6rem .8rem; border: 1px solid rgba(255, 255, 255, .12); background: rgba(0, 0, 0, .55); max-width: 30rem; }
+.gf-ic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; color: #6d6a64; }
+.gf-ic svg { width: 26px; height: 26px; }
+.gf p { margin: 0; display: grid; gap: .2rem; min-width: 0; }
+.gf strong { font: 400 max(.74rem, var(--fs-min))/1.2 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #e9e4d8; }
+.gf span { color: #a7a29a; font-size: var(--t-sm, .85rem); line-height: 1.4; }
+.gf.on .gf-ic { color: #ff9a3c; filter: drop-shadow(0 0 6px rgba(255, 140, 50, .55)); }
+.gf.on { border-color: rgba(255, 154, 60, .35); }
+.gf.lit .gf-ic { color: #ffc24a; animation: gf-breathe 2.4s ease-in-out infinite; }
+@keyframes gf-breathe { 50% { transform: scale(1.12); filter: drop-shadow(0 0 12px rgba(255, 180, 70, .8)); } }
+@media (prefers-reduced-motion: reduce) { .gf.lit .gf-ic { animation: none; } }
+.tk-head .gf { margin-top: 1rem; }

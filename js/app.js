@@ -1726,6 +1726,7 @@
   // =====================================================================
   const I = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
+    flame: I('<path d="M12 21c3.6 0 6-2.5 6-5.8 0-3.6-2.7-5.6-3.6-9.2-1.7 1.4-2.6 3-2.7 4.9C10.6 9.8 9.9 8.6 9.6 7 7.6 9 6 11.6 6 15.2 6 18.5 8.4 21 12 21z"/><path d="M12 21c-1.6 0-2.7-1.2-2.7-2.8 0-1.8 1.4-2.9 2.7-4.6 1.3 1.7 2.7 2.8 2.7 4.6 0 1.6-1.1 2.8-2.7 2.8z"/>'),
     cali: I('<path d="M3 4h18"/><path d="M8 4v2.5M16 4v2.5"/><circle cx="12" cy="9.2" r="1.5"/><path d="M8 6.5l4 4.2 4-4.2"/><path d="M12 10.7v5.3l-2 5M12 16l2 5"/>'),
     custom: I('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>'),
     move: I('<circle cx="14.5" cy="4.5" r="1.6"/><path d="M8 21l3-6 3 2.5V21"/><path d="M6.5 11.5 10 8.5l4 1 2.5 3"/><path d="M11 15l1.5-5.5"/>'),
@@ -2197,7 +2198,7 @@
     const s = cloud.summ[g.id];
     const days = g.days || g.weeks * 7, day = Cloud.today(g);
     const status = !g.starts_on ? (g.created_by === me() ? 'Lobby · you start it' : 'Lobby · waiting for host') : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
-    const tail = s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} credits` : s ? ` · ${plural(s.n, 'player')}` : '';
+    const tail = (s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} credits` : s ? ` · ${plural(s.n, 'player')}` : '') + (s && s.streak > 1 ? ` · ${s.streak}-day group streak` : '');
     const leave = !g.starts_on ? `<button class="lgx-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
     return lgNode(`#/leagues/${g.id}`, g.name, status + tail, '', leave);
   }
@@ -2210,17 +2211,17 @@
       try {
         const d = await Cloud.load(g.id), myId = me();
         const members = d.members.map(m => ({ id: m.user_id, name: (m.profile && m.profile.name) || 'Player', color: (m.profile && m.profile.color) || '#888' }));
-        let chips = null, rank = null;
+        let chips = null, rank = null, streak = 0;
         if (d.league.starts_on) {
           if (d.league.rules === 2) {
             const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
-            chips = v.chips[myId]; rank = v.rows.findIndex(r => r.id === myId) + 1;
+            chips = v.chips[myId]; rank = v.rows.findIndex(r => r.id === myId) + 1; streak = v.group ? v.group.cur : 0;
           } else {
             const v = League.fromCloud(d, Cloud.today(d.league), myId);
             chips = League.chipsLeft(v, myId); rank = League.standings(v).findIndex(r => r.id === myId) + 1;
           }
         }
-        cloud.summ[g.id] = { members, chips, rank, n: members.length };
+        cloud.summ[g.id] = { members, chips, rank, streak, n: members.length };
       } catch (e) { cloud.summ[g.id] = { members: [], chips: null, rank: null, n: 0 }; }
     }));
     if (ui.tab === 'leagues') render();
@@ -2600,6 +2601,17 @@
   // " (9:00 PM your time)" when the campaign's midnight isn't the phone's midnight
   const yourTime = (ms) => { const d = new Date(ms); return d.getHours() || d.getMinutes() ? ` (${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} your time)` : ''; };
   // v3.40: the 5-second answer under the title: day, time left, your place, today's rival
+  // v3.51 group streak: a shared flame that only grows when every player clears every habit
+  function groupFlame(v, compact) {
+    const g = v.group; if (!g || !v.started || g.n < 2) return '';
+    const left = g.n - g.clearedToday, days = (n) => `${n}-day group streak`;
+    const head = g.cur ? days(g.cur) : g.brokeYesterday ? 'Group streak broken' : 'No group streak yet';
+    const sub = v.finished ? (g.best ? `Best run: ${plural(g.best, 'day')} with everyone clearing.` : '')
+      : g.lit ? 'Everyone cleared today. The flame grows.'
+      : `${g.clearedToday} of ${g.n} cleared today. ${left === 1 ? 'One more player' : `${left} more players`} to ${g.cur ? 'keep it alive' : 'light it'}.`;
+    if (compact) return `<span class="gf-mini${g.cur ? ' on' : ''}${g.lit ? ' lit' : ''}">${ICON.flame}<b class="num">${g.cur}</b></span>`;
+    return `<div class="gf${g.cur ? ' on' : ''}${g.lit ? ' lit' : ''}" role="status"><span class="gf-ic">${ICON.flame}</span><p><strong>${head}</strong>${sub ? `<span>${sub}</span>` : ''}</p></div>`;
+  }
   function statusStrip(v, myRank, nameOf) {
     if (!v.started || v.finished) return '';
     const myId = me(), sched = v.schedule[v.day] || { pairs: [] };
@@ -2647,6 +2659,7 @@
         <h1 class="tk-title">Today's tasks</h1>
         <p class="tk-sub">${all ? 'All done. Your credits are safe for today.' : `${nDone} of ${habits.length} done. Prove each one with a live photo before the day closes${yourTime(mid.getTime())}.`}</p>
         <div class="tk-bar" aria-hidden="true">${habits.map(h => `<i class="${mine.includes(h.id) ? 'on' : ''}"></i>`).join('')}</div>
+        ${groupFlame(v)}
       </header>
       <ol class="tk-list">${items}</ol>
       <dl class="tk-stake">
@@ -2817,6 +2830,7 @@
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
           ${statusStrip(v, myRank, nameOf)}
+          ${groupFlame(v)}
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
@@ -3010,20 +3024,20 @@
       const skill = ppl[i][1], dayGood = r() < skill;          // most days a player clears everything or slips on one
       m.habits.forEach((h, j) => {
         if (d === TODAY) { if (i === 0 && j > 0) return; if (i !== 0 && r() < 0.35) return; }   // today is still in progress
-        if (!dayGood && r() < 0.5) return;
+        if (!dayGood && r() < 0.5 && !(d >= TODAY - 3 && d < TODAY)) return;   // v3.51: the sample group is on a 3-day streak
         entries.push({ id: `p${d}_${i}_${j}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day: d, created_at: at(d, 7 + (i + j * 3) % 13 + r()) });
       });
     });
     // two proofs with photos, one proof the group ruled rigged
     const photoOf = (uid, hid, d, path) => { const e = entries.find(x => x.user_id === uid && x.habit_id === hid && x.day === d); if (e) e.photo_path = path; return e; };
     photoOf('u2', 'x10', TODAY - 1, 'demo/proof-lift.jpg'); photoOf('u5', 'x41', TODAY - 1, 'demo/proof-read.jpg');
-    const fake = entries.find(x => x.user_id === 'u7' && x.day === TODAY - 2) || entries.find(x => x.user_id === 'u7');
+    const fake = entries.find(x => x.user_id === 'u7' && x.day === TODAY - 4) || entries.find(x => x.user_id === 'u7');
     const votes = fake ? ['u1', 'u2', 'u3', 'u5', 'u6'].map(v => ({ entry_id: fake.id, voter_id: v, fake: true })) : [];
     if (fake) fake.challenge = 'Hold up three fingers';
     const chat = [
       [TODAY - 3, 21.2, 'u4', 'Day 10 and my legs are filing a complaint'],
       [TODAY - 3, 21.5, 'u5', 'Push-ups don’t do themselves Dev'],
-      [TODAY - 2, 22.1, 'u2', 'Theo that run photo was from last week, the trees still had leaves'],
+      [TODAY - 4, 22.1, 'u2', 'Theo that run photo was from last week, the trees still had leaves'],
       [TODAY - 2, 22.3, 'u7', 'Fair. I’ll take the L'],
       [TODAY - 1, 8.4, 'u3', 'Study block done before 9. Who’s next'],
       [TODAY - 1, 20.9, 'u6', 'Sunday dinner is looking expensive for someone'],

@@ -548,6 +548,7 @@
     const complete = (id, d) => { const m = members.find(x => x.id === id); const s = ok[id + '|' + d]; return !!(m && m.habits.length && s && m.habits.every(h => s.has(h.id))); };
     v.complete = complete;
     v.provedToday = (id, d) => { const m = members.find(x => x.id === id); const st = ok[id + '|' + d]; return m && st ? m.habits.filter(h => st.has(h.id)).map(h => h.id) : []; };
+    v.group = { cur: 0, best: 0, lit: false, open: false, clearedToday: 0, n: ids.length, brokeYesterday: false };
     if (!g.starts_on) return v;
     const last = Math.min(today - 1, days - 1); // today is still open
     for (let d = 0; d <= last; d++) {
@@ -565,6 +566,12 @@
       if (day.bye) { const r = settleBye(v.done[day.bye][d], v.stake[day.bye]); v.chips[day.bye] += r.a; v.vault += r.vault; v.history[day.bye].push({ day: d, opp: null, result: 'bye', chips: r.a }); }
     }
     v.rows = ranked(ids.map(id => ({ id, chips: v.chips[id] })));
+    // v3.51 group streak: days in a row where EVERY player cleared everything. Today counts once it's lit,
+    // and an open today never breaks it (it only breaks when a finished day had someone miss).
+    { let cur = 0, best = 0; for (let d = 0; d <= last; d++) { cur = ids.length > 1 && ids.every(id => v.done[id][d]) ? cur + 1 : 0; best = Math.max(best, cur); }
+      const open = !v.finished && today >= 0 && today < days, clearedToday = open ? ids.filter(id => complete(id, today)).length : 0;
+      const lit = open && ids.length > 1 && clearedToday === ids.length;
+      v.group = { cur: cur + (lit ? 1 : 0), best: Math.max(best, cur + (lit ? 1 : 0)), lit, open, clearedToday, n: ids.length, brokeYesterday: last >= 0 && cur === 0 && best > 0 }; }
     const daysPlayed = last + 1;
     v.perfect = ids.filter(id => daysPlayed > 0 && Object.values(v.done[id]).filter(Boolean).length === daysPlayed && (!v.finished || daysPlayed === days));
     v.punished = v.finished ? punished(v.rows, v.punishTier, v.perfect) : [];
