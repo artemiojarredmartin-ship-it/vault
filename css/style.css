@@ -3224,3 +3224,6 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
   .site-header .brand { min-height: 44px; }
   .wallet-pill { display: inline-flex; align-items: center; }
 }
+/* v3.54 last-call alerts switch (Settings → Phone) */
+.stg-sw.stg-alert { margin-top: 1rem; }
+.stg-sw input:disabled + .stg-sw-t { opacity: .4; }

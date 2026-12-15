@@ -427,3 +427,77 @@ create policy "entries: post own" on public.entries for insert to authenticated 
   and ((kind = 'chat')
     or (kind = 'proof' and private.can_post_proof(league_id, habit_id, day))
     or (kind = 'drop' and private.can_post_drop(league_id, day))));
+
+-- v3.54 9 PM last-call alerts (migration last_call_push + cron job last-call).
+-- Phones save a web-push subscription in push_subs; the Edge Function supabase/functions/last-call
+-- runs every 15 min, asks last_call_due() who still has habits open at 9 PM campaign time,
+-- logs each (player, campaign, day) in push_log so nobody is told twice, and sends the alert.
+-- The push key pair is made by the function on first run and kept in Supabase Vault (never in git).
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+create table if not exists public.push_subs (
+  endpoint text primary key check (char_length(endpoint) < 1000 and endpoint like 'https://%'),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  p256dh text not null check (char_length(p256dh) < 200),
+  auth text not null check (char_length(auth) < 100),
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subs_user on public.push_subs (user_id);
+alter table public.push_subs enable row level security;
+create policy "push: read own" on public.push_subs for select to authenticated using (user_id = auth.uid());
+create policy "push: add own" on public.push_subs for insert to authenticated with check (user_id = auth.uid());
+create policy "push: update own" on public.push_subs for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "push: remove own" on public.push_subs for delete to authenticated using (user_id = auth.uid());
+create table if not exists public.push_log (
+  user_id uuid not null references auth.users on delete cascade,
+  league_id uuid not null references public.leagues on delete cascade,
+  day int not null,
+  sent_at timestamptz not null default now(),
+  primary key (user_id, league_id, day)
+);
+alter table public.push_log enable row level security;  -- no policies: server only
+create or replace function public.last_call_due()
+returns table (user_id uuid, league_id uuid, day int, league_name text, left_titles text[], subs jsonb)
+language sql stable security definer set search_path = public as $$
+  with live as (
+    select g.id, g.name, ((now() at time zone g.tz)::date - g.starts_on) as d, coalesce(g.days, g.weeks * 7) as n
+    from leagues g
+    where g.starts_on is not null and g.result is null
+      and extract(hour from (now() at time zone g.tz)) = 21
+  ), todo as (
+    select m.user_id, l.id as league_id, l.d as day, l.name,
+      array(select x->>'title' from jsonb_array_elements(m.habits) x
+        where not exists (select 1 from entries e where e.league_id = l.id and e.user_id = m.user_id
+          and e.kind = 'proof' and e.day = l.d and e.habit_id = x->>'id')) as left_titles
+    from live l join members m on m.league_id = l.id
+    where l.d between 0 and l.n - 1
+  )
+  select t.user_id, t.league_id, t.day, t.name, t.left_titles,
+    (select jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth)) from push_subs s where s.user_id = t.user_id)
+  from todo t
+  where cardinality(t.left_titles) > 0
+    and exists (select 1 from push_subs s where s.user_id = t.user_id)
+    and not exists (select 1 from push_log p where p.user_id = t.user_id and p.league_id = t.league_id and p.day = t.day)
+$$;
+revoke all on function public.last_call_due() from public, anon, authenticated;
+grant execute on function public.last_call_due() to service_role;
+create or replace function public.push_keys() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_object_agg(name, decrypted_secret) from vault.decrypted_secrets where name in ('vapid_public', 'vapid_private')
+$$;
+create or replace function public.push_keys_set(p_public text, p_private text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from vault.secrets where name = 'vapid_private') then return; end if;
+  perform vault.create_secret(p_public, 'vapid_public');
+  perform vault.create_secret(p_private, 'vapid_private');
+end $$;
+revoke all on function public.push_keys() from public, anon, authenticated;
+revoke all on function public.push_keys_set(text, text) from public, anon, authenticated;
+grant execute on function public.push_keys() to service_role;
+grant execute on function public.push_keys_set(text, text) to service_role;
+-- every 15 minutes (the function only sends during the 9 PM hour of each campaign's time zone)
+select cron.schedule('last-call', '*/15 * * * *', $$
+  select net.http_post(url := 'https://yqkzpiobjjvgxakggjee.supabase.co/functions/v1/last-call',
+    headers := '{"Content-Type": "application/json"}'::jsonb, body := '{"mode": "cron"}'::jsonb)
+$$);

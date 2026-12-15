@@ -724,6 +724,59 @@
   const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   const appUrl = () => location.origin + location.pathname;
 
+  // ---------- v3.54 last-call alerts (9 PM campaign time, sent by supabase/functions/last-call) ----------
+  const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  let alertState = null, alertBusy = false;
+  const u8 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+  async function alertCheck() {
+    let st;
+    if (!pushOK()) st = isIOS() && !isStandalone() ? 'install' : 'unsupported';
+    else if (!(window.Cloud && Cloud.available() && Cloud.me())) st = 'account';
+    else if (Notification.permission === 'denied') st = 'blocked';
+    else {
+      try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); st = sub ? 'on' : 'off'; }
+      catch (e) { st = 'off'; }
+    }
+    if (st !== alertState) { alertState = st; if (ui.tab === 'settings') { ui.noStagger = true; render(); } }
+  }
+  function alertBit() {
+    const st = alertState || 'off';
+    const note = {
+      on: 'On. At 9 PM campaign time you get one alert per campaign if habits are still open.',
+      off: 'One alert at 9 PM campaign time, only when habits are still open.',
+      install: 'On iPhone, add Vault to your Home Screen first (Show me how), then turn this on from there.',
+      unsupported: 'This browser can\'t show alerts. Try Chrome, or Vault on your Home Screen.',
+      account: 'Join or start a campaign first, then turn this on.',
+      blocked: 'Alerts are blocked for Vault. Allow them in your phone or browser settings, then come back.'
+    }[st];
+    const can = st === 'on' || st === 'off';
+    return `<label class="stg-sw stg-alert"><input type="checkbox" data-action="alert-toggle" ${st === 'on' ? 'checked' : ''} ${can && !alertBusy ? '' : 'disabled'}><span class="stg-sw-t" aria-hidden="true"></span><span class="stg-sw-l">9 PM last call</span></label>
+          <p class="stg-note">${note}</p>${st === 'on' ? '<button type="button" class="stg-link" data-action="alert-test">Send me a test</button>' : ''}`;
+  }
+  async function alertSet(on) {
+    if (alertBusy) return;
+    // ask first, straight from the tap (iPhone only allows the prompt from a tap)
+    const perm = on ? Notification.requestPermission() : null;
+    alertBusy = true;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (on) {
+        if (await perm !== 'granted') { alertBusy = false; alertState = null; await alertCheck(); return; }
+        const key = await Cloud.pushKey();
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(key) });
+        await Cloud.pushSave(sub);
+        toast('Alerts on. You get a last call at 9 PM if habits are still open.', 'win'); stgLog('ALERTS_ON');
+      } else {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) { await Cloud.pushRemove(sub.endpoint).catch(() => {}); await sub.unsubscribe(); }
+        toast('Alerts off.'); stgLog('ALERTS_OFF');
+      }
+    } catch (e) { console.warn(e); toast(plainErr(e, 'Could not change alerts. Try again.')); }
+    alertBusy = false; alertState = null; await alertCheck();
+    if (ui.tab === 'settings') { ui.noStagger = true; render(); }
+  }
+
   function phoneCard() {
     const proveUrl = appUrl() + '#prove';
     const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
@@ -784,6 +837,7 @@
           <p class="small muted">Jump the app's clock forward to watch deadlines pass. Current offset: <strong>${off ? '+' + fmtDur(off) : 'none'}</strong>.</p>
           <div class="quick">${[[HOUR, '+1 hour'], [6 * HOUR, '+6 hours'], [DAY, '+1 day'], [7 * DAY, '+1 week'], [31 * DAY, '+31 days']].map(([ms, l]) => `<button class="sm" data-action="time" data-ms="${ms}">${l}</button>`).join('')}
             <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button></div></div>` : '';
+    if (alertState === null) Promise.resolve().then(alertCheck);
     const sec = (i, key, title, body) => `<section class="stg-sec" data-part="${STG_PARTS[key]}" data-sec="${key}">
         <p class="stg-k"><span>0${i}</span><span aria-hidden="true">// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`;
     return `<div class="stg st">
@@ -805,7 +859,8 @@
         ${sec(3, 'phone', 'Phone', `<input type="hidden" id="prove-url" value="${esc(appUrl() + '#prove')}">
           <p class="stg-note">Put Vault on your home screen, like an app.</p>
           ${installPrompt ? `<button type="button" data-action="install">Install Vault</button>` : ''}
-          <button type="button" data-action="stg-phone">${ui.phoneOpen ? 'Hide the steps' : 'Show me how'}</button>`)}
+          <button type="button" data-action="stg-phone">${ui.phoneOpen ? 'Hide the steps' : 'Show me how'}</button>
+          ${alertBit()}`)}
         ${sec(4, 'backup', 'Backup', `<p class="stg-note">${nb} solo goal${nb === 1 ? '' : 's'} on this device</p>
           <div class="stg-btns"><button type="button" data-action="export">Download</button><button type="button" data-action="import">Restore</button></div>
           <input type="file" id="import-file" accept="application/json,.json" class="hidden">`)}
@@ -3703,6 +3758,7 @@
         break;
       }
       case 'export': Storage.exportJSONWithMedia(state).then(json => { download(`vault-${new Date(now()).toISOString().slice(0, 10)}.json`, json); stgLog('BACKUP_DOWNLOADED'); if (window.VaultLock) window.VaultLock.pulse('housing'); if (ui.tab === 'settings') { ui.noStagger = true; render(); } }); break;
+      case 'alert-test': cloudDo(async () => { const n = await Cloud.pushTest(); toast(n ? 'Test sent. Check your notifications.' : 'No phone is signed up. Turn alerts off and on again.'); }, null, 'Could not send a test.'); break;
       case 'stg-phone': ui.phoneOpen = !ui.phoneOpen; ui.noStagger = true; render(); if (ui.phoneOpen) setTimeout(() => { const p = document.getElementById('phone'); if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 60); break;
       case 'import': document.getElementById('import-file').click(); break;
       case 'sample': tryRun(loadSample, 'Sample data added'); setTab('today'); break;
@@ -3734,6 +3790,7 @@
     }
     if (el.form && el.form.dataset.form === 'cloud-create') updateTicket(el.form);
     if (el.form && /^[tc][123]$/.test(el.name || '')) { if (el.name[0] === 't') rebalance(el.form); else updateChipTotal(el.form); if (el.form.dataset.form === 'cloud-create') updateTicket(el.form); return; }
+    if (el.dataset.action === 'alert-toggle') { alertSet(el.checked); return; }
     if (el.dataset.action === 'sound-toggle') {
       state.settings.sound = el.checked; Storage.save(state);
       if (el.checked) Sfx.chip();

@@ -214,9 +214,30 @@
   }
   function unsubscribe() { if (channel) { client().removeChannel(channel); channel = null; } }
 
+  // v3.54 last-call alerts: this phone's push subscription, kept per account
+  const FN = URL + '/functions/v1/last-call';
+  async function pushKey() {
+    const r = await fetch(FN + '?key', { headers: { apikey: KEY } });
+    if (!r.ok) throw new Error('Alerts are not set up on the server yet.');
+    return (await r.json()).key;
+  }
+  async function pushSave(sub) {
+    const j = sub.toJSON();
+    check(await client().from('push_subs').upsert({ endpoint: j.endpoint, user_id: user.id, p256dh: j.keys.p256dh, auth: j.keys.auth }));
+  }
+  async function pushRemove(endpoint) { check(await client().from('push_subs').delete().eq('endpoint', endpoint)); }
+  async function pushTest() {
+    const { data } = await client().auth.getSession();
+    const r = await fetch(FN, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (data.session ? data.session.access_token : '') }, body: JSON.stringify({ mode: 'test' }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.error || 'Could not send a test alert.');
+    return b.sent || 0;
+  }
+
   global.Cloud = {
     available, restore, signUp, rename, me: () => user, profile: () => profile,
     createLeague, preview, joinLeague, createLeagueV2, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, leaveLobby, load, today,
-    postProof, postDrop, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe
+    postProof, postDrop, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe,
+    pushKey, pushSave, pushRemove, pushTest
   };
 })(window);
