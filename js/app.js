@@ -456,7 +456,7 @@
       <div class="halo-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <p class="halo-mark" role="img" aria-label="Vault">${BRAND_LOCKUP}</p>
       <div class="halo-copy hs-0">
-        <h1 class="halo-title">Bet on yourself.<br>Don’t finish last.</h1>
+        <h1 class="halo-title">Bet on yourself.<br>Don’t finish&nbsp;last.</h1>
         ${story ? `<p class="halo-pitch">Daily habit challenges with friends. Prove it with a live photo. Last place does the forfeit.</p>
         <div class="halo-now"><button class="halo-btn" ${cta}>${label}</button><div class="halo-alt">${solo ? '' : codeBit()}<a class="halo-link" href="#/leagues/example">See a live demo</a></div></div>` : ''}
       </div>

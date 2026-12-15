@@ -3112,3 +3112,17 @@ body[data-tab="join"] .site-header { background: #000; }
 .tk-bar i:not(.on) { background: rgba(255, 255, 255, .2); }
 .posted-next { all: unset; cursor: pointer; display: block; margin: .9rem auto 0; min-height: 44px; line-height: 44px; padding: 0 1.1rem; background: #fff; color: #000; font: 400 max(.66rem, var(--fs-min))/44px var(--display); letter-spacing: .14em; text-transform: uppercase; }
 @media (max-width: 760px) { .sheet-backdrop, .sheet-bg { background: rgba(0, 0, 0, .85); } }
+
+/* v3.47 round-3 fixes: home, campaigns, join */
+@media (max-width: 700px) { .halo-sub { color: #b4b4b4; } .halo-copy { background: linear-gradient(90deg, rgba(8, 8, 10, .62), rgba(8, 8, 10, 0)); } }
+.halo-link { color: rgba(255, 255, 255, .78); }
+.lgx-why { margin: .6rem 0 1rem; line-height: 1.5; }
+.lgx-sample .lgx-box { border-style: solid; }
+.lgx-sample .lgx-line::after { content: " ›"; }
+.join-step { justify-items: stretch; text-align: left; }
+.join-step .hp-tile, .join-step .hp-tile .hp-name { text-align: left; }
+.join-step .cf-go:disabled { opacity: .7; }
+@media (max-width: 760px) { .join-step .cf-nav, .join-step > .cf-go { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5; } }
+.inv-more summary::after { content: "+"; margin-left: .5rem; }
+.inv-more[open] summary::after { content: "–"; }
+.cf-go:disabled { opacity: .7; }
