@@ -197,7 +197,7 @@ function attach(stage, opts = {}) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }); }
   catch (e) { stage.classList.add('av-flat'); return; }
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = Math.min(Math.min(screen.width, screen.height) < 700 ? 1.5 : 2, devicePixelRatio || 1);   // v3.45: lighter on phones
   renderer.setPixelRatio(dpr); renderer.setClearColor(0x000000, 0);
   renderer.domElement.className = 'av-canvas'; stage.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);

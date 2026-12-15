@@ -574,6 +574,7 @@
         <div class="sl-read">
           <p class="sl-greet">${greet}</p>
           <p class="sl-big"><span class="num" data-count="${bal.wallet}" data-count-key="wallet">${fmtCredits(bal.wallet)}</span><span>credits</span></p>
+          <p class="stg-note sl-free">Free play credits. Put some on a goal: prove it to keep them, miss it and they're gone.</p>
           ${!state.bets.length ? '' : `<dl class="sl-dl">
             <div><dt>On the line</dt><dd>${fmtCredits(bal.atStake)}</dd></div>
             <div><dt>Next deadline</dt><dd>${next ? countdown(next.deadline) : '—'}</dd></div>
@@ -581,7 +582,7 @@
             <div><dt>Streak</dt><dd>${st.streak}</dd></div>
             <div><dt>Kept</dt><dd>${fmtCredits(st.saved)}</dd></div>
             <div><dt>Grace</dt><dd>${tokens}</dd></div>
-          </dl>`}
+          </dl><p class="stg-note sl-grace">Grace: one token gives a goal 24h more. Earn one every 3 wins in a row.</p>`}
           <div class="sl-rank"><p><span>${esc(r.name)} · Lv ${r.level}</span><span>${r.next ? `${r.toNext} to ${esc(r.next)}` : 'Top'}</span></p>
             <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
         </div>
@@ -683,7 +684,7 @@
               <select name="measureKind" aria-label="Measured as"><option value="binary">Did it / didn't</option><option value="quantity">A quantity</option><option value="duration">A duration</option></select>
               <div class="sb-two"><input name="measureAmount" type="number" min="0.1" step="any" placeholder="Amount, e.g. 5" aria-label="Amount"><input name="measureUnit" placeholder="km / pages / minutes" aria-label="Unit"></div>
               <input name="why" maxlength="200" placeholder="Why it matters (shown on hard days)" aria-label="Why it matters"></div></details>
-          <div class="sb-go"><button class="sl-prove" type="submit">Commit</button><span class="stg-note">You can cancel within 10 minutes.</span></div>
+          <p class="sb-line" data-sum="line">10 credits · ${esc(ui.prefillBet || 'your goal')} · live photo</p><div class="sb-go"><button class="sl-prove" type="submit">Commit</button><span class="stg-note">You can cancel within 10 minutes.</span></div>
         </form>
         <div class="stg-side">
           <p class="stg-desc">Small enough to do on a bad day. Clear enough to prove.</p>
@@ -705,6 +706,7 @@
     set('title', f.elements.title.value.trim() || '—');
     set('stake', f.elements.stake.value || '0');
     set('proof', 'Live photo');
+    set('line', `${f.elements.stake.value || 0} credits · ${f.elements.title.value.trim() || 'your goal'} · live photo`);
   });
 
   // ---------- install / phone setup ----------
@@ -722,7 +724,7 @@
     return `<details class="card phone-card" id="phone">
       <summary><h2 class="mb0">Put Vault on your phone</h2><span class="small muted">Two taps, then it opens like an app.</span></summary>
       ${local ? `<p class="small" style="color:var(--partial)">You're on a local preview. Open the live site on your phone to set this up.</p>` : ''}
-      <div class="ph-easy">${ios
+      <div class="ph-easy">${!matchMedia('(pointer: coarse)').matches ? `<p><strong>On your phone</strong></p><p class="small">Open <strong>${esc(appUrl())}</strong> on your phone, then follow the steps it shows there (iPhone: Share → Add to Home Screen).</p>` : ios
         ? `<p><strong>On iPhone</strong></p><ol class="steps"><li>Open this page in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button (the square with an arrow, at the bottom).</li><li>Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li></ol>`
         : `<p><strong>On Android</strong></p><ol class="steps"><li>Open this page in <strong>Chrome</strong>.</li><li>Tap the menu <strong>⋮</strong> → <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li></ol>`}</div>
       <p class="small mt"><strong>Extra (optional):</strong> a one-tap button that opens the camera for whatever is due.</p>
@@ -1488,7 +1490,7 @@
       } else if (s.shot) {
         photo = `<div class="challenge-card done"><span class="eyebrow">Challenge done</span><div class="ch-text">${esc(ch ? ch.text : '')}</div></div>
           <div class="cam-wrap"><img class="shot" src="${s.shot}" alt="your proof photo"></div>
-          <div class="row">${chLive ? `<button type="button" data-action="retake">Retake</button><span class="small muted">You can retake until the timer ends.</span>` : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
+          <div class="row">${chLive ? `<button type="button" data-action="retake">Retake</button><span class="small muted">Retake open for <b class="num" data-chtimer="${ch.expiresAt}">${fmtClock(ch.expiresAt - t)}</b></span>` : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
       } else if (!chLive) {
         photo = `<div class="challenge-card sealed">
           <div class="seal" aria-hidden="true">?</div>
@@ -2011,6 +2013,7 @@
     </section>`;
   }
   function attachAvatar() {
+    { const rail = app.querySelector('.av-path'), nx = rail && rail.querySelector('.next'); if (nx && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = nx.offsetLeft - rail.clientWidth / 2 + nx.offsetWidth / 2; }
     const st0 = app.querySelector('.av-stage'); if (!st0 || !window.Avatar || !av.info) return;
     const st = avStore(), L = av.info.level, sex = st.sex || 'male';
     if (avPreview()) st.seen = av.played ? L : Math.max(0, L - 1);
@@ -2072,7 +2075,8 @@
     const target = !cloud.ready ? 'Loading campaigns' : [live ? `${live} active` : lobby ? '' : 'No campaigns yet', lobby ? `${lobby} in lobby` : ''].filter(Boolean).join(' · ');
     const nodes = (cloud.ready ? ls.map(leagueCard).join('') : '<li class="lgx-n"><span class="lgx-box skeleton"></span></li>') + exampleCard();
     const many = ls.length + 1 >= 5;   // lots of leagues: two columns of squares that scroll inside the ring, so the ring never grows
-    const err = cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the campaign server. Check your connection and reload.</p>` : '';
+    const why = cloud.ready && !ls.length ? `<p class="lgx-why">How it works: friends each pick habits, prove them daily with a live photo, and last place does the forfeit.</p>` : '';
+    const err = (cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the campaign server. Check your connection and reload.</p>` : '') + why;
     return `<section class="lgx">
       ${LGX_FLOW}
       <span class="lgx-tag" aria-hidden="true">LG-${String(ls.length + 1).padStart(2, '0')}</span>
@@ -2451,7 +2455,7 @@
         <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
       <label class="line-field">What will you do every day?<input id="hp-own-text" name="hp-own" maxlength="60" autocomplete="off" placeholder="e.g. Read 20 pages" value="${esc(txt)}"></label>
       <div class="hp-own-grade"><span class="k">Difficulty</span>
-        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} cr</small></button>`).join('')}</div>
+        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} credits</small></button>`).join('')}</div>
         <p class="hp-own-note">${low && txt.trim() ? `That reads as ${Content.LEVEL_NAMES[lvl]}. This campaign needs ${Content.LEVEL_NAMES[min]} or harder, so make it tougher or set the level yourself.` : c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
       <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full || (low && txt.trim()) ? 'disabled' : ''}>${full ? `All ${c.count} picked` : low && txt.trim() ? `Needs ${Content.LEVEL_NAMES[min]} or harder` : 'Add habit'}</button></div></div>`;
   }
@@ -2493,7 +2497,8 @@
       <h1 class="inv-title display">${esc(p.name)}</h1>
       <dl class="inv-facts"><div><dt>Season</dt><dd>${daysLabel(p.days)}</dd></div><div><dt>Habits</dt><dd>${plural(p.habit_count, 'habit')} each</dd></div><div><dt>Minimum</dt><dd>${Content.LEVEL_NAMES[p.min_level || 1]} or harder</dd></div><div><dt>Players</dt><dd>${p.members} so far</dd></div></dl>
       <div class="inv-stakes">${stakesSummary(p.punish_tier, p.punish_text, p.reward_tier, p.reward_text)}</div>
-      <p class="inv-rules">Every day you're matched against someone in the campaign. Prove all your habits with a live photo to take their credits. Both clear it, you both gain. Both miss, the vault takes them. Everyone picks ${plural(p.habit_count, 'habit')}, each ${Content.LEVEL_NAMES[p.min_level || 1]} or harder, so every matchup is a fair fight.</p>
+      <p class="inv-rules">Daily 1-on-1. Prove every habit with a live photo to take their credits.</p>
+      <details class="inv-more"><summary>How scoring works</summary><p class="inv-rules">Both clear it, you both gain. Both miss, the vault takes them. Everyone picks ${plural(p.habit_count, 'habit')}, each ${Content.LEVEL_NAMES[p.min_level || 1]} or harder, so every matchup is a fair fight.</p></details>
       <form data-form="jp-join" class="cf-step wide join-step">
         <h2 class="cf-q display">Choose your ${plural(j.count, 'habit')}</h2>
         ${signed ? '' : `<label class="line-field join-name">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" autocapitalize="words" enterkeyhint="done" placeholder="Your first name" value="${esc(ui.jpName != null ? ui.jpName : state.settings.name || '')}"></label>`}
@@ -3641,7 +3646,7 @@
           if (confirm(`Restore ${incoming.bets.length} solo goals? This replaces what's on this device.`)) {
             state = incoming; commit(); Storage.restoreMedia(media).then(n => { toast(`Imported${n ? ' with ' + n + ' photo' + (n === 1 ? '' : 's') : ''}`); stgLog('BACKUP_RESTORED'); if (window.VaultLock) window.VaultLock.pulse('housing'); render(); });
           }
-        } catch (err) { alert(err.message); }
+        } catch (err) { console.warn(err); alert("That backup can't be read. Nothing was changed."); }
       };
       reader.readAsText(el.files[0]); el.value = ''; return;
     }
@@ -3756,6 +3761,7 @@
       case 'jp-join': {
         const j = ui.jp;
         if (!j || j.habits.length !== j.count) { toast(`Pick exactly ${j ? j.count : ''}.`); break; }
+        { const jb = app.querySelector('.join-go'); if (jb) { jb.disabled = true; jb.textContent = 'Joining…'; } }   // v3.45 busy state; a failed join re-renders it
         cloudDo(async () => {
           if (!Cloud.profile()) await ensureSignedIn(f.you);
           return Cloud.joinLeagueV2(cloud.joinCode, j.habits);

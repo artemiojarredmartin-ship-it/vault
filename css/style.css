@@ -3076,3 +3076,21 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   .av-next { grid-column: 1 / -1; grid-row: 4; }
   .av-lv { grid-row: 1 / span 2; }
 }
+
+/* v3.45 round-2 fixes */
+body[data-tab="leagues"] .wallet-pill, body[data-tab="join"] .wallet-pill, body[data-tab="create"] .wallet-pill { visibility: hidden; }
+body[data-tab="join"] .site-header { background: #000; }
+.hs-row dt { color: #9a9a9a; }
+.hs-rail button { color: #8a8a8a; }
+.halo-title { text-wrap: balance; }
+@media (max-width: 700px) { .hs-cue { display: none; } }
+.lgx-tag { display: none; }
+.lgx-leave { min-height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.lgx-why { margin: .6rem 0 0; color: var(--tx-2, #9a968e); max-width: 46ch; }
+.inv-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--tx-2, #9a968e); }
+.sb-line { margin: .6rem 0 .3rem; color: #fff; }
+.sl-free, .sl-grace { margin: .3rem 0 0; }
+@media (max-width: 760px) { .sb-go .sl-prove { width: 100%; background: #fff; color: #000; min-height: 48px; } }
+.stg-more .phone-card { border-radius: 0; background: #000; border: 1px solid rgba(255, 255, 255, .16); box-shadow: none; }
+.stg-more .phone-card summary, .setup-tabs summary { min-height: 44px; display: flex; align-items: center; }
+.av-stats dt { white-space: nowrap; }
