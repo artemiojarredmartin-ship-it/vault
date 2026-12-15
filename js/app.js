@@ -1003,7 +1003,7 @@
   // ---------- Real leagues (Supabase) ----------
   const cloud = { ready: false, booting: false, leagues: null, current: null, data: null, photos: {}, joinCode: null, preview: null, preview2: null, previewErr: null, busy: false, summ: {}, summLoading: {}, seen: {}, loadErr: null, opening: null };
   // ?mock (or ?mock=lobby) opens #/leagues/mock: a sample campaign for checking the league screen offline
-  const MOCK = /[?&]mock(=lobby)?\b/.exec(location.search);
+  const MOCK = /[?&]mock(=lobby|=worst)?\b/.exec(location.search);
   const me = () => ((MOCK && ui.roomId === 'mock') || (ui.tab === 'room' && ui.roomId === 'example')) ? 'u1' : (Cloud.me() || {}).id;
   const GOAL_IDEAS = ['Up by 7am', 'Gym 45 min', '8k steps', 'Read 20 pages', 'Study 1 hour', 'No phone after 11pm', 'Drink 2L water', 'In bed by 11', 'Practice 30 min'];
   // Goal helper: up to 3 habits, 10 credits a day split across them.
@@ -2522,7 +2522,7 @@
     const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My campaigns</span></a>`;
     const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
     if (ui.roomId === EXAMPLE_ID) { cloud.data = exampleLeague(); cloud.current = EXAMPLE_ID; return leagueScreen(cloud.data); }
-    if (MOCK && ui.roomId === 'mock') { if (!cloud.data || cloud.data.league.id !== 'mock') cloud.data = mockLeague(!!MOCK[1]); cloud.current = 'mock'; return leagueScreen(cloud.data); }
+    if (MOCK && ui.roomId === 'mock') { if (!cloud.data || cloud.data.league.id !== 'mock') cloud.data = MOCK[1] === '=worst' ? mockWorst() : mockLeague(MOCK[1] === '=lobby'); cloud.current = 'mock'; return leagueScreen(cloud.data); }
     if (!cloud.ready) return loading;
     if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the campaign server.</p></div>`;
     if (!Cloud.profile()) return back + `<div class="panel empty-state"><h2 class="display">This campaign is private.</h2><p class="muted">Open the invite link your friend sent to join.</p></div>`;
@@ -2650,7 +2650,7 @@
       </header>
       <ol class="tk-list">${items}</ol>
       <dl class="tk-stake">
-        <div><dt>On the line</dt><dd class="num">${v.stake[myId]} cr</dd></div>
+        <div><dt>On the line</dt><dd class="num">${v.stake[myId]} credits</dd></div>
         <div><dt>${opp ? 'Rival' : 'Today'}</dt><dd>${opp ? `${nameOf(opp)} <span class="num">${oppDone}/${oppM.habits.length}</span>` : 'Bye day'}</dd></div>
         <div><dt>If you clear</dt><dd class="num">+${gainTxt(v, myId, opp)}</dd></div>
         <div><dt>If you miss one</dt><dd class="num neg">−${v.stake[myId]}</dd></div>
@@ -2886,10 +2886,10 @@
       : `Prove ${plural(left, 'more habit')} to take +${K} today.`;
     const habits = meM(v).habits.map(h => {
       const ok = mine.includes(h.id);
-      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em class="hcr num">${League.habitCredits(h)} cr</em>
+      return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em class="hcr num">${League.habitCredits(h)} credits</em>
         ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `<button class="rd-prove" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
     }).join('');
-    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld"><span class="num">${v.stake[id]}</span> cr on the line</small></span>`;
+    const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld"><span class="num">${v.stake[id]}</span> credits on the line</small></span>`;
     const oppProved = opp ? v.provedToday(opp, day) : [];
     const rival = !opp ? '' : `<p class="mu-rival"><span>${nameOf(opp)}</span>${mm(opp).habits.map(h => `<i class="${oppProved.includes(h.id) ? 'ok' : ''}">${esc(h.title)}</i>`).join('')}</p>`;
     const you = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Your matchup</h2><span class="rd-sub">Today</span></div>
@@ -2955,6 +2955,20 @@
     return `<section class="rd2">${invite}${seats}${mus}</section>`;
   }
 
+  // dev stress test (?mock=worst): the longest names and habits the forms allow, emoji, 20 players
+  function mockWorst() {
+    const d = mockLeague(false);
+    const names = ['You', 'Aleksandra Wiśniewska-Kowalc', 'Jo', '🔥 Big Mike 🔥', 'Bartholomew Fitzgerald III', 'Nguyễn Thị Minh Khai', 'محمد', 'X', 'Maximilian-Alexander', 'Sofía', 'Kai', 'Theodore Montgomery', 'Ana', '李小龙', 'Dev', 'Jordan', 'Priya', 'Marcus', 'Theo', 'Zoë'];
+    const T = ['No social media apps before noon on weekdays except for school', 'Run', 'Read 20 pages 📚', 'Supercalifragilisticexpialidocious', 'In bed by 11'];
+    const base = d.members[1];
+    d.members = names.map((n, i) => ({ user_id: 'u' + (i + 1), joined_at: '2026-12-01', profile: { name: n },
+      habits: [0, 1, 2].map(j => ({ id: `w${i}${j}`, title: T[(i + j) % T.length].slice(0, 60), cat: base.habits[j].cat, level: 3 })) }));
+    const r = League.seeded('worst'); d.entries = [];
+    for (let day = 0; day <= 6; day++) d.members.forEach((m, i) => m.habits.forEach(h => { if (day === 6 && i === 0 && h.id !== 'w00') return; if (r() < (i % 3 ? .9 : .5)) d.entries.push({ id: `e${day}${h.id}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day, created_at: new Date(Date.parse(d.league.starts_on) + day * 864e5 + 5e7).toISOString() }); }));
+    d.league.name = 'The Wiśniewska-Kowalczyk Accountability Co';
+    d.league.punish_text = 'Buys a full round of coffee for every single person in the group chat';
+    return d;
+  }
   function mockLeague(lobby) {
     const names = ['You', 'Marcus', 'Dev', 'Jordan', 'Theo', 'Kai'];
     const H = [['Gym 45 min', 'move', 3], ['Read 20 pages', 'read', 2], ['In bed by 11', 'sleep', 2], ['No phone after 10', 'phone', 3], ['10k steps', 'move', 2], ['Cold shower', 'mind', 4]];
@@ -3141,7 +3155,7 @@
         ${cell('Days cleared', rate == null ? '—' : `${rate}%`, played ? `${cleared} of ${played}` : 'no days yet')}
         ${cell('Best run', best || '—', best ? `+${fmtCredits(bestSum)} credits` : 'no wins yet')}
       </dl>
-      <h3 class="pfx-h">Every day <span class="pfx-ld"><b class="num">${League.dailyStake(m.habits)}</b> cr a day</span></h3>
+      <h3 class="pfx-h">Every day <span class="pfx-ld"><b class="num">${League.dailyStake(m.habits)}</b> credits a day</span></h3>
       <ul class="pfx-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span>${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em>${Content.LEVEL_NAMES[League.habitLevel(h)]}</em></li>`).join('')}</ul>
       <h3 class="pfx-h">Matchups</h3>
       ${hist.length ? `<ol class="pfx-hist">${hist.map(h => `<li><span class="num">Day ${pad2(h.day + 1)}</span><span>${h.opp ? `vs ${nameOf(h.opp)}` : 'Bye'}</span><span class="res ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${resTxt(h)}</span><span class="num ${h.chips > 0 ? 'pos' : h.chips < 0 ? 'neg' : ''}">${h.chips > 0 ? '+' : ''}${h.chips}</span></li>`).join('')}</ol>` : '<p class="pfx-empty">No matchups settled yet. Results land after each day ends.</p>'}

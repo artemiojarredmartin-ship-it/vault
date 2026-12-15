@@ -327,7 +327,9 @@ function setBoard(R, data) {
   R.tags = data.tags || null;
   R.tagData = peaks;
   if (R.tags) {
-    R.tags.innerHTML = peaks.map(p => `<button type="button" class="rd-tag${p.you ? ' you' : ''}${p.lead ? ' lead' : ''}" style="--c:${p.color || '#f3ead2'}" data-action="pf-open" data-id="${p.id}" aria-label="${p.name}: open stats"><i></i><b>${p.name}</b><em>${p.sub || ''}</em></button>`).join('');
+    // v3.49: a crowded campaign only labels the top 3 and you; everyone else is on the leaderboard
+    const keep = peaks.length > 10 ? new Set([...peaks].sort((x, y) => y.h - x.h).slice(0, 3).map(x => x.id)) : null;
+    R.tags.innerHTML = peaks.map(p => `<button type="button" class="rd-tag${p.you ? ' you' : ''}${p.lead ? ' lead' : ''}${keep && !p.you && !keep.has(p.id) ? ' minor' : ''}" style="--c:${p.color || '#f3ead2'}" data-action="pf-open" data-id="${p.id}" aria-label="${p.name}: open stats"><i></i><b>${p.name}</b><em>${p.sub || ''}</em></button>`).join('');
     R.tagEls = [...R.tags.children];
   }
 }
@@ -360,7 +362,7 @@ function draw(R, t) {
       const pts = R.peaks.map((p, i) => { tmp.set(p.x, (0.3 + R.hCur[i] * 1.18) * ease + 0.3, p.z).project(R.camera); return { i, x: (tmp.x + 1) / 2 * R.w, y: (1 - tmp.y) / 2 * R.h }; });
       const boxes = [];
       pts.slice().sort((a, b) => a.y - b.y).forEach(o => {
-        const el = R.tagEls[o.i]; if (!el) return;
+        const el = R.tagEls[o.i]; if (!el || el.classList.contains('minor')) return;
         if (!el._w || el._wf !== fontsOk) { el._wf = fontsOk; const bw = el.querySelector('b'), ew = el.querySelector('em'); el._w = Math.max(bw ? bw.offsetWidth : 0, ew ? ew.offsetWidth : 0) || 80; }
         const flip = o.x + 10 + el._w > R.w - 16;
         const x0 = flip ? o.x - 10 - el._w : o.x + 10, x1 = x0 + el._w;
