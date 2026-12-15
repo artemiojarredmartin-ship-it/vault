@@ -2347,7 +2347,7 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
 .lgx-code label { font-size: max(.7rem, var(--fs-min)); letter-spacing: .16em; }
 
 /* v3.20 Today's tasks page */
-.tk { max-width: 640px; margin: 0 auto; padding: 1.6rem 0 4rem; display: grid; gap: 1.8rem; }
+.tk { max-width: 640px; margin: 0 auto; padding: 1.6rem 0 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.8rem; }
 .tk .rd-back { justify-self: start; }
 .tk-head { display: grid; gap: .7rem; }
 .tk-eyebrow { margin: 0; font: 400 max(.6rem, var(--fs-min))/1.4 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--tx-2); }
@@ -3217,3 +3217,10 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 @media (pointer: coarse) { .rl-go { min-height: 44px; } }
 .dd-line.live > b { color: #8fd0ff; }
 .dd-line { margin-bottom: .6rem; }
+
+/* v3.53: phone thumb targets (iPhone fit pass) */
+@media (pointer: coarse) {
+  button.sm, .wallet-pill, .rd-prove, .sl-prove { min-height: 44px; }
+  .site-header .brand { min-height: 44px; }
+  .wallet-pill { display: inline-flex; align-items: center; }
+}
