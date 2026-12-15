@@ -434,7 +434,7 @@ create policy "entries: post own" on public.entries for insert to authenticated 
 -- logs each (player, campaign, day) in push_log so nobody is told twice, and sends the alert.
 -- The push key pair is made by the function on first run and kept in Supabase Vault (never in git).
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 create table if not exists public.push_subs (
   endpoint text primary key check (char_length(endpoint) < 1000 and endpoint like 'https://%'),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
