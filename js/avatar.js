@@ -207,6 +207,9 @@ function attach(stage, opts = {}) {
     form: reduced ? 1 : 0, burst: 0, sweep: 1.2, fillOld: 0, up: null, pieces: null, body: null, H: 1.7, root: new THREE.Group(), w: 0, h: 0 };
   scene.add(R.root);
   const ro = new ResizeObserver(size); ro.observe(stage); R.ro = ro;
+  // v3.50: stop drawing when the stage is off screen; idle frames run at ~30fps (the sway is slow)
+  R.vis = true; R.last = 0;
+  R.io = new IntersectionObserver(es => { if (R) R.vis = es[0].isIntersecting; }, { rootMargin: '80px' }); R.io.observe(stage);
   size(); build();
   R.raf = requestAnimationFrame(loop);
 }
@@ -278,7 +281,9 @@ function upgrade(from, to) {
 function loop(now) {
   if (!R) return;
   R.raf = requestAnimationFrame(loop);
-  if (document.hidden || !R.mat || !R.w) return;
+  if (document.hidden || !R.mat || !R.w || !R.vis) return;
+  if (R.form >= 1 && !R.up && now - R.last < (reduced ? 500 : 32)) return;
+  R.last = now;
   const t = (now - R.t0) / 1000, u = R.mat.uniforms;
   if (R.form < 1) { R.form = Math.min(1, (now - (R.formT || now)) / 2200); }
   const fe = 1 - Math.pow(1 - R.form, 3);
@@ -335,7 +340,7 @@ function loop(now) {
 
 function detach() {
   if (!R) return;
-  cancelAnimationFrame(R.raf); if (R.ro) R.ro.disconnect();
+  cancelAnimationFrame(R.raf); if (R.ro) R.ro.disconnect(); if (R.io) R.io.disconnect();
   R.renderer.dispose(); R.renderer.domElement.remove();
   R = null;
 }

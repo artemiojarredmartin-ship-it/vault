@@ -3757,8 +3757,8 @@
       case 'cf-stakes': {
         const c = ui.cf;
         if (!c.pick.p && !c.pick.r) { c.confirmNone = true; ui.noStagger = true; render(); break; }
-        if (c.pick.p) { c.punish.text = String(f.ptext || '').trim(); if (c.punish.text.length < 2) { toast('Say what the punishment is.', 'lock'); break; } }
-        if (c.pick.r) { c.reward.text = String(f.rtext || '').trim(); if (c.reward.text.length < 2) { toast('Say what the reward is.', 'lock'); break; } }
+        if (c.pick.p) { c.punish.text = String(f.ptext || '').trim(); if (c.punish.text.length < 2) { { const i = form.querySelector('[name="ptext"]'); if (i) { i.setAttribute('aria-invalid', 'true'); i.placeholder = 'Say what the forfeit is'; i.focus(); i.scrollIntoView({ block: 'center' }); } toast('Say what the punishment is.', 'lock'); } break; } }
+        if (c.pick.r) { c.reward.text = String(f.rtext || '').trim(); if (c.reward.text.length < 2) { { const i = form.querySelector('[name="rtext"]'); if (i) { i.setAttribute('aria-invalid', 'true'); i.placeholder = 'Say what the reward is'; i.focus(); i.scrollIntoView({ block: 'center' }); } toast('Say what the reward is.', 'lock'); } break; } }
         if (!c.terms) { const er = form.querySelector('[data-terms-err]'); if (er) er.hidden = false; else toast('Tick the box to agree first.', 'lock'); const t = form.querySelector('input[name="terms"]'); if (t) t.focus(); break; }
         cfAdvance(null, '[data-sum="stakes"]', 4);
         break;

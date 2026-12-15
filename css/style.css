@@ -3159,3 +3159,8 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 .rd-mus .mu-a > :not(b), .rd-mus .mu-b > :not(b) { flex-shrink: 0; }
 @media (max-width: 600px) { .rd-lane b { max-width: 5.6em; } .rd-lane em { display: none; } }
 @media (max-width: 600px) { .rd-habits:not(.rival) li { grid-template-columns: 22px auto 1fr auto; row-gap: .45rem; } .rd-habits:not(.rival) li .ht { grid-column: 2 / -1; } .rd-habits:not(.rival) li > :nth-child(3) { grid-column: 2; } }
+/* v3.50 polish */
+.sd-input[aria-invalid="true"] { border-color: #ff6b5e; }
+.sheet .close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.stg button { min-height: 44px; }
+.rd-help { min-height: 44px; height: auto; align-self: center; }
