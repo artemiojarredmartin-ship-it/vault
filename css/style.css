@@ -2928,3 +2928,17 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 .lgx-code.bad input { border-bottom-color: #ff5a45; }
 .lgx-code button:disabled { opacity: .5; }
 @media (max-width: 760px) { .lgx-code-err { text-align: center; } }
+
+/* ---- v3.38 Join page review fixes ---- */
+/* name first, then picks; once all are picked, Join sits right under them */
+.join-step .join-name { margin: 0 0 1.6rem; }
+.hp .join-go { display: block; width: 100%; margin: .4rem 0 1.4rem; }
+/* "Your own habit" sheet fits a phone: nothing runs off the right edge, levels as a 2x2 grid */
+.hp-own { overflow-x: hidden; }
+.hp-panel-top { min-width: 0; }
+.hp-panel-top h2 { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .hp-panel-top h2 { font-size: clamp(1.15rem, 6vw, 1.6rem); }
+  .hp-own-lv { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; border-radius: 14px; padding: .35rem; }
+  .hp-own-lv button { min-height: 44px; min-width: 0; justify-content: center; }
+}

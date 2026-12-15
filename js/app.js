@@ -2221,10 +2221,16 @@
       ${c.confirmNone ? noneModal() : ''}${c.openCat ? catPanel(c, 'cf') : ''}${c.presetOpen ? presetSheet(c) : ''}
     </section>`;
   }
+  // who each tier lands on, in plain words, so nobody agrees to a forfeit without knowing who does it (v3.38)
+  const STAKE_WHO = { mark: 'Last place', reckoning: 'Bottom third', ruin: 'Anyone who misses a day', laurel: 'Top 3', gilded: 'Top 2', sovereign: 'The leader' };
   function stakesSummary(punishTier, punishText, rewardTier, rewardText) {
     const out = [];
-    if (punishTier) out.push(`<span class="stake-tag punish">${ICON[punishTier]}<span><strong>${League.PUNISH_TIERS[punishTier].label}</strong>${punishText ? ` · ${esc(punishText)}` : ''}</span></span>`);
-    if (rewardTier) out.push(`<span class="stake-tag reward">${ICON[rewardTier]}<span><strong>${League.REWARD_TIERS[rewardTier].label}</strong>${rewardText ? ` · ${esc(rewardText)}` : ''}</span></span>`);
+    const tag = (kind, tiers, tier, text) => {
+      const t = tiers[tier]; if (!t) return;   // an unknown tier from the server is skipped, never a crash
+      out.push(`<span class="stake-tag ${kind}">${ICON[tier] || ''}<span><strong>${t.label}</strong> · ${STAKE_WHO[tier] || t.rule}${text ? ` · ${esc(text)}` : ''}</span></span>`);
+    };
+    if (punishTier) tag('punish', League.PUNISH_TIERS, punishTier, punishText);
+    if (rewardTier) tag('reward', League.REWARD_TIERS, rewardTier, rewardText);
     return out.length ? out.join('') : `<span class="stake-tag">${ICON.neither}<span>No stakes</span></span>`;
   }
   function summaryStack(c) {
@@ -2366,13 +2372,14 @@
   }
 
   // ---------- habit picker (create flow + invite page) ----------
-  function habitPicker(c, ctx) {
+  function habitPicker(c, ctx, slot) {
     const by = {}; c.habits.forEach(h => { by[h.cat] = (by[h.cat] || 0) + 1; });
     const need = c.count, n = c.habits.length;
     return `<div class="hp">
       <div class="hp-count ${n === need ? 'full' : ''}" role="status" aria-live="polite"><strong class="num">${n} / ${need}</strong> habits selected
         <span class="hp-load">Worth <b class="num">${c.habits.reduce((a, h) => a + League.habitCredits(h), 0)}</b> credits a day${(c.minLevel || 1) > 1 ? ` · every habit ${Content.LEVEL_NAMES[c.minLevel]} or harder` : ''}</span></div>
       ${n ? `<ul class="hp-chosen">${c.habits.map((h, i) => `<li>${ICON[h.cat]}<span>${esc(h.title)}</span>${PIPS(h.level)}${LEVEL(h.level)}<button type="button" data-action="hp-remove" data-ctx="${ctx}" data-i="${i}" aria-label="Remove ${esc(h.title)}">${ICON.x}</button></li>`).join('')}</ul>` : ''}
+      ${slot || ''}
       <div class="hp-grid">${Content.CATALOG.map(cat => `<button type="button" class="hp-tile ${by[cat.id] ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="${cat.id}" data-stagger>
           <span class="hp-ico">${ICON[cat.id]}</span><span class="hp-name">${esc(cat.label)}</span>${by[cat.id] ? `<span class="hp-badge num">${by[cat.id]}</span>` : ''}</button>`).join('')}
         <button type="button" class="hp-tile hp-custom ${by.custom ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="custom" data-stagger>
@@ -2432,9 +2439,9 @@
       <p class="inv-rules">Every day you're matched against someone in the campaign. Prove all your habits with a live photo to take their credits. Both clear it, you both gain. Both miss, the vault takes them. Everyone picks ${plural(p.habit_count, 'habit')}, each ${Content.LEVEL_NAMES[p.min_level || 1]} or harder, so every matchup is a fair fight.</p>
       <form data-form="jp-join" class="cf-step wide join-step">
         <h2 class="cf-q display">Choose your ${plural(j.count, 'habit')}</h2>
-        ${habitPicker(j, 'jp')}
-        ${signed ? '' : `<label class="line-field">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" placeholder="Your first name" value="${esc(state.settings.name || '')}"></label>`}
-        <button class="primary gilt cf-go" type="submit" ${ok ? '' : 'disabled'}>${ok ? `Join ${esc(p.name)}` : `Pick ${j.count - j.habits.length} more`}</button>
+        ${signed ? '' : `<label class="line-field join-name">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" autocapitalize="words" enterkeyhint="done" placeholder="Your first name" value="${esc(ui.jpName != null ? ui.jpName : state.settings.name || '')}"></label>`}
+        ${habitPicker(j, 'jp', ok ? `<button class="primary gilt cf-go join-go" type="submit">Join ${esc(p.name)}</button>` : '')}
+        ${ok ? '' : `<button class="primary gilt cf-go" type="submit" disabled>Pick ${j.count - j.habits.length} more</button>`}
       </form>${j.openCat ? catPanel(j, 'jp') : ''}`);
   }
 
@@ -3347,11 +3354,12 @@
         if (lvl < (st.minLevel || 1)) { toast(`This campaign needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         if (i >= 0 && st.habits[i].level === lvl) st.habits.splice(i, 1);
         else if (i >= 0) Object.assign(st.habits[i], { level: lvl, title });
-        else if (st.habits.length < st.count) st.habits.push({ cat, hab, level: lvl, title });
+        else if (st.habits.length < st.count) { st.habits.push({ cat, hab, level: lvl, title }); if (st.habits.length === st.count) st.openCat = null; }
         else { toast(`That's all ${st.count}. Remove one to swap.`); break; }
         const sc = app.querySelector('.hp-panel'), top = sc ? sc.scrollTop : 0;
         ui.noStagger = true; render(); Sfx.chip();
         const sc2 = app.querySelector('.hp-panel'); if (sc2) sc2.scrollTop = top;
+        if (!st.openCat) { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); }
         break;
       }
       case 'lounge-open': ui.loungeOpen = true; ui.loungeStick = true; render(); { const l = app.querySelector('.rd-lounge'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
@@ -3386,7 +3394,8 @@
         const lv = st.customLevel || Content.gradeHabit(title);
         if (lv < (st.minLevel || 1)) { toast(`This campaign needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         st.habits.push({ cat: 'custom', hab: -1 - st.habits.length, level: lv, title: title.slice(0, 60) });
-        st.customText = ''; st.customLevel = 0; st.openCat = null; ui.noStagger = true; render(); Sfx.chip(); break;
+        st.customText = ''; st.customLevel = 0; st.openCat = null; ui.noStagger = true; render(); Sfx.chip();
+        { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); } break;
       }
       case 'hp-remove': { const st = pickerState(btn.dataset.ctx); st.habits.splice(Number(btn.dataset.i), 1); ui.noStagger = true; render(); break; }
       case 'mu-replay': {
@@ -3586,6 +3595,7 @@
   let wgTimer;
   document.addEventListener('input', (e) => {
     const el = e.target;
+    if (el.name === 'you' && el.closest('[data-form="jp-join"]')) ui.jpName = el.value;   // keeps the typed name through re-renders while picking
     if (el.dataset.action === 'wgitw') {
       clearTimeout(wgTimer);
       wgTimer = setTimeout(() => { Core.setWhatGotInTheWay(state, el.dataset.id, el.value); Storage.save(state); }, 400);
