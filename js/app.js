@@ -492,7 +492,7 @@
       <button class="primary big-cta" data-action="ob-next" ${ob.goals.length ? '' : 'disabled'}>Continue</button>`;
     else if (ob.step === 2) body = `<h1 class="ob-q">How do you want to play?</h1>
       <div class="ob-list">${opt('ob-mode', 'friends', 'With friends', 'A campaign with my friends.', ob.mode === 'friends')}
-        ${opt('ob-mode', 'solo', 'Solo', 'Just me. Bet credits on myself and keep my streak.', ob.mode === 'solo')}
+        ${opt('ob-mode', 'solo', 'Solo', 'Just me. Put credits on my own goals and keep my streak.', ob.mode === 'solo')}
         ${opt('ob-mode', 'both', 'Both', 'A campaign with friends, plus my own solo goals.', ob.mode === 'both')}</div>`;
     else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
       <div class="ob-list">${Content.LEVELS.map(l => opt('ob-level', l.id, l.label, l.sub, ob.level === l.id)).join('')}</div>`;
@@ -530,7 +530,7 @@
     const t = now();
     const canCancel = t - b.createdAt <= RULES.COOLING_OFF_MS;
     return `<section class="sl-bet${i === (ui.slFocus || 0) ? ' on' : ''}" data-sl="${i}">
-      <p class="stg-k"><span>0${i + 1}</span><span>// ${b.proofTier >= 1 ? 'Live photo' : 'Honor'}</span></p>
+      <p class="stg-k"><span>0${i + 1}</span><span>// Live photo</span></p>
       <h2>${esc(b.title)}</h2>
       <p class="sl-stake">${amt(b.stake, true)}<span>on the line</span></p>
       <p class="stg-note">Due ${esc(fmtWhen(b.deadline))} · ${countdown(b.deadline)}</p>
@@ -564,8 +564,9 @@
         ${ideas.length ? `<section class="sl-new sl-wide"><p class="stg-k"><span>02</span><span>// from your setup</span></p><h2>Ideas</h2>
           <div class="stg-btns">${ideas.map(g => `<button type="button" data-action="solo-idea" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div></section>` : ''}
         <section class="sl-new"><p class="stg-k"><span>0${ideas.length ? 3 : 2}</span><span>// today</span></p><h2>Prompt</h2><p class="stg-note">${esc(todaysPrompt())}</p></section>`;
-    return `<div class="stg sl">
+    return `<div class="stg sl${active.length ? ' has-live' : ''}">
       <div class="stg-stage" data-keep aria-hidden="true"></div>
+      ${awayCard()}
       <div class="stg-top"><span>${stamp}</span><span>VAULT_SOLO_V3</span><span class="stg-hide-s">&lt;${next ? 'CLOCK RUNNING' : 'NO CLOCK'}&gt;</span><span class="stg-hide-s">${active.length} LIVE // ${state.bets.length} TOTAL</span></div>
       <div class="stg-mid">
         <div class="sl-read">
@@ -592,6 +593,16 @@
       <div class="stg-row sl-row">${row}</div>
     </div>`;
   }
+  // v3.42: goals missed while the app was closed, said once, with a way back in
+  function awayCard() {
+    const list = (ui.away || []).filter(Boolean); if (!list.length) return '';
+    const lost = list.reduce((n, b) => n + (b.stake || 0), 0), b0 = list[0];
+    return `<section class="sl-away" role="status"><p class="stg-k"><span>!</span><span>// while you were away</span></p>
+      <h2>${list.length === 1 ? `Missed: ${esc(b0.title)}` : `${list.length} goals missed`}</h2>
+      <p class="stg-note">${fmtCredits(lost)} credits lost. It happens. Pick it back up, or make it smaller so it fits a bad day.</p>
+      <div class="stg-btns"><button type="button" class="sl-prove" data-action="solo-idea" data-g="${esc(b0.title)}">Set it again</button>
+        <button type="button" data-action="dismiss-away">Got it</button></div></section>`;
+  }
 
   function clearPrefill() { ui.prefillBet = null; }
   function soloTop(tag, right) {
@@ -603,7 +614,7 @@
     const due = dueItems();
     const rows = due.length ? `<ol class="pv-list">${due.map(({ kind, item }, i) => `<li><button type="button" class="pv-row" data-gl="${i}" data-action="${kind === 'prove-bet' ? 'open-prove-bet' : 'open-prove-redemption'}" data-id="${item.id}">
           <span class="pv-n">0${i + 1}</span>
-          <span class="pv-main"><span class="pv-t">${esc(item.title)}</span><span class="pv-s">${kind === 'prove-bet' ? 'Bet' : 'Comeback'} · ${countdown(item.deadline)}</span></span>
+          <span class="pv-main"><span class="pv-t">${esc(item.title)}</span><span class="pv-s">${kind === 'prove-bet' ? 'Goal' : 'Earn back'} · ${countdown(item.deadline)}</span></span>
           ${kind === 'prove-bet' ? amt(item.stake, true) : ''}<span class="pv-go" aria-hidden="true">Prove ›</span></button></li>`).join('')}</ol>`
       : `<div class="pv-empty"><h2>All clear</h2><p class="stg-note">Nothing due right now. Put something in play.</p>
           <div class="stg-btns"><button type="button" class="sl-prove" data-action="nav" data-tab="bets">New goal</button></div></div>`;
@@ -656,10 +667,7 @@
             <input name="title" required maxlength="120" placeholder="e.g. Run 5 km" autocomplete="off" value="${esc(ui.prefillBet || '')}" aria-label="What will you do?">
             <div class="sb-tags">${Content.TEMPLATES.map((tpl, i) => `<button type="button" data-action="template" data-i="${i}">${esc(tpl.label)}</button>`).join('')}</div></div>
           <div class="sb-f"><span class="sb-l">02 // How you'll prove it</span>
-            <select name="proofTier" data-action="tier-change" aria-label="Proof">
-              <option value="1" selected>Live photo · up to ${RULES.MAX_STAKE_BY_TIER[1]} credits</option>
-              <option value="0">Honor system · up to ${RULES.MAX_STAKE_BY_TIER[0]} credits</option>
-            </select></div>
+            <input type="hidden" name="proofTier" value="1"><p class="sb-fixed">Live photo with a surprise challenge · up to ${RULES.MAX_STAKE_BY_TIER[1]} credits</p></div>
           <div class="sb-f stake-picker"><label for="bet-stake" class="sb-l">03 // Credits on it <span class="hint" id="stake-hint">up to ${RULES.MAX_STAKE_BY_TIER[defaultTier]} credits</span></label>
             <div class="sb-stake"><div class="stake-input-wrap">${chipIco()}<input id="bet-stake" name="stake" type="number" min="1" step="1" required value="10" inputmode="numeric"></div>
               ${[5, 10, 25].map(v => `<button type="button" data-action="add-chip" data-v="${v}" aria-label="Add ${v} credits">+${v}</button>`).join('')}
@@ -687,12 +695,14 @@
     </div>`;
   }
   // keep the summary in step with the form while typing
+  // v3.42: one sync for typing and for taps (templates, +5/+10/+25, Clear, deadline chips)
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('form[data-form="bet"]')) setTimeout(() => { const f = app.querySelector('form[data-form="bet"]'); if (f) f.dispatchEvent(new Event('input', { bubbles: true })); }, 0); });
   document.addEventListener('input', (e) => {
     const f = e.target.closest && e.target.closest('form[data-form="bet"]'); if (!f) return;
     const set = (k, v) => { const el = app.querySelector(`[data-sum="${k}"]`); if (el) el.textContent = v; };
     set('title', f.elements.title.value.trim() || '—');
     set('stake', f.elements.stake.value || '0');
-    set('proof', f.elements.proofTier.value === '1' ? 'Live photo' : 'Honor system');
+    set('proof', 'Live photo');
   });
 
   // ---------- install / phone setup ----------
@@ -1401,7 +1411,7 @@
     const how = !Camera.available() ? 'This browser can\'t use a camera.'
       : ios ? 'Open Settings › Safari › Camera, choose Allow, then come back.'
       : 'Click the camera icon in the address bar, choose Allow, then try again.';
-    const link = location.href.split('#')[0].replace(/[?&]noboot\b/, '') + (s.league ? `#/leagues/${s.league}/today` : '');
+    const link = location.href.split('#')[0].replace(/[?&]noboot\b/, '') + (s.solo ? '#prove' : s.league ? `#/leagues/${s.league}/today` : '');
     return `<div class="card soft cam-blocked" role="alert"><strong>Camera blocked</strong>
       <p class="small">Proof has to be a live photo, so you need a working camera. ${how}</p>
       <div class="row"><button type="button" class="primary" data-action="cam-retry">Try again</button>
@@ -1465,9 +1475,10 @@
     const chLive = !!(ch && t <= ch.expiresAt);
     const cat = Content.challengeCategory(target.title);
     let photo = '';
-    if (tier >= 1) {
-      if (!camOk) {
-        photo = `<div class="card soft"><p class="mb0 small">Camera unavailable${s.cameraError ? ': ' + esc(s.cameraError) : ''}. You can self-attest; it will be marked "camera unavailable" in the ledger.</p></div>`;
+    if (true) {   // v3.42: every solo goal is proved with a live photo
+      void tier;
+      if (!camOk && !s.shot) {
+        photo = camBlocked({ solo: true });
       } else if (s.shot) {
         photo = `<div class="challenge-card done"><span class="eyebrow">Challenge done</span><div class="ch-text">${esc(ch ? ch.text : '')}</div></div>
           <div class="cam-wrap"><img class="shot" src="${s.shot}" alt="your proof photo"></div>
@@ -1493,7 +1504,7 @@
           <button type="button" class="primary big-cta" data-action="capture">Take photo</button>`;
       }
     }
-    const ready = tier < 1 || !camOk || !!s.shot;
+    const ready = !!s.shot;
     return `<div class="sheet-backdrop" data-action="close-sheet-backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-label="Prove it">
       <button class="ghost close" data-action="close-sheet" aria-label="Close">✕</button>
       <h2>Prove it</h2>
@@ -1640,10 +1651,10 @@
     function chip(p) {
       const sx = Math.abs(Math.cos(p.spin)) * .85 + .15; // coin-flip squash
       ctx.save(); ctx.translate(p.x, p.y); ctx.scale(sx, 1);
-      ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = p.r * .26; ctx.setLineDash([p.r * .5, p.r * .5]);
-      ctx.beginPath(); ctx.arc(0, 0, p.r * .84, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, p.r * .5, 0, Math.PI * 2); ctx.stroke();
+      // v3.42: the hex credit mark, not a casino chip
+      const hex = (r) => { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k - Math.PI / 2; ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); };
+      ctx.strokeStyle = p.col === '#2a2d32' ? '#6b717a' : p.col; ctx.lineWidth = 1.4; hex(p.r); ctx.stroke();
+      ctx.globalAlpha *= .5; hex(p.r * .55); ctx.stroke(); ctx.globalAlpha /= .5;
       ctx.restore();
     }
     const t0 = performance.now();
@@ -3300,6 +3311,13 @@
 
       case 'reveal-challenge': {
         const target = sheetTarget(ui.sheet); if (!target) break;
+        const s3 = ui.sheet;
+        if (!Camera.available()) { s3.cameraError = 'no camera'; render(); break; }
+        if (!s3.camChecked) {   // v3.42: same as campaigns: check the camera before the 2 minutes start
+          navigator.mediaDevices.getUserMedia({ video: true }).then(st => { st.getTracks().forEach(x => x.stop()); s3.camChecked = true; if (ui.sheet === s3) btn.click(); })
+            .catch(err => { s3.cameraError = (err && err.message) || 'permission denied'; if (ui.sheet === s3) render(); });
+          break;
+        }
         const pick = Content.pickChallenge(target.title, target.challenge && target.challenge.text);
         if (tryRun(() => Core.drawChallenge(state, ui.sheet.kind === 'prove-bet' ? 'bet' : 'redemption', target.id, pick.text, now()))) Sfx.chip();
         break;
@@ -3328,12 +3346,11 @@
         const f = app.querySelector('form[data-form="bet"]'); if (!f) break;
         f.elements.title.value = tpl.title; f.elements.stake.value = tpl.stake; f.elements.proofTier.value = String(tpl.proofTier);
         f.elements.measureKind.value = tpl.measure.kind; f.elements.measureAmount.value = tpl.measure.amount || ''; f.elements.measureUnit.value = tpl.measure.unit || '';
-        f.elements.proofTier.dispatchEvent(new Event('change', { bubbles: true }));
-        f.elements.title.focus(); f.elements.title.select();
+        f.dispatchEvent(new Event('input', { bubbles: true }));
         break;
       }
 
-      case 'deadline-pick': ui.deadlinePick = btn.dataset.k; if (btn.dataset.k === 'custom') ui.customDeadline = now() + 24 * HOUR; render(); setTimeout(() => { const el = app.querySelector('[name="title"]'); if (el) el.focus(); }, 0); break;
+      case 'deadline-pick': ui.deadlinePick = btn.dataset.k; if (btn.dataset.k === 'custom') ui.customDeadline = now() + 24 * HOUR; render(); if (btn.dataset.k === 'custom') setTimeout(() => { const el = app.querySelector('[name="deadline"]'); if (el) el.focus(); }, 0); break;
       // Setup questions: silent, and nothing moves except when you go to the next question.
       // Picking an option just marks it in place (no redraw, no re-animation).
       case 'ob-goal': {
@@ -3464,7 +3481,7 @@
         el.scrollIntoView({ behavior: Stage.reduced() ? 'auto' : 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); break;
       }
       case 'hero-solo': ui.prefillBet = myIdeas()[0]; setTab('bets'); break;
-      case 'solo-idea': ui.prefillBet = btn.dataset.g; setTab('bets'); break;
+      case 'solo-idea': ui.prefillBet = btn.dataset.g; ui.away = []; setTab('bets'); break;
       case 'lg-mode': ui.lgMode = btn.dataset.m || null; if (ui.lgMode !== 'demo') cloudBoot(); render(); window.scrollTo({ top: 0 }); break;
       case 'cl-cancel-join': go('#/leagues'); break;
       case 'cl-open': go('#/leagues/' + btn.dataset.id); break;
@@ -3569,7 +3586,7 @@
         btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
         break;
       }
-      case 'clear-chips': { const f = btn.closest('form'); if (f) { f.elements.stake.value = ''; f.elements.stake.focus(); } break; }
+      case 'clear-chips': { const f = btn.closest('form'); if (f) { f.elements.stake.value = ''; } break; }
       case 'bet-filter': ui.betFilter = btn.dataset.f; render(); break;
 
       case 'time': {
@@ -3884,7 +3901,8 @@
   (function boot() {
     const t = now();
     const lastSeen = state.settings.lastSeenAt || 0;
-    Core.tick(state, t);
+    const awayEv = Core.tick(state, t) || [];
+    ui.away = awayEv.filter(ev => ev.type === 'lost' || ev.type === 'locked').map(ev => ev.bet);   // v3.42: misses while the app was closed
     state.settings.lastSeenAt = t;
     state.settings.simple = true; // misses just cost credits (no vault / comebacks)
     Storage.save(state);

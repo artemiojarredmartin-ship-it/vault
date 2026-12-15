@@ -3006,3 +3006,25 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 .cl-retake b { color: var(--cream); font-weight: 400; }
 .payout.posted .payout-amt span { font-size: inherit; }
 .tk-go { min-height: 44px; }
+
+/* v3.42 Solo review fixes */
+.sl-away { position: relative; z-index: 2; border: 1px solid rgba(255, 59, 47, .45); padding: 1rem 1.1rem; background: rgba(20, 6, 5, .85); }
+.sl-away .stg-k span:first-child { color: var(--hot); }
+.sl-away h2 { margin: .3rem 0 .4rem; }
+.sl-away .stg-btns { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .7rem; }
+.sb-fixed { margin: .4rem 0 0; color: var(--tx); }
+@media (max-width: 760px) {
+  /* the goal and its Prove it come before the hourglass on phones */
+  .sl { grid-template-rows: none; }
+  .sl > .stg-top { order: 0; }
+  .sl > .sl-away { order: 1; }
+  .sl > .stg-row { order: 2; border-top: 0; padding-top: 0; }
+  .sl > .stg-mid { order: 3; }
+  .sl .stg-frame { height: 40svh; min-height: 240px; }
+  .sl .stg-stage { top: auto; }
+  .sl .stg-row .stg-btns button, .sb .stg-btns button { min-height: 44px; }
+  /* no iPhone zoom on the goal form, and finger-sized fields */
+  .sb-form input, .sb-form select { font-size: 16px; min-height: 44px; }
+  .sb-form summary { min-height: 44px; display: flex; align-items: center; }
+  .sb-form [data-action=add-chip] { min-width: 44px; }
+}

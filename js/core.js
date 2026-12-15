@@ -320,7 +320,7 @@
         if (state.settings && state.settings.simple) {
           // Simple mode: a miss just costs the chips. No vault, no comeback.
           bet.status = 'lost'; bet.resolvedAt = bet.deadline;
-          ledger(state, now, 0, 'lost', bet.id, `Missed "${bet.title}": ${bet.stake} chips lost`);
+          ledger(state, now, 0, 'lost', bet.id, `Missed "${bet.title}": ${bet.stake} credits lost`);
           events.push({ type: 'lost', bet });
         } else { lockBet(state, bet, now); events.push({ type: 'locked', bet }); }
       }

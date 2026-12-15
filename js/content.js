@@ -13,7 +13,7 @@
   const PROMPTS = [
     'What is the smallest bet you would be embarrassed to lose?',
     'Which goal have you been "about to start" for more than a week?',
-    'If you lost 10 credits today, what would you do to earn them back?',
+    'What is the smallest version of your goal you could still do on a bad day?',
     'What got in the way last time, and is it in the way today?',
     'Name a deadline that is honest, not optimistic.',
     'What proof would convince a skeptical friend you actually did it?',
@@ -84,8 +84,8 @@
     { label: 'Gym', title: 'Go to the gym', measure: { kind: 'binary' }, stake: 15, proofTier: 1, deadline: '24h' },
     { label: 'Read', title: 'Read 20 pages', measure: { kind: 'quantity', amount: 20, unit: 'pages' }, stake: 10, proofTier: 1, deadline: 'tonight' },
     { label: 'Write', title: 'Write 300 words', measure: { kind: 'quantity', amount: 300, unit: 'words' }, stake: 10, proofTier: 1, deadline: 'tonight' },
-    { label: 'Sleep', title: 'In bed by 11pm', measure: { kind: 'binary' }, stake: 5, proofTier: 0, deadline: 'tonight' },
-    { label: 'Screen time', title: 'No phone after 10pm', measure: { kind: 'binary' }, stake: 5, proofTier: 0, deadline: 'tonight' },
+    { label: 'Sleep', title: 'In bed by 11pm', measure: { kind: 'binary' }, stake: 5, proofTier: 1, deadline: 'tonight' },
+    { label: 'Screen time', title: 'No phone after 10pm', measure: { kind: 'binary' }, stake: 5, proofTier: 1, deadline: 'tonight' },
     { label: 'Chores', title: 'Clean my room', measure: { kind: 'binary' }, stake: 5, proofTier: 1, deadline: '24h' }
   ];
 
