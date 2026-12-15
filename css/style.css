@@ -2996,3 +2996,13 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 .rd-meta:has(.rd-strip) .rd-kv div:first-child { display: none; }  /* the strip already says the day */
 .rd-tag b, .rd-tag em { background: rgba(10, 10, 11, .82); }
 .rd-tag em { color: rgba(243, 234, 210, .85); }
+
+/* v3.41 Today's tasks + proof review fixes */
+.cam-blocked strong { display: block; font: 400 1rem/1.3 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--hot); margin-bottom: .4rem; }
+.cam-blocked .row { gap: .6rem; flex-wrap: wrap; margin: .8rem 0 .5rem; }
+.cam-blocked button { min-height: 44px; }
+.cl-retake { align-items: center; gap: .8rem; }
+.cl-retake button { min-height: 44px; }
+.cl-retake b { color: var(--cream); font-weight: 400; }
+.payout.posted .payout-amt span { font-size: inherit; }
+.tk-go { min-height: 44px; }

@@ -168,6 +168,16 @@
 
   // ---------- big moments ----------
   const DIAL = `<svg class="vault-dial" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="#e0b85c" stroke-width="4"/><circle cx="32" cy="32" r="8" fill="#e0b85c"/><path d="M32 6v12M32 46v12M6 32h12M46 32h12" stroke="#e0b85c" stroke-width="4" stroke-linecap="round"/></svg>`;
+  // v3.41: proof posted. Nothing is won until midnight, so this shows progress, not credits.
+  function posted({ kicker, line, sub }) {
+    document.querySelectorAll('.payout').forEach(p => p.remove());
+    const el = document.createElement('div');
+    el.className = 'payout win posted'; el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="payout-card"><div class="payout-kicker">${esc(kicker)}</div><div class="payout-amt"><span>${esc(line)}</span></div><div class="payout-sub">${esc(sub)}</div></div>`;
+    document.body.appendChild(el);
+    const close = () => { if (!el.isConnected || el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 350); };
+    el.addEventListener('click', close); setTimeout(close, 2400);
+  }
   function payout({ kicker, amount, sub, kind = 'win' }) {
     document.querySelectorAll('.payout').forEach(p => p.remove());
     const el = document.createElement('div');
@@ -1041,11 +1051,19 @@
     cloud.leagues = await Cloud.myLeagues().catch(() => []);
     return p;
   }
-  async function cloudDo(fn, ok) {
+  // v3.41: people see plain words, never a raw JavaScript error
+  function plainErr(err, failMsg) {
+    const m = String((err && err.message) || '');
+    if (!navigator.onLine || /fetch|network|load failed|timeout/i.test(m)) return 'No connection. Check your signal and try again.';
+    if (failMsg) return failMsg;
+    if (m && m.length < 90 && !/undefined|null|propert|is not a function|TypeError|reading/i.test(m)) return m;
+    return 'Something went wrong. Try again.';
+  }
+  async function cloudDo(fn, ok, failMsg) {
     if (cloud.busy) { toast('One moment, still saving…'); return null; }
     cloud.busy = true;
     try { const r = await fn(); if (ok) toast(ok, 'win'); return r; }
-    catch (err) { toast(err.message, 'lock'); return null; }
+    catch (err) { console.warn(err); toast(plainErr(err, failMsg), 'lock'); return null; }
     finally { cloud.busy = false; }
   }
   async function openLeague(id) {
@@ -1377,6 +1395,19 @@
   function getCh(s) { try { return JSON.parse(localStorage.getItem(chKey(s))) || null; } catch (e) { return null; } }
   function setCh(s, ch) { try { localStorage.setItem(chKey(s), JSON.stringify(ch)); } catch (e) { /* private mode: lives in memory */ } s.ch = ch; }
 
+  // v3.41: camera blocked or missing: say how to fix it, try again, or finish on a phone. Never a photo-less post.
+  function camBlocked(s) {
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent), touch = matchMedia('(pointer: coarse)').matches;
+    const how = !Camera.available() ? 'This browser can\'t use a camera.'
+      : ios ? 'Open Settings › Safari › Camera, choose Allow, then come back.'
+      : 'Click the camera icon in the address bar, choose Allow, then try again.';
+    const link = location.href.split('#')[0].replace(/[?&]noboot\b/, '') + (s.league ? `#/leagues/${s.league}/today` : '');
+    return `<div class="card soft cam-blocked" role="alert"><strong>Camera blocked</strong>
+      <p class="small">Proof has to be a live photo, so you need a working camera. ${how}</p>
+      <div class="row"><button type="button" class="primary" data-action="cam-retry">Try again</button>
+      ${touch ? '' : `<button type="button" data-action="cl-copylink" data-link="${esc(link)}">Copy link for your phone</button>`}</div>
+      ${touch ? '' : '<p class="small muted mb0">No camera on this computer? Open the link on your phone and prove it there.</p>'}</div>`;
+  }
   function leagueProveSheet(s) {
     const ch = s.ch || getCh(s);
     const t = Date.now();
@@ -1384,10 +1415,10 @@
     const camOk = Camera.available() && !s.cameraError;
     const cat = Content.challengeCategory(s.title);
     let photo;
-    if (!camOk) photo = `<div class="card soft"><p class="mb0 small">Camera unavailable${s.cameraError ? ': ' + esc(s.cameraError) : ''}. You can still post, but the group will see there's no photo and may call sus.</p></div>`;
+    if (!camOk && !s.shot) photo = camBlocked(s);
     else if (s.shot) photo = `<div class="challenge-card done"><span class="eyebrow">Challenge done</span><div class="ch-text">${esc(ch ? ch.text : '')}</div></div>
         <div class="cam-wrap"><img class="shot" src="${s.shot}" alt="your proof photo"></div>
-        <div class="row">${chLive ? '<button type="button" data-action="retake">Retake</button>' : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
+        <div class="row cl-retake">${chLive ? `<button type="button" data-action="retake">Retake</button><span class="small muted">Retake open for <b class="num" data-chtimer="${ch.expiresAt}">${fmtClock(ch.expiresAt - t)}</b></span>` : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
     else if (!chLive) photo = `<div class="challenge-card sealed"><div class="seal" aria-hidden="true">?</div>
         <span class="eyebrow">Live challenge · ${esc(cat.label)}</span>
         <p class="mb0">${ch ? 'Time ran out. Draw a new one when you\'re ready.' : 'A random action to do on camera. Your campaign sees the photo and can call sus.'}</p>
@@ -1400,7 +1431,7 @@
         <div class="cam-wrap"><video class="cam" id="cam" playsinline muted></video>
           <button type="button" class="cam-flip" data-action="flip-cam" aria-label="Switch between front and back camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg></button></div>
         <button type="button" class="primary big-cta" data-action="cl-capture">Take photo</button>`;
-    const ready = !camOk || !!s.shot;
+    const ready = !!s.shot;   // v3.41: live photo only, never a post without one
     return `<div class="sheet-backdrop" data-action="close-sheet-backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-label="Prove it">
       <button class="ghost close" data-action="close-sheet" aria-label="Close">✕</button>
       <h2>Prove it</h2><p><strong>${esc(s.title)}</strong> · today only</p>
@@ -1587,6 +1618,7 @@
       const [a, b] = el.dataset.chbar.split('|').map(Number);
       el.style.width = Math.max(0, (b - t) / (b - a) * 100) + '%';
     });
+    if (expired && ui.sheet && ui.sheet.shot && document.querySelector('.cl-retake [data-action=retake]')) render();
     if (expired && ui.sheet && !ui.sheet.shot) { toast('Time ran out. Draw a new challenge when you\'re ready.', 'lock'); render(); }
   }, 1000);
   setInterval(() => { if (!ui.sheet) tickAndMaybeRender(); }, 30 * 1000);
@@ -3254,7 +3286,7 @@
     if (!btn) return;
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
-    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(prove|react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
       toast('The Inner Circle is a demo. Start your own campaign to play for real.'); return;
     }
 
@@ -3283,6 +3315,8 @@
         Camera.stop(); Sfx.chip(); render(); break;
       }
       case 'retake': ui.sheet.shot = null; ui.sheet.shotAt = null; render(); break;
+      case 'cam-retry': if (ui.sheet) { ui.sheet.cameraError = null; ui.sheet.camChecked = false; render(); } break;
+      case 'cl-copylink': navigator.clipboard.writeText(btn.dataset.link).then(() => toast('Link copied. Open it on your phone.', 'win'), () => toast(btn.dataset.link)); break;
       case 'flip-cam': Camera.flip(); render(); break;
 
       case 'cancel-bet': tryRun(() => Core.cancelBet(state, btn.dataset.id, now()), 'Cancelled. Credits returned.'); break;
@@ -3459,11 +3493,19 @@
         if (confirm('Leave this campaign?')) cloudDo(() => Cloud.leaveLeague(cloud.current), 'You left the campaign.').then(() => closeLeague());
         break;
       case 'cl-prove': {
-        ui.sheet = { kind: 'prove-league', league: cloud.current, habit: btn.dataset.h, title: btn.dataset.title, day: Number(btn.dataset.day) };
+        const demo = ui.roomId === EXAMPLE_ID;
+        ui.sheet = { kind: 'prove-league', league: demo ? EXAMPLE_ID : cloud.current, demo, habit: btn.dataset.h, title: btn.dataset.title, day: Number(btn.dataset.day) };
         ui.sheet.ch = getCh(ui.sheet); render(); break;
       }
       case 'cl-reveal': {
-        const s2 = ui.sheet; const pick = Content.pickChallenge(s2.title, s2.ch && s2.ch.text);
+        const s2 = ui.sheet;
+        if (!Camera.available()) { s2.cameraError = 'no camera'; render(); break; }
+        if (!s2.camChecked) {   // v3.41: ask for the camera first, so a blocked camera never burns the 2 minutes
+          navigator.mediaDevices.getUserMedia({ video: true }).then(st => { st.getTracks().forEach(t => t.stop()); s2.camChecked = true; if (ui.sheet === s2) btn.click(); })
+            .catch(err => { s2.cameraError = (err && err.message) || 'permission denied'; if (ui.sheet === s2) render(); });
+          break;
+        }
+        const pick = Content.pickChallenge(s2.title, s2.ch && s2.ch.text);
         const t0 = Date.now(); setCh(s2, { text: pick.text, issuedAt: t0, expiresAt: t0 + RULES.CHALLENGE_WINDOW_MS });
         Sfx.chip(); render(); break;
       }
@@ -3805,13 +3847,18 @@
       }
       case 'cloud-proof': {
         const s2 = ui.sheet;
+        if (s2.demo) {   // v3.41: the demo runs the whole flow, nothing is sent
+          ui.sheet = null; Camera.stop(); posted({ kicker: 'Demo proof', line: 'Looks good', sub: `${s2.title} · in a real campaign your friends would see it now` }); Sfx.win(); render(); break;
+        }
         if (cloud.data && cloud.data.league && Cloud.today(cloud.data.league) !== s2.day) {
           ui.sheet = null; Camera.stop(); toast('A new day started. Here is today\'s list.', 'lock'); refreshLeague(); render(); break;
         }
-        cloudDo(() => Cloud.postProof(s2.league, s2.habit, s2.day, s2.ch && s2.ch.text, s2.shot)).then(id => {
+        cloudDo(() => Cloud.postProof(s2.league, s2.habit, s2.day, s2.ch && s2.ch.text, s2.shot), null, 'Couldn\'t post. Your photo is still here, tap Post to try again.').then(id => {
           if (!id) { render(); return; }
           ui.sheet = null; Camera.stop();
-          payout({ kicker: 'Posted to the campaign', amount: 10, sub: `${s2.title} · your friends can see it now` });
+          const d = cloud.data, v3 = d && League.tableFromCloud(d, Cloud.today(d.league), me()), mm = v3 && v3.members.find(x => x.id === me());
+          const doneN = v3 && mm ? new Set([...v3.provedToday(me(), s2.day), s2.habit]).size : 0, need = mm ? mm.habits.length : 0;
+          posted({ kicker: 'Proof posted', line: need ? `${doneN} of ${need} done` : 'Done', sub: need && doneN >= need ? 'Day cleared. Results settle at midnight.' : `${s2.title} · your friends can see it now` });
           Sfx.win(); celebrate(); refreshLeague(); avLoad(true);
         });
         render();
