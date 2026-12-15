@@ -3047,3 +3047,32 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   .st .stg-row { grid-template-columns: 1fr; }
   .stg-f input, #prove-url-2, .phone-card input { font-size: 16px; }
 }
+
+/* v3.44 Avatar review fixes */
+.av-wait { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); margin: 0; color: var(--tx-2, #8d8981); letter-spacing: .16em; text-transform: uppercase; font: 400 max(.7rem, var(--fs-min))/1.4 var(--display); animation: av-wait 1.6s ease-in-out infinite alternate; }
+@keyframes av-wait { from { opacity: .35; } to { opacity: .9; } }
+.av-stage.av-ready .av-wait { display: none; }
+.av-stage.av-flat { display: block; }
+.av-stage.av-flat > :not(.av-wait) { display: none; }
+.av-stage.av-flat .av-wait { animation: none; }
+.av-stage.av-flat .av-wait::after { content: " · 3D isn't available in this browser"; }
+.av-say { margin: .35rem 0 0; color: var(--tx, #e9e6df); }
+.av-how { margin: .5rem 0 0; color: var(--tx-2, #8d8981); font-size: max(.62rem, var(--fs-min)); }
+.av-path li i { display: block; font-style: normal; color: var(--tx-2, #8d8981); font-size: max(.58rem, var(--fs-min)); margin-top: .2rem; max-width: 16ch; }
+.av-strip { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 44px; padding: 0 .9rem; margin: .6rem 0; border: 1px solid var(--hot, #ff3b2f); color: #fff; text-decoration: none; letter-spacing: .12em; text-transform: uppercase; }
+.av-strip b { font-weight: 400; color: var(--hot, #ff3b2f); }
+.av-sex button, .av-go, .av-btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+@media (min-width: 761px) {
+  .av-left, .av-right { background: radial-gradient(ellipse at center, rgba(0, 0, 0, .78) 40%, rgba(0, 0, 0, 0) 75%); }
+  .av-strip { display: none; }
+}
+.av-empty { min-height: calc(100svh - 10rem); display: grid; place-items: center; text-align: center; }
+.av-path { mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
+@media (min-width: 761px) { .av-path { mask-image: none; -webkit-mask-image: none; } }
+.av-path li:not(.on) b { color: rgba(255, 255, 255, .58); }
+@media (max-width: 760px) { .av-stage { height: 46svh; } .av-frame { height: 46svh; } }
+@media (max-width: 760px) {
+  .av-left .av-strip { grid-column: 1 / -1; grid-row: 3; margin: 0; }
+  .av-next { grid-column: 1 / -1; grid-row: 4; }
+  .av-lv { grid-row: 1 / span 2; }
+}

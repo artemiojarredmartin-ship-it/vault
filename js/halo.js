@@ -957,6 +957,7 @@ function introEnd() {
 }
 
 function draw(t) {
+  if (!figure) return;   // v3.44: boot-done can ask for a frame before the figure has loaded
   const form = reduced ? 1 : (formStart == null ? 0 : Math.min(1, (performance.now() - formStart) / 2600));
   const eased = 1 - Math.pow(1 - form, 3);
   mats.forEach(m => { if (m.uniforms.uTime) m.uniforms.uTime.value = t; if (m.uniforms.uForm) m.uniforms.uForm.value = eased; });

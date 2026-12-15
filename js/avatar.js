@@ -234,7 +234,7 @@ function build() {
     r.pieces = buildPieces(r.H, 1.25 * r.dpr, b);
     Object.entries(r.pieces).forEach(([k, p]) => { p.op = reduced ? targetOp(k, r.level) : 0; });
     if (!reduced) { r.form = 0; r.formT = performance.now(); }
-    size();
+    size(); r.stage.classList.add('av-ready');   // v3.44: hides the 'Waking your avatar' line
   }).catch(() => { if (R === r) r.stage.classList.add('av-flat'); });
 }
 

@@ -1948,7 +1948,7 @@
   }
   function avatarView() {
     cloudBoot();
-    if (!avEligible()) return cloud.ready ? `<section class="av av-empty"><div><h1 class="av-title">Avatar</h1><p>Join or start a campaign to wake your avatar.</p><a class="av-btn" href="#/leagues">My campaigns</a></div></section>`
+    if (!avEligible()) return cloud.ready ? `<section class="av av-empty"><div><h1 class="av-title">Avatar</h1><p>Join or start a campaign to wake your avatar. It levels up every perfect day: every habit proved.</p><a class="av-btn" href="#/leagues">My campaigns</a></div></section>`
       : `<section class="av av-empty"><p>Loading</p></section>`;
     if (!av.info) { avLoad(); avCompute(); }
     const info = av.info || { level: 0, streak: 0, best: 0, today: [], matches: [] }, st = avStore();
@@ -1965,10 +1965,10 @@
     const matches = info.matches.map(m => `<a class="av-m" href="#/leagues/${esc(m.lg)}">
         <span class="av-mk">${esc(m.name)} · day ${m.day + 1}/${m.days}</span>
         <span class="av-mv"><b>You</b><i class="num">${m.myDone}/${m.myAll}</i><em>vs</em><i class="num">${m.opp ? `${m.oppDone}/${m.oppAll}` : '—'}</i><b>${m.opp ? esc(m.opp) : 'Bye day'}</b></span>
-        <span class="av-mk">On the line <b class="num">${m.stake}</b> cr · #${m.rank} of ${m.n}</span></a>`).join('') || '<p class="av-note">Your matchups show here once a campaign starts.</p>';
-    const path = AV_STEPS.map(s => `<li class="${s.lv <= L ? 'on' : ''}${next && s === next ? ' next' : ''}"><span class="num">${String(s.lv).padStart(2, '0')}</span><b>${s.name}</b></li>`).join('');
+        <span class="av-mk">On the line <b class="num">${m.stake}</b> credits · #${m.rank} of ${m.n}</span></a>`).join('') || '<p class="av-note">Your matchups show here once a campaign starts.</p>';
+    const path = AV_STEPS.map(s => `<li class="${s.lv <= L ? 'on' : ''}${next && s === next ? ' next' : ''}" title="${esc(s.say)}"><span class="num">${String(s.lv).padStart(2, '0')}</span><b>${s.name}</b>${s === next ? `<i>${esc(s.say)}</i>` : ''}</li>`).join('');
     return `<section class="av" data-sex="${sex}">
-      <div class="av-stage" data-keep aria-hidden="true"></div>
+      <div class="av-stage" data-keep aria-hidden="true"><p class="av-wait">Waking your avatar…</p></div>
       <div class="av-top"><span>Avatar</span><span>${avDemo() ? 'Demo player · The Inner Circle' : esc((Cloud.profile() || {}).name || state.settings.name || 'You')}</span><span class="stg-hide-s">${new Date(now()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
       <div class="av-mid">
         <aside class="av-left">
@@ -1976,12 +1976,15 @@
           <p class="av-k">Level</p>
           <p class="av-lv num" data-av-lv>${String(L).padStart(2, '0')}</p>
           <p class="av-rank">${avRank(L)}</p>
+          ${left.length ? `<a class="av-strip" href="#/leagues/${esc(left[0].lg)}/today"><span>${left.length} left today</span><b>Prove it ›</b></a>` : ''}
           <div class="av-next">
             <div class="av-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
             <p>${next ? `Next: <b>${next.name}</b> at level ${next.lv}. ${plural(next.lv - L, 'more perfect day')}.` : 'Every piece unlocked.'}</p>
+            ${next ? `<p class="av-say">${esc(next.say)}.</p>` : ''}
+            <p class="av-how">A perfect day = every habit proved in every live campaign. Only you see your avatar.</p>
           </div>
           <dl class="av-stats">
-            <div><dt>Perfect days</dt><dd class="num">${L}</dd></div>
+            <div><dt>Left today</dt><dd class="num">${total ? left.length : '—'}</dd></div>
             <div><dt>Streak</dt><dd class="num">${info.streak}</dd></div>
             <div><dt>Best</dt><dd class="num">${info.best}</dd></div>
           </dl>
@@ -3881,7 +3884,7 @@
           ui.sheet = null; Camera.stop();
           const d = cloud.data, v3 = d && League.tableFromCloud(d, Cloud.today(d.league), me()), mm = v3 && v3.members.find(x => x.id === me());
           const doneN = v3 && mm ? new Set([...v3.provedToday(me(), s2.day), s2.habit]).size : 0, need = mm ? mm.habits.length : 0;
-          posted({ kicker: 'Proof posted', line: need ? `${doneN} of ${need} done` : 'Done', sub: need && doneN >= need ? 'Day cleared. Results settle at midnight.' : `${s2.title} · your friends can see it now` });
+          posted({ kicker: 'Proof posted', line: need ? `${doneN} of ${need} done` : 'Done', sub: need && doneN >= need ? 'Day cleared. Your avatar levels up on perfect days.' : `${s2.title} · your friends can see it now` });
           Sfx.win(); celebrate(); refreshLeague(); avLoad(true);
         });
         render();
