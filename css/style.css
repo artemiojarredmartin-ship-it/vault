@@ -3094,3 +3094,21 @@ body[data-tab="join"] .site-header { background: #000; }
 .stg-more .phone-card { border-radius: 0; background: #000; border: 1px solid rgba(255, 255, 255, .16); box-shadow: none; }
 .stg-more .phone-card summary, .setup-tabs summary { min-height: 44px; display: flex; align-items: center; }
 .av-stats dt { white-space: nowrap; }
+
+/* v3.46 round-2 fixes: create, room, today */
+.stk button.primary.cf-go:not(:disabled), button.primary.cf-go:not(:disabled) { background: #fff; color: #000; border-color: #fff; }
+.cf-go:disabled { opacity: .45; }
+.cf-terms { min-height: 44px; display: flex; align-items: flex-start; gap: .6rem; cursor: pointer; }
+.cf-terms input { width: 22px; height: 22px; flex: none; margin-top: .1rem; }
+.cf-err { color: #ff6b5e; margin: .4rem 0 0; font-size: var(--t-sm, .9rem); }
+.cf-seg button, .cf .seg button { min-height: 44px; }
+.rd-axis span { display: none; }
+.rd-lb .rd-lbt, .rd-lb .rd-lbt * { white-space: nowrap; }
+.rd-today-go { display: inline-flex; align-items: center; min-height: 44px; margin-top: .4rem; padding: 0 1rem; background: #fff; color: #000; text-decoration: none; font: 400 max(.66rem, var(--fs-min))/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.rd-today-go:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+@media (min-width: 761px) { .rd-stage { max-height: 55vh; } }
+.tk-go:hover { background: inherit; }
+@media (hover: hover) { .tk-go:hover { background: var(--metal-hi); } }
+.tk-bar i:not(.on) { background: rgba(255, 255, 255, .2); }
+.posted-next { all: unset; cursor: pointer; display: block; margin: .9rem auto 0; min-height: 44px; line-height: 44px; padding: 0 1.1rem; background: #fff; color: #000; font: 400 max(.66rem, var(--fs-min))/44px var(--display); letter-spacing: .14em; text-transform: uppercase; }
+@media (max-width: 760px) { .sheet-backdrop, .sheet-bg { background: rgba(0, 0, 0, .85); } }

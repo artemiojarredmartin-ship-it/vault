@@ -169,14 +169,21 @@
   // ---------- big moments ----------
   const DIAL = `<svg class="vault-dial" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="#e0b85c" stroke-width="4"/><circle cx="32" cy="32" r="8" fill="#e0b85c"/><path d="M32 6v12M32 46v12M6 32h12M46 32h12" stroke="#e0b85c" stroke-width="4" stroke-linecap="round"/></svg>`;
   // v3.41: proof posted. Nothing is won until midnight, so this shows progress, not credits.
-  function posted({ kicker, line, sub }) {
+  function posted({ kicker, line, sub, next }) {
     document.querySelectorAll('.payout').forEach(p => p.remove());
     const el = document.createElement('div');
     el.className = 'payout win posted'; el.setAttribute('role', 'status');
     el.innerHTML = `<div class="payout-card"><div class="payout-kicker">${esc(kicker)}</div><div class="payout-amt"><span>${esc(line)}</span></div><div class="payout-sub">${esc(sub)}</div></div>`;
     document.body.appendChild(el);
     const close = () => { if (!el.isConnected || el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 350); };
-    el.addEventListener('click', close); setTimeout(close, 2400);
+    el.addEventListener('click', close); let life = setTimeout(close, 2400);
+    if (next) setTimeout(() => {   // v3.46: jump straight to the next habit still to prove
+      const g = document.querySelector('.tk-go'); if (!g || !el.isConnected) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'posted-next';
+      b.textContent = `Next: ${g.dataset.title || 'next habit'} ›`;
+      b.addEventListener('click', (e) => { e.stopPropagation(); close(); g.click(); });
+      el.querySelector('.payout-card').appendChild(b); clearTimeout(life); life = setTimeout(close, 5000);
+    }, 80);
   }
   function payout({ kicker, amount, sub, kind = 'win' }) {
     document.querySelectorAll('.payout').forEach(p => p.remove());
@@ -1418,6 +1425,7 @@
     const ios = /iP(hone|ad|od)/.test(navigator.userAgent), touch = matchMedia('(pointer: coarse)').matches;
     const how = !Camera.available() ? 'This browser can\'t use a camera.'
       : ios ? 'Open Settings › Safari › Camera, choose Allow, then come back.'
+      : touch ? 'Tap the lock icon next to the address, then Permissions › Camera › Allow, then try again.'
       : 'Click the camera icon in the address bar, choose Allow, then try again.';
     const link = location.href.split('#')[0].replace(/[?&]noboot\b/, '') + (s.solo ? '#prove' : s.league ? `#/leagues/${s.league}/today` : '');
     return `<div class="card soft cam-blocked" role="alert"><strong>Camera blocked</strong>
@@ -2279,11 +2287,13 @@
   }
   // who each tier lands on, in plain words, so nobody agrees to a forfeit without knowing who does it (v3.38)
   const STAKE_WHO = { mark: 'Last place', reckoning: 'Bottom third', ruin: 'Anyone who misses a day', laurel: 'Top 3', gilded: 'Top 2', sovereign: 'The leader' };
+  const STAKE_PLAIN = { mark: ['Last place only', 'Whoever ends with the fewest credits'], reckoning: ['Bottom third', 'The lowest third of the group, at least two people'], ruin: ['Anyone who slips', 'Everyone without a perfect record'],
+    laurel: ['Top three', 'The three best records'], gilded: ['Top two', 'The two best records'], sovereign: ['Winner only', 'Whoever ends with the most credits'] };
   function stakesSummary(punishTier, punishText, rewardTier, rewardText) {
     const out = [];
     const tag = (kind, tiers, tier, text) => {
       const t = tiers[tier]; if (!t) return;   // an unknown tier from the server is skipped, never a crash
-      out.push(`<span class="stake-tag ${kind}">${ICON[tier] || ''}<span><strong>${t.label}</strong> · ${STAKE_WHO[tier] || t.rule}${text ? ` · ${esc(text)}` : ''}</span></span>`);
+      out.push(`<span class="stake-tag ${kind}">${ICON[tier] || ''}<span><strong>${STAKE_PLAIN[tier] ? STAKE_PLAIN[tier][0] : STAKE_WHO[tier] || t.label}</strong>${text ? ` · ${esc(text)}` : ''}</span></span>`);
     };
     if (punishTier) tag('punish', League.PUNISH_TIERS, punishTier, punishText);
     if (rewardTier) tag('reward', League.REWARD_TIERS, rewardTier, rewardText);
@@ -2293,7 +2303,7 @@
     const ed = (to) => `data-action="cf-edit" data-to="${to}" title="Change"`;
     const out = [`<span class="kicker">${c.step ? 'Your campaign' : 'New campaign'}</span>`];
     if (c.step > 0) out.push(`<button class="cf-title display" data-sum="name" ${ed(0)}>${esc(c.name)}</button>`);
-    if (c.step > 1) out.push(`<button class="cf-sum" data-sum="dur" ${ed(1)}><span class="k">Campaign</span>${durLabel(c.n, c.unit)}</button>`);
+    if (c.step > 1) out.push(`<button class="cf-sum" data-sum="dur" ${ed(1)}><span class="k">Length</span>${durLabel(c.n, c.unit)}</button>`);
     if (c.step > 2) out.push(`<button class="cf-sum" data-sum="count" ${ed(2)}><span class="k">Habits</span>${plural(c.count, 'habit')} each · ${Content.LEVEL_NAMES[c.minLevel]} or harder</button>`);
     if (c.step > 3) out.push(`<button class="cf-sum cf-stakes" data-sum="stakes" ${ed(3)}><span class="k">Stakes</span>${stakesSummary(c.pick.p && c.punish.tier, c.pick.p && c.punish.text, c.pick.r && c.reward.tier, c.pick.r && c.reward.text)}</button>`);
     return out.join('');
@@ -2329,8 +2339,7 @@
         <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button></div></form>`;
     if (c.step === 3) {
       // plain words first; the tier names stay as small tags
-      const PLAIN = { mark: ['Last place only', 'Whoever ends with the fewest credits'], reckoning: ['Bottom third', 'The lowest third of the group, at least two people'], ruin: ['Anyone who slips', 'Everyone without a perfect record'],
-        laurel: ['Top three', 'The three best records'], gilded: ['Top two', 'The two best records'], sovereign: ['Winner only', 'Whoever ends with the most credits'] };
+      const PLAIN = STAKE_PLAIN;
       const IDEAS = { p: ['Cooks dinner for everyone', 'Buys the next round of coffee', 'Does 100 burpees on video', 'Wears a shirt the group picks'],
         r: ['Picks the next restaurant', 'Gets a free coffee from everyone', 'Skips their chores for a week', 'Chooses the next movie night'] };
       const tierRow = (kind, tiers, sel) => `<div class="tier-row" role="radiogroup">${Object.keys(tiers).map((id) => `<button type="button" role="radio" aria-checked="${sel === id}" class="tier-card ${sel === id ? 'on' : ''}" data-action="cf-tier" data-k="${kind}" data-t="${id}">
@@ -2360,7 +2369,7 @@
             ${c.pick.r ? stakeDetail(c, 'r') : ''}</div>
           <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
         </div>
-        ${any ? `<label class="cf-terms"><input type="checkbox" name="terms" ${c.terms ? 'checked' : ''}><span>Everyone agrees to it, and it's legal and safe. <small>By ticking this you accept the campaign terms.</small></span></label>` : ''}
+        ${any ? `<label class="cf-terms"><input type="checkbox" name="terms" ${c.terms ? 'checked' : ''}><span>Everyone agrees to it, and it's legal and safe. <small>Ticking this means everyone in the group has agreed to the stakes.</small></span></label><p class="cf-err" data-terms-err hidden>Tick the box above to go on.</p>` : ''}
         <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Next</button></div></form>`;
     }
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
@@ -2596,7 +2605,7 @@
     const myId = me(), sched = v.schedule[v.day] || { pairs: [] };
     const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
     const end = dayEnd(v.tz), o = (x) => x + (x % 10 === 1 && x % 100 !== 11 ? 'st' : x % 10 === 2 && x % 100 !== 12 ? 'nd' : x % 10 === 3 && x % 100 !== 13 ? 'rd' : 'th');
-    return `<p class="rd-strip num"><span>Day ${v.day + 1}/${v.days}</span><span><b data-countdown="${end}" data-label="">${fmtDur(end - now())}</b> left</span><span class="me">You ${o(myRank)}</span>${opp ? `<span>vs ${nameOf(opp)}</span>` : '<span>Bye day</span>'}</p>`;
+    return `<p class="rd-strip num"><span>Day ${v.day + 1}/${v.days}</span><span><b data-countdown="${end}" data-label="">${fmtDur(end - now())}</b> left</span><span class="me">You ${o(myRank)}</span>${opp ? `<span>vs ${nameOf(opp)}</span>` : '<span>Bye day</span>'}</p><a class="rd-today-go" href="#/leagues/${v.id}/today">Prove today's habits ›</a>`;
   }
   // the one thing to do today, right under the poster
   function todayBar(v, nameOf) {
@@ -2812,12 +2821,12 @@
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
             <div><dt>Min level</dt><dd>${Content.LEVEL_NAMES[v.minLevel || 1]}+</dd></div>
-            <div><dt>Vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
+            <div title="Credits both players lost on a day nobody cleared"><dt>Lost to vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
             <div><dt>Code</dt><dd class="num">${esc(v.code || '')}</dd></div>
           </dl>
           <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
         </header>
-        <div class="rd-axis" aria-hidden="true"><b>Credits</b>${ticks.map(t => `<span class="num">${t}</span>`).join('')}</div>
+        <div class="rd-axis" aria-hidden="true"><b>Credits ↑</b></div>
         <section class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
           <button class="rd-lbt" data-action="lb-toggle" aria-expanded="${!!ui.lbOpen}" aria-controls="rd-board">
             <span class="k">Leaderboard</span>
@@ -2861,7 +2870,7 @@
           <div><dt>Your credits</dt><dd class="num big">${fmtCredits(myC)}</dd></div>
           <div><dt>Place</dt><dd class="num">${ord(rk)}<em>/${n}</em></dd></div>
           <div><dt>Last day</dt><dd class="num ${dl > 0 ? 'pos' : dl < 0 ? 'neg' : ''}">${dl == null ? '·' : dl > 0 ? `+${dl}` : dl}</dd></div>
-          <div><dt>${gap > 0 ? 'Behind 1st' : 'Lead'}</dt><dd class="num">${gap > 0 ? gap : (v.rows[1] ? myC - v.rows[1].chips : 0)}</dd></div>
+          <div><dt>${gap > 0 ? 'Behind 1st' : 'Lead'}</dt><dd class="num">${fmtCredits(gap > 0 ? gap : (v.rows[1] ? myC - v.rows[1].chips : 0))}</dd></div>
         </dl></div>
       <div class="rd-tbox"><div class="rd-tstage" data-keep data-ridge="trend"></div><div class="rd-lanes" data-keep></div></div>
       <div class="rd-days num" aria-hidden="true">${dayTicks.map(x => `<span>Day ${x}</span>`).join('')}</div>
@@ -3736,7 +3745,7 @@
         if (!c.pick.p && !c.pick.r) { c.confirmNone = true; ui.noStagger = true; render(); break; }
         if (c.pick.p) { c.punish.text = String(f.ptext || '').trim(); if (c.punish.text.length < 2) { toast('Say what the punishment is.', 'lock'); break; } }
         if (c.pick.r) { c.reward.text = String(f.rtext || '').trim(); if (c.reward.text.length < 2) { toast('Say what the reward is.', 'lock'); break; } }
-        if (!c.terms) { toast('Tick the box to agree to the terms first.', 'lock'); const t = form.querySelector('input[name="terms"]'); if (t) t.focus(); break; }
+        if (!c.terms) { const er = form.querySelector('[data-terms-err]'); if (er) er.hidden = false; else toast('Tick the box to agree first.', 'lock'); const t = form.querySelector('input[name="terms"]'); if (t) t.focus(); break; }
         cfAdvance(null, '[data-sum="stakes"]', 4);
         break;
       }
@@ -3890,7 +3899,7 @@
           ui.sheet = null; Camera.stop();
           const d = cloud.data, v3 = d && League.tableFromCloud(d, Cloud.today(d.league), me()), mm = v3 && v3.members.find(x => x.id === me());
           const doneN = v3 && mm ? new Set([...v3.provedToday(me(), s2.day), s2.habit]).size : 0, need = mm ? mm.habits.length : 0;
-          posted({ kicker: 'Proof posted', line: need ? `${doneN} of ${need} done` : 'Done', sub: need && doneN >= need ? 'Day cleared. Your avatar levels up on perfect days.' : `${s2.title} · your friends can see it now` });
+          posted({ kicker: 'Proof posted', line: need ? `${doneN} of ${need} done` : 'Done', sub: need && doneN >= need ? 'Day cleared. Your avatar levels up on perfect days.' : `${s2.title} · your friends can see it now`, next: !(need && doneN >= need) });
           Sfx.win(); celebrate(); refreshLeague(); avLoad(true);
         });
         render();
