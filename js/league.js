@@ -556,7 +556,8 @@
       for (const [a, b] of day.pairs) {
         const r = settle(v.done[a][d], v.done[b][d], v.stake[a], v.stake[b]);
         v.chips[a] += r.a; v.chips[b] += r.b; v.vault += r.vault;
-        const res = r.a > r.b ? ['w', 'l'] : r.a < r.b ? ['l', 'w'] : ['d', 'd'];
+        // the result is who cleared, not who gained more: with different stakes both clearing is an even day, never a loss (v3.40)
+        const da = v.done[a][d], db = v.done[b][d], res = da && !db ? ['w', 'l'] : db && !da ? ['l', 'w'] : ['d', 'd'];
         v.record[a][res[0]]++; v.record[b][res[1]]++;
         v.history[a].push({ day: d, opp: b, result: res[0], chips: r.a });
         v.history[b].push({ day: d, opp: a, result: res[1], chips: r.b });

@@ -2976,3 +2976,23 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   .stk:not([data-step="0"]) :is(.stk-stage, .stk-labs) { height: 26svh; }
 }
 @media (max-width: 480px) { .stk .hp-panel-top h2 { font-size: .95rem; letter-spacing: .03em; } .stk .hp-panel-top { padding: 1rem; gap: .55rem; } }
+
+/* v3.40 Campaign room review fixes */
+.rd-strip { display: flex; flex-wrap: wrap; gap: .2rem 0; margin: .55rem 0 .9rem; font: 400 max(.72rem, var(--fs-min))/1.4 var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--cream); }
+.rd-strip span + span::before { content: "·"; margin: 0 .55em; color: var(--dim); }
+.rd-strip b { font-weight: 400; color: #fff; }
+.rd-strip .me { color: var(--hot); }
+/* ridge names: readable over the dots, and a finger-sized hit area */
+.rd-tag b, .rd-tag em { text-shadow: 0 0 6px #0a0a0b, 0 0 3px #0a0a0b, 0 1px 2px #000; }
+.rd-tag b { background: rgba(10, 10, 11, .55); padding-right: 4px; }
+.rd-tag::after { content: ""; position: absolute; left: -6px; top: calc(-22px - var(--lift, 0px)); width: 112px; height: 44px; }
+.rd-tag.flip::after { left: auto; right: -6px; }
+@media (max-width: 760px) {
+  .rd-meta:has(.rd-strip) .rd-kv { display: none; }  /* the strip says day + place; code/vault/level stay on laptop and in the lobby */
+  .rd-meta .rd-toprow { margin-bottom: .2rem; }
+}
+.rd-tag em { background: rgba(10, 10, 11, .62); padding-right: 4px; }
+.rd-tag b { background: rgba(10, 10, 11, .62); }
+.rd-meta:has(.rd-strip) .rd-kv div:first-child { display: none; }  /* the strip already says the day */
+.rd-tag b, .rd-tag em { background: rgba(10, 10, 11, .82); }
+.rd-tag em { color: rgba(243, 234, 210, .85); }

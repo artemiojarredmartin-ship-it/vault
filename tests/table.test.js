@@ -123,3 +123,15 @@ test('daily load sums habit levels; minimum checks every habit', () => {
   assert.equal(L.meetsMin(hs, 2), false);
   assert.equal(L.meetsMin([{ level: 3 }, { level: 3 }], 3), true);
 });
+
+test('record: both clearing with different stakes is an even day, not a loss', () => {
+  const mk = (id, n, level) => ({ user_id: id, joined_at: id, profile: { name: id }, habits: Array.from({ length: n }, (_, i) => ({ id: id + 'h' + i, title: 'H' + i, level })) });
+  const proof = (u, h, d) => ({ id: u + h + d, kind: 'proof', user_id: u, habit_id: h, day: d, created_at: '2026-01-0' + (d + 1) + 'T10:00:00Z' });
+  const data = { league: { id: 'L', code: 'ABC', name: 'T', days: 3, habit_count: 1, starts_on: '2026-01-01', created_by: 'a' },
+    members: [mk('a', 1, 1), mk('b', 1, 3)], entries: [proof('a', 'ah0', 0), proof('b', 'bh0', 0)], votes: [], reactions: [] };
+  const v = L.tableFromCloud(data, 1, 'a');
+  assert.ok(v.done.a[0] && v.done.b[0], 'both cleared day 0');
+  assert.notStrictEqual(v.chips.a - v.startChips, v.chips.b - v.startChips, 'stakes differ');
+  assert.deepStrictEqual(v.record.a, { w: 0, l: 0, d: 1 });
+  assert.deepStrictEqual(v.record.b, { w: 0, l: 0, d: 1 });
+});

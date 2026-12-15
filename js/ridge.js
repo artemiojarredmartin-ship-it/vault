@@ -365,7 +365,7 @@ function draw(R, t) {
         const flip = o.x + 10 + el._w > R.w - 16;
         const x0 = flip ? o.x - 10 - el._w : o.x + 10, x1 = x0 + el._w;
         let lift = 0;
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 7; k++) {
           const y0 = o.y - 16 - lift, y1 = o.y + 9 - lift;
           if (!boxes.some(b => x0 < b[1] + 4 && x1 > b[0] - 4 && y0 < b[3] && y1 > b[2])) break;
           lift += 26;

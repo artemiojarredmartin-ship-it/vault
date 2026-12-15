@@ -2533,6 +2533,14 @@
   }
   // " (9:00 PM your time)" when the campaign's midnight isn't the phone's midnight
   const yourTime = (ms) => { const d = new Date(ms); return d.getHours() || d.getMinutes() ? ` (${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} your time)` : ''; };
+  // v3.40: the 5-second answer under the title: day, time left, your place, today's rival
+  function statusStrip(v, myRank, nameOf) {
+    if (!v.started || v.finished) return '';
+    const myId = me(), sched = v.schedule[v.day] || { pairs: [] };
+    const pair = sched.pairs.find(p => p.includes(myId)), opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
+    const end = dayEnd(v.tz), o = (x) => x + (x % 10 === 1 && x % 100 !== 11 ? 'st' : x % 10 === 2 && x % 100 !== 12 ? 'nd' : x % 10 === 3 && x % 100 !== 13 ? 'rd' : 'th');
+    return `<p class="rd-strip num"><span>Day ${v.day + 1}/${v.days}</span><span><b data-countdown="${end}" data-label="">${fmtDur(end - now())}</b> left</span><span class="me">You ${o(myRank)}</span>${opp ? `<span>vs ${nameOf(opp)}</span>` : '<span>Bye day</span>'}</p>`;
+  }
   // the one thing to do today, right under the poster
   function todayBar(v, nameOf) {
     const myId = me(), day = v.day, sched = v.schedule[day] || { pairs: [], bye: null };
@@ -2712,7 +2720,10 @@
       return s;
     };
     const room = Math.max(1, lastDay + 1 + (v.started && !v.finished ? 1 : 0));
-    const hOf = (id) => v.started ? Math.max(0.04, Math.min(1, discipline(id) / room)) : 0.12;
+    void room;
+    // v3.40: peak height IS the score, so the tallest peak is always 1st (it used to follow a separate discipline %)
+    const span = Math.max(hi - lo, 200), floor = lo - span * 0.2, top = hi + span * 0.05;
+    const hOf = (id) => !v.started ? 0.12 : allTied ? 0.5 : Math.max(0.04, Math.min(1, (v.chips[id] - floor) / (top - floor)));
     ui.rd = Object.assign(ui.rd || {}, {
       peaks: v.members.map(m => ({ id: m.id, color: pcol(v, m.id), h: hOf(m.id), you: m.id === myId, lead: !allTied && rankOf(v, m.id) === 1,
         name: m.id === myId ? 'You' : esc(m.name), sub: v.started ? fmtCredits(v.chips[m.id]) : 'ready' }))
@@ -2729,7 +2740,7 @@
         <span class="dl num ${dd > 0 ? 'pos' : dd < 0 ? 'neg' : ''}">${dd == null || !v.started ? '·' : dd === 0 ? '±0' : sign(dd)}</span></button></li>`;
     }).join('');
     // the credit scale up the left edge (top = leader, bottom = last place)
-    const ticks = [100, 80, 60, 40, 20, 0];
+    const ticks = [1, .8, .6, .4, .2, 0].map(f => allTied ? '' : fmtCredits(Math.round((floor + f * (top - floor)) / 50) * 50));
     const status = !v.started ? 'Lobby' : v.finished ? 'Final' : `${pad2(v.day + 1)} / ${pad2(v.days)}`;
     return `<section class="rd" aria-label="${esc(v.name)} leaderboard">
       <div class="rd-rules" aria-hidden="true"></div>
@@ -2739,6 +2750,7 @@
         <header class="rd-meta">
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
+          ${statusStrip(v, myRank, nameOf)}
           <dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
@@ -2748,7 +2760,7 @@
           </dl>
           <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
         </header>
-        <div class="rd-axis" aria-hidden="true"><b>Discipline</b>${ticks.map(t => `<span class="num">${t}%</span>`).join('')}</div>
+        <div class="rd-axis" aria-hidden="true"><b>Credits</b>${ticks.map(t => `<span class="num">${t}</span>`).join('')}</div>
         <section class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
           <button class="rd-lbt" data-action="lb-toggle" aria-expanded="${!!ui.lbOpen}" aria-controls="rd-board">
             <span class="k">Leaderboard</span>
@@ -3039,7 +3051,7 @@
     const m = v.members.find(x => x.id === id); if (!m) return '';
     const nameOf = (x) => x === me() ? 'You' : esc((v.members.find(y => y.id === x) || {}).name || 'Player');
     const hist = v.history[id].slice().reverse();
-    let run = 0, best = 0; v.history[id].forEach(h => { run = h.result === 'w' ? run + 1 : 0; best = Math.max(best, run); });
+    let run = 0, best = 0, sum = 0, bestSum = 0; v.history[id].forEach(h => { if (h.result === 'w') { run++; sum += h.chips; } else { run = 0; sum = 0; } if (run > best) { best = run; bestSum = sum; } });
     const resTxt = (h) => h.result === 'bye' ? (h.chips < 0 ? 'Bye · missed' : 'Bye · cleared') : h.result === 'w' ? 'Won' : h.result === 'l' ? 'Lost' : h.chips > 0 ? 'Both cleared' : 'Both missed';
     const s = v.streak[id], rec = v.record[id], col = pcol(v, id);
     const credits = v.chips[id], diff = credits - v.startChips, rank = v.started ? rankOf(v, id) : 0;
@@ -3061,7 +3073,7 @@
         ${cell('Record', `${rec.w}–${rec.l}`, rec.d ? `${rec.d} even` : 'won – lost')}
         ${cell('Streak', s.cur, `best ${s.best}`)}
         ${cell('Days cleared', rate == null ? '—' : `${rate}%`, played ? `${cleared} of ${played}` : 'no days yet')}
-        ${cell('Best run', best || '—', best ? `+${best * League.STAKE} credits` : 'no wins yet')}
+        ${cell('Best run', best || '—', best ? `+${fmtCredits(bestSum)} credits` : 'no wins yet')}
       </dl>
       <h3 class="pfx-h">Every day <span class="pfx-ld"><b class="num">${League.dailyStake(m.habits)}</b> cr a day</span></h3>
       <ul class="pfx-habits">${m.habits.map(h => `<li>${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span>${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em>${Content.LEVEL_NAMES[League.habitLevel(h)]}</em></li>`).join('')}</ul>
