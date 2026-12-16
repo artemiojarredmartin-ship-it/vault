@@ -68,6 +68,7 @@
   --gutter: clamp(1rem, 4vw, 2.5rem);
   --edge: max(var(--gutter), calc((100vw - var(--wrap)) / 2));
   --hdr: 64px;
+  --hdr-bar: 64px;  /* the bar itself; --hdr is re-measured by app.js and includes the notch gap */
 
   /* motion */
   --ease: cubic-bezier(.22, 1, .36, 1);
@@ -130,7 +131,7 @@ main { padding: 2rem 0 4rem; }
 /* ---------- header ---------- */
 .site-header { position: sticky; top: 0; z-index: 10; padding-top: env(safe-area-inset-top);
   background: color-mix(in srgb, var(--ink-0) 92%, transparent); border-bottom: 1px solid var(--line); }
-.header-inner { display: flex; align-items: center; gap: 1rem; min-height: var(--hdr); }
+.header-inner { display: flex; align-items: center; gap: 1rem; min-height: var(--hdr-bar); }
 .brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; color: var(--text); }
 .brand-mark svg { width: 30px; height: 30px; display: block; }
 .brand-text { font-family: var(--display); font-weight: 700; font-size: 1.6rem; letter-spacing: .02em; }
@@ -141,7 +142,7 @@ main { padding: 2rem 0 4rem; }
 .tabs a svg { width: 18px; height: 18px; flex: none; }
 @media (hover: hover) and (pointer: fine) { .tabs a:hover { color: var(--text); background: var(--ink-2); } }
 .tabs a.active { color: var(--text); }
-.tabs a.active::after { content: ""; position: absolute; left: .75rem; right: .75rem; bottom: calc((var(--hdr) - 2.3rem) / -2); height: 1px; background: var(--metal-hi); }
+.tabs a.active::after { content: ""; position: absolute; left: .75rem; right: .75rem; bottom: calc((var(--hdr-bar) - 2.3rem) / -2); height: 1px; background: var(--metal-hi); }
 .wallet-pill { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem .3rem .4rem; border-radius: var(--r-full);
   border: 1px solid var(--line-2); color: var(--text); text-decoration: none; font-weight: 650; font-size: var(--t-sm); }
 .wallet-pill .chip-ico { width: 18px; height: 18px; }
