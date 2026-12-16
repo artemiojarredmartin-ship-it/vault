@@ -499,5 +499,5 @@ grant execute on function public.push_keys_set(text, text) to service_role;
 -- every 15 minutes (the function only sends during the 9 PM hour of each campaign's time zone)
 select cron.schedule('last-call', '*/15 * * * *', $$
   select net.http_post(url := 'https://yqkzpiobjjvgxakggjee.supabase.co/functions/v1/last-call',
-    headers := '{"Content-Type": "application/json"}'::jsonb, body := '{"mode": "cron"}'::jsonb)
+    headers := '{"Content-Type": "application/json"}'::jsonb, body := '{"mode": "cron"}'::jsonb, timeout_milliseconds := 30000)
 $$);
