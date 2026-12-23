@@ -2815,7 +2815,7 @@
     const [sel, title, body0] = tour.steps[tour.i], el = app.querySelector(sel), body = typeof body0 === 'function' ? body0() : body0;
     if (!el) return endTour();
     document.body.classList.add('touring');
-    el.scrollIntoView({ behavior: Stage.reduced() ? 'auto' : 'smooth', block: 'center' });
+    fitPoster();   // the peaks must be in place before they are measured
     const last = tour.i === tour.steps.length - 1;
     tourRoot.innerHTML = `<div class="tour-spot" aria-hidden="true"></div>
       <div class="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-h">
@@ -2823,21 +2823,39 @@
         <h2 id="tour-h">${title}</h2><p>${body}</p>
         <div class="tour-act"><button class="tour-skip" data-action="tour-end">${last ? 'Close' : 'Skip'}</button>
           <span>${tour.i ? '<button class="tour-btn ghost" data-action="tour-back">Back</button>' : ''}<button class="tour-btn" data-action="${last ? (tour.kind === 'demo' ? 'tour-own' : 'tour-end') : 'tour-next'}">${last ? (tour.kind === 'demo' ? 'Start my campaign' : 'Got it') : 'Next'}</button></span></div></div>`;
+    // bring the stop and its card into view together, between the header and the bottom tabs
+    const a = tourArea(), r = tourRect(el), card = tourRoot.querySelector('.tour-card');
+    const need = r.height + (tourBeside(r, card) ? 0 : card.offsetHeight + 24);
+    const y = a.top + Math.max(18, (a.nav - a.top - need) / 2);
+    scrollTo({ top: Math.max(0, scrollY + r.top - y), behavior: Stage.reduced() ? 'auto' : 'smooth' });
     setTimeout(tourPlace, Stage.reduced() ? 0 : 420);
     tourPlace();
     const b = tourRoot.querySelector('.tour-btn:last-child'); if (b) b.focus({ preventScroll: true });
   }
+  // what the visitor can really see: below the header, above the phone tab bar (nav); the card itself may cover the tabs (end)
+  function tourArea() {
+    const h = document.querySelector('.site-header'), t = document.querySelector('.tabs'), tr = t && t.getBoundingClientRect(), vh = innerHeight;
+    const low = tr && tr.top > vh / 2;
+    return { top: h ? Math.max(0, h.getBoundingClientRect().bottom) : 0, nav: low ? tr.top : vh, end: vh - 12 - (low ? Math.max(0, parseFloat(getComputedStyle(t).paddingBottom) - 5) : 0) };
+  }
+  // the peaks canvas runs on under the next section: stop the highlight where that section starts
+  function tourRect(el) {
+    const r = el.getBoundingClientRect(), next = el.matches('.rd-stage') && app.querySelector('.rd-today'), b = next ? Math.min(r.bottom, next.getBoundingClientRect().top - 12) : r.bottom;
+    return b > r.top + 60 ? { left: r.left, right: r.right, top: r.top, bottom: b, width: r.width, height: b - r.top } : r;
+  }
+  function tourBeside(r, card) { return innerWidth > 760 && r.height > 260 && r.right + 24 + card.offsetWidth + 12 <= innerWidth; }
   function tourPlace() {
     if (!tour) return;
     const el = app.querySelector(tour.steps[tour.i][0]), spot = tourRoot.querySelector('.tour-spot'), card = tourRoot.querySelector('.tour-card');
     if (!el || !spot || !card) return;
-    const r = el.getBoundingClientRect(), pad = 10, vh = innerHeight, vw = innerWidth;
-    const top = Math.max(8, r.top - pad), bottom = Math.min(vh - 8, r.bottom + pad);
+    const r = tourRect(el), pad = 10, vw = innerWidth, a = tourArea(), cw = card.offsetWidth, ch = card.offsetHeight;
+    const top = Math.max(a.top + 4, r.top - pad);
+    let bottom = Math.min(a.nav - 4, r.bottom + pad), x = Math.min(vw - cw - 12, Math.max(12, r.left + r.width / 2 - cw / 2)), y;
+    if (tourBeside(r, card)) { x = r.right + pad + 14; y = Math.min(a.end - ch, top); }
+    else if (bottom + 14 + ch <= a.end) y = bottom + 14;
+    else if (top - 14 - ch >= a.top + 8) y = top - 14 - ch;
+    else { y = a.end - ch; bottom = Math.min(bottom, y - 12); }   // tall stop: dock the card and light only the part above it
     Object.assign(spot.style, { left: Math.max(6, r.left - pad) + 'px', top: top + 'px', width: Math.min(vw - 12, r.width + pad * 2) + 'px', height: Math.max(40, bottom - top) + 'px' });
-    const cw = card.offsetWidth, ch = card.offsetHeight;
-    let y = bottom + 14; if (y + ch > vh - 12) y = top - ch - 14; if (y < 12) y = Math.max(12, vh - ch - 16);
-    if (r.height > vh * 0.7) y = Math.min(vh - ch - 16, 76);   // a whole-screen stop (the demo poster): keep the card up top, off the peaks
-    const x = Math.min(vw - cw - 12, Math.max(12, r.left + r.width / 2 - cw / 2));
     card.style.left = x + "px"; card.style.top = y + "px";
   }
   addEventListener('resize', tourPlace); addEventListener('scroll', () => { if (tour) requestAnimationFrame(tourPlace); }, { passive: true });
@@ -3374,7 +3392,7 @@
     if (!rd || !meta) return;
     if (innerWidth <= 760) { rd.style.removeProperty('--rd-top'); return; }
     const top = Math.round(meta.getBoundingClientRect().bottom - rd.getBoundingClientRect().top + 44);
-    if (rd.style.getPropertyValue('--rd-top') !== top + 'px') rd.style.setProperty('--rd-top', top + 'px');
+    if (rd.style.getPropertyValue('--rd-top') !== top + 'px') { rd.style.setProperty('--rd-top', top + 'px'); if (tour) tourPlace(); }
   }
   addEventListener('resize', fitPoster, { passive: true });
   function soloWin(i) {
