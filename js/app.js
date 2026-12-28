@@ -2574,17 +2574,28 @@
         <button type="button" class="hp-tile hp-custom ${by.custom ? 'has' : ''}" data-action="hp-cat" data-ctx="${ctx}" data-c="custom" data-stagger>
           <span class="hp-ico">${ICON.custom}</span><span class="hp-name">Your own</span>${by.custom ? `<span class="hp-badge num">${by.custom}</span>` : ''}</button></div></div>`;
   }
+  // a typed habit: what it reads as, the most it can be set to, and where it stands now (rules: League.customMaxLevel)
+  function ownLevel(txt, set) {
+    const graded = Content.gradeHabit(txt), honor = Content.isHonor(txt), max = League.customMaxLevel(graded, honor);
+    return { graded, honor, max, lvl: Math.min(set || graded, max) };
+  }
   function customPanel(c, ctx) {
     const full = c.habits.length >= c.count;
-    const txt = c.customText || '', lvl = c.customLevel || Content.gradeHabit(txt), min = c.minLevel || 1, low = lvl < min;
+    const txt = c.customText || '', { graded, honor, max, lvl } = ownLevel(txt, c.customLevel), min = c.minLevel || 1, low = lvl < min, has = !!txt.trim();
+    const N = Content.LEVEL_NAMES;
+    const note = !has ? 'Add a time, distance or count so it can be graded.'
+      : honor ? `A photo can’t prove you didn’t do something, so this runs on trust and stops at ${N[max]}.${max < min ? ` This campaign needs ${N[min]} or harder.` : ''}`
+      : max < min ? `That reads as ${N[graded]}. This campaign needs ${N[min]} or harder, so add more time, distance or reps.`
+      : low ? `That reads as ${N[graded]}. This campaign needs ${N[min]} or harder. Make it tougher, or tap ${N[min]} if it’s harder than it sounds.`
+      : max < 4 ? `Reads as ${N[graded]}. You can set it up to ${N[max]}. Bigger numbers raise the limit.` : `Reads as ${N[graded]}. Tap to change it.`;
     return `<div class="sheet-backdrop" data-action="hp-close" data-ctx="${ctx}"><div class="sheet hp-panel hp-own" role="dialog" aria-modal="true" aria-labelledby="hp-h">
       <div class="hp-panel-top"><span class="hp-ico">${ICON.custom}</span><h2 id="hp-h" class="display">Your own habit</h2>
         <span class="hp-count small"><strong class="num">${c.habits.length} / ${c.count}</strong></span>
         <button class="ghost close" data-action="hp-close" data-ctx="${ctx}" aria-label="Close">${ICON.x}</button></div>
       <label class="line-field">What will you do every day?<input id="hp-own-text" name="hp-own" maxlength="60" autocomplete="off" placeholder="e.g. Read 20 pages" value="${esc(txt)}"></label>
       <div class="hp-own-grade"><span class="k">Difficulty</span>
-        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min ? 'disabled' : ''}>${Content.LEVEL_NAMES[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} credits</small></button>`).join('')}</div>
-        <p class="hp-own-note">${low && txt.trim() ? `That reads as ${Content.LEVEL_NAMES[lvl]}. This campaign needs ${Content.LEVEL_NAMES[min]} or harder, so make it tougher or set the level yourself.` : c.customLevel ? 'Set by you.' : 'Graded from what you typed. Tap to change it.'}</p></div>
+        <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min || (has && l > max) ? 'disabled' : ''}>${N[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} credits</small></button>`).join('')}</div>
+        <p class="hp-own-note">${note}</p></div>
       <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full || (low && txt.trim()) ? 'disabled' : ''}>${full ? `All ${c.count} picked` : low && txt.trim() ? `Needs ${Content.LEVEL_NAMES[min]} or harder` : 'Add habit'}</button></div></div>`;
   }
   function catPanel(c, ctx) {
@@ -3696,7 +3707,7 @@
         const title = String(inp ? inp.value : st.customText || '').trim();
         if (title.length < 2) { toast('Say what the habit is.'); if (inp) inp.focus(); break; }
         if (st.habits.length >= st.count) { toast(`That's all ${st.count}. Remove one to swap.`); break; }
-        const lv = st.customLevel || Content.gradeHabit(title);
+        const lv = ownLevel(title, st.customLevel).lvl;
         if (lv < (st.minLevel || 1)) { toast(`This campaign needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         st.habits.push({ cat: 'custom', hab: -1 - st.habits.length, level: lv, title: title.slice(0, 60) });
         st.customText = ''; st.customLevel = 0; st.openCat = null; ui.noStagger = true; render(); Sfx.chip();
@@ -3940,7 +3951,7 @@
     if (el.name === 'ptext' && ui.cf) ui.cf.punish.text = el.value;
     if (el.name === 'rtext' && ui.cf) ui.cf.reward.text = el.value;
     if (el.name === 'terms' && ui.cf) ui.cf.terms = el.checked;
-    if (el.id === 'hp-own-text') { const st = ui.tab === 'create' ? ui.cf : ui.jp; if (st) { st.customText = el.value; if (!st.customLevel) { ui.noStagger = true; render(); } } }
+    if (el.id === 'hp-own-text') { const st = ui.tab === 'create' ? ui.cf : ui.jp; if (st) { st.customText = el.value; ui.noStagger = true; render(); } }
     if (el.id === 'lounge-body') ui.chatDraft = el.value;
     if (el.form && el.form.dataset.form === 'cloud-create') updateTicket(el.form);
   });

@@ -74,6 +74,15 @@ test('catalog levels stay unique inside a habit (the picker looks them up by lev
   for (const c of C.CATALOG) for (const h of c.habits) assert.strictEqual(new Set(h.levels.map(x => x[0])).size, h.levels.length, h.name);
 });
 
+test('a typed habit can be set one level above what it reads as, not more', () => {
+  const max = (t) => L.customMaxLevel(C.gradeHabit(t), C.isHonor(t));
+  assert.strictEqual(max('Blink'), 2);
+  assert.strictEqual(max('Practice piano 60 min'), 4);
+  assert.strictEqual(max('Draw 30 min'), 3);
+  assert.strictEqual(max('No candy'), 2);
+  assert.strictEqual(max('Run 10 miles'), 4);
+});
+
 test('every ready-made campaign loads habits that meet its own minimum level', () => {
   const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
   const focus = vm.runInNewContext(app.match(/const PRESET_FOCUS = (\[[\s\S]*?\n  \]);/)[1]), lv = vm.runInNewContext('(' + app.match(/const PRESET_LEVEL = (\{[\s\S]*?\n  \});/)[1] + ')');
