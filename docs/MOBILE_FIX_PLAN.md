@@ -84,6 +84,22 @@ Measured in Chrome with phone emulation at 360x740, 390x844 and 430x932 (screen 
 - The brief lists Invite and Getting Started (lobby) with Matchups (live). They never appear together, so both screens are folded.
 - Rotating a phone to landscape goes over 760px and gets the desktop layout, as it does today.
 
-## Results
+## Results (v3.59)
 
-Filled in as each fix lands.
+| # | Confirmed cause | Commit |
+|---|---|---|
+| 1 Solo hourglass | the canvas stayed at the top of the page while the hourglass moved below the goal cards; every resize event also wiped it | `816492a` |
+| 2 Campaigns circle | the ring was sized to hold the whole list, so it grew wider than the phone | `f704ff4` |
+| 3 Campaign page | every section was always open | `93ef580` |
+| 4 Setup order | setup never asked for male or female; the avatar page guessed | `ce2b6e3` |
+| 5 Fuzzy avatar | the avatar was drawn at 1.5x and stretched to 3x | `6fc4450` |
+| 6 Settings lock | the lock sat in a box 26% of the screen height, and height was the limit | `bf317e5` |
+
+Changed from the plan:
+
+- **5:** the helper is its own file, `js/sharp.js`, so it can be tested. No extra edge smoothing on the avatar: at 3x the steps are too small to see, and it would use a lot more memory. Lines did not need brightening. The glow is drawn at 2x (desktop's size). The home figure stops at 2.25x because it covers the whole screen.
+- **5, cost per frame on a Mac at density 3 (before, after):** avatar 2.6, 3.5 ms. Hourglass 2.4, 2.6. Lock 2.8, 3.2. Home figure at the full 3x: 4.0, 8.6, which is why it is capped. Not measured on a real phone.
+- **5, slow phones:** if the middle frame of 45 takes over 40 ms, a scene drops 0.75x at a time, never below its old sharpness (the hourglass, lock and peaks stop at 2x).
+- **6:** the lock's full path went from 190 to 340px wide on a 390px phone.
+- The owner preview panel on the avatar page starts folded on phones: open, it covered the Male and Female buttons. Only the owner sees it.
+- `js/stack.js` (create a campaign) stays at 2x.
