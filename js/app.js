@@ -1490,7 +1490,7 @@
   }
   // v3.58 proof hours (rules: League.proofWindow). Times are the player's own, from where they picked the habit.
   const clock = (m) => m >= 1440 ? 'midnight' : m === 720 ? 'noon' : `${Math.floor(m / 60) % 12 || 12}${m % 60 ? ':' + pad2(m % 60) : ''} ${m < 720 ? 'AM' : 'PM'}`;
-  const hoursText = (title) => { const w = League.proofWindow(title); return w ? `${clock(w.open)} to ${clock(w.close)}` : ''; };
+  const hoursText = (title) => { const w = League.proofWindow(title); if (!w) return ''; const a = clock(w.open), b = clock(w.close); return `${a.slice(-3) === b.slice(-3) ? a.slice(0, -3) : a} to ${b}`; };   // "4 to 7:30 AM"
   const proofHours = (h, tz) => League.proofState(h, League.minuteFor(h, now(), tz));
   function proveBtn(h, day, tz, cls) {
     const st = proofHours(h, tz), w = st === 'open' ? null : League.proofWindow(h.title);
@@ -2625,7 +2625,7 @@
       <div class="hp-habits">${(c.minLevel || 1) > 1 ? `<p class="hp-minnote">This campaign needs ${Content.LEVEL_NAMES[c.minLevel]} or harder.</p>` : ''}${cat.habits.map((h, hi) => {
         const cur = c.habits.find(x => x.cat === cat.id && x.hab === hi);
         return `<div class="hp-habit" data-stagger><div class="hp-hname">${esc(h.name)}${h.honor ? ' <span class="honor" title="A photo can’t fully prove this one. It runs on trust.">honor system</span>' : ''}</div>
-          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this campaign\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}${hoursText(t) ? `<small class="hp-hours">Prove it ${hoursText(t)}</small>` : ''}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
+          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this campaign\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}${!low && hoursText(t) ? `<small class="hp-hours">Prove it ${hoursText(t)}</small>` : ''}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
       }).join('')}</div>
       <button class="primary gilt big-cta" data-action="hp-close" data-ctx="${ctx}">Done</button></div></div>`;
   }
