@@ -3343,3 +3343,7 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 /* v3.58 proof hours */
 .hp-hours { display: block; margin-top: .15rem; font-size: var(--fs-min); color: var(--text-2); }
 .off-hours, .off-hours:hover { background: transparent !important; color: var(--text-2) !important; box-shadow: inset 0 0 0 1px var(--line) !important; border-color: transparent !important; }
+/* the picker's Done / Add habit bar was black on black */
+.stk .hp-panel > button.primary.big-cta:not(:disabled) { background: #fff; color: #000; }
+@media (hover: hover) and (pointer: fine) { .stk .hp-panel > button.primary.big-cta:not(:disabled):hover { background: var(--metal-hi); color: #000; } }
+.stk .hp-panel > button.primary.big-cta:disabled { background: #070707; color: rgba(255, 255, 255, .6); }
