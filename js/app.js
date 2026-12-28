@@ -1846,6 +1846,7 @@
     let m;
     if ((m = /^join=([A-Za-z0-9]{4,8})$/.exec(h)) || (m = /^\/join\/([A-Za-z0-9]{4,8})$/.exec(h))) return { tab: 'join', code: m[1].toUpperCase() };
     if (h === '/leagues/new') return { tab: 'create' };
+    if ((m = /^\/leagues\/([0-9a-f-]{36})\/edit$/.exec(h))) return { tab: 'create', edit: m[1] };
     if ((m = /^\/leagues\/([0-9a-f-]{36}|example)\/today$/.exec(h))) return { tab: 'room', id: m[1], sub: 'today' };
     if ((m = /^\/leagues\/([0-9a-f-]{36})$/.exec(h))) return { tab: 'room', id: m[1] };
     if (h === '/leagues/mock' && MOCK) return { tab: 'room', id: 'mock' };
@@ -1858,7 +1859,7 @@
   function hashOf(r) {
     if (r.tab === 'league') return '#/';
     if (r.tab === 'leagues') return '#/leagues';
-    if (r.tab === 'create') return '#/leagues/new';
+    if (r.tab === 'create') return r.edit ? `#/leagues/${r.edit}/edit` : '#/leagues/new';
     if (r.tab === 'room') return '#/leagues/' + r.id + (r.sub ? '/' + r.sub : '');
     if (r.tab === 'join') return '#/join/' + r.code;
     return '#' + r.tab;
@@ -1875,7 +1876,11 @@
     if (r.tab === 'join') {
       if (cloud.joinCode !== r.code) { cloud.joinCode = r.code; cloud.preview = null; cloud.preview2 = null; cloud.previewErr = null; ui.jp = null; if (cloud.ready) loadPreview(); }
     } else if (prevTab === 'join') { cloud.joinCode = null; }
-    if (r.tab === 'create' && !ui.cf) ui.cf = cf0();
+    if (r.tab === 'create' && r.edit) {   // v3.56: the host edits an open lobby in the same steps
+      const d = cloud.current === r.edit ? cloud.data : null;
+      if (d && canEdit(d)) { if (ui.cf && !ui.cf.edit) ui.cfDraft = ui.cf; ui.cf = cfFrom(d); }
+      else if (!ui.cf || ui.cf.edit !== r.edit) { history.replaceState(null, '', '#/leagues/' + r.edit); applyRoute(); return; }   // opened cold: the lobby loads first
+    } else if (r.tab === 'create' && (!ui.cf || ui.cf.edit)) { ui.cf = ui.cfDraft || cf0(); ui.cfDraft = null; }
     if (r.tab !== 'room' && cloud.current) { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; }
     document.body.dataset.tab = ui.tab;
     const lit = ui.tab === 'bets' || ui.tab === 'prove' ? 'today' : ['leagues', 'create', 'room', 'join'].includes(ui.tab) ? 'leagues' : ui.tab;
@@ -2285,6 +2290,58 @@
   // ---------- create flow ----------
   const DUR = { days: [1, 90], weeks: [1, 26], months: [1, 12] };
   function cf0() { return { step: 0, name: '', unit: 'weeks', n: 4, count: 3, minLevel: 2, pick: { p: false, r: false, none: false }, punish: { tier: 'mark', text: '' }, reward: { tier: 'sovereign', text: '' }, habits: [], openCat: null, confirmNone: false }; }
+  // ---------- edit before the start (v3.56) ----------
+  const canEdit = (d) => d.league.rules === 2 && !d.league.starts_on && d.league.created_by === me();
+  const habitsFit = (habits, count, min) => habits.length === count && League.meetsMin(habits, min);
+  const cfStakesKey = (c) => JSON.stringify([c.pick.p && [c.punish.tier, c.punish.text.trim()], c.pick.r && [c.reward.tier, c.reward.text.trim()]]);
+  // a saved habit back into the picker's shape (which catalog habit it is, or one they wrote)
+  function pickedFrom(habits) {
+    return habits.map((h, i) => {
+      const cat = Content.CATALOG.find(x => x.id === h.cat);
+      const hab = cat ? cat.habits.findIndex(x => x.levels.some(([l, t]) => l === h.level && t === h.title)) : -1;
+      return hab >= 0 ? { cat: h.cat, hab, level: h.level, title: h.title } : { cat: 'custom', hab: -1 - i, level: h.level || 1, title: h.title };
+    });
+  }
+  function cfFrom(d) {
+    const g = d.league, days = g.days || g.weeks * 7, unit = days % 30 === 0 ? 'months' : days % 7 === 0 && days / 7 <= DUR.weeks[1] ? 'weeks' : 'days';
+    const mine = d.members.find(m => m.user_id === me()), c = cf0();
+    Object.assign(c, { edit: g.id, reached: 4, name: g.name, unit, n: days / League.durationDays(1, unit), count: g.habit_count, minLevel: g.min_level || 1,
+      pick: { p: !!g.punish_tier, r: !!g.reward_tier, none: !g.punish_tier && !g.reward_tier }, sdone: { p: true, r: true }, terms: true,
+      habits: pickedFrom(mine ? mine.habits : []),
+      others: d.members.filter(m => m.user_id !== me()).map(m => ({ name: (m.profile && m.profile.name) || 'A player', habits: m.habits })) });
+    if (g.punish_tier) c.punish = { tier: g.punish_tier, text: g.punish_text || '' };
+    if (g.reward_tier) c.reward = { tier: g.reward_tier, text: g.reward_text || '' };
+    c.stakes0 = cfStakesKey(c);
+    return c;
+  }
+  // changed stakes need the group's agreement again
+  function cfRestake() {
+    const c = ui.cf; if (!c || !c.edit) return;
+    c.terms = cfStakesKey(c) === c.stakes0;
+    const box = app.querySelector('.cf-terms input'); if (box) box.checked = c.terms;
+  }
+  function cfGoto(step) { const c = ui.cf; if (c.step !== step) { c.step = step; render(); Stage.enter(app.querySelector('.cf-step')); } }
+  const listNames = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  function cfSave() {
+    const c = ui.cf; if (!c || !c.edit) return;
+    c.name = c.name.trim(); c.habits = c.habits.slice(0, c.count);
+    if (!c.name) { cfGoto(0); toast('Give it a name.'); return; }
+    if (c.pick.p && c.punish.text.trim().length < 2) { c.sdone.p = false; cfGoto(3); toast('Say what the punishment is.', 'lock'); return; }
+    if (c.pick.r && c.reward.text.trim().length < 2) { c.sdone.r = false; cfGoto(3); toast('Say what the reward is.', 'lock'); return; }
+    if ((c.pick.p || c.pick.r) && !c.terms) { cfGoto(3); toast('You changed the stakes. Tick the box to agree first.', 'lock'); return; }
+    if (c.habits.length < c.count) { cfGoto(4); toast(`Pick ${c.count - c.habits.length} more, then save.`); return; }
+    const redo = c.others.filter(o => !habitsFit(o.habits, c.count, c.minLevel)).map(o => o.name);
+    if (redo.length && !confirm(`${listNames(redo)} will have to pick habits again before you can start. Save anyway?`)) return;
+    const id = c.edit;
+    cloudDo(() => Cloud.updateLobby(id, { name: c.name, days: League.durationDays(c.n, c.unit), habitCount: c.count, punish: c.pick.p ? c.punish : null, reward: c.pick.r ? c.reward : null, habits: c.habits, minLevel: c.minLevel }), 'Changes saved.').then(async g => {
+      if (!g) { render(); return; }
+      try { const d = await Cloud.load(id); cloud.current = id; cloud.data = d; cloud.loadErr = null; Cloud.subscribe(id, refreshLeague); } catch (e) { /* the room loads it itself */ }
+      ui.cf = null; cloud.summ = {}; cloud.summLoading = {};
+      Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {});
+      go('#/leagues/' + id);
+    });
+    render();
+  }
   // The create page is a cross-section: a wireframe stack (js/stack.js) with one plane per step. Labels sit
   // beside the planes (finished ones are buttons that jump back), and a leader line runs from the lit plane
   // to the form panel.
@@ -2326,15 +2383,15 @@
       const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
       return `<li class="stk-lab ${st}" data-i="${i}" data-keep-style>${i !== c.step && i <= reached ? `<button type="button" data-action="cf-edit" data-to="${i}" data-sum="${key}" title="Go to ${k.toLowerCase()}">${inner}</button>` : `<span class="stk-lab-in" ${i === c.step ? 'aria-current="step"' : ''}>${inner}</span>`}</li>`;
     }).join('');
-    return `<section class="cf stk" data-step="${c.step}" aria-label="Start a campaign" style="--sev:${cfSeverity(c).toFixed(3)}">
+    return `<section class="cf stk" data-step="${c.step}" aria-label="${c.edit ? 'Edit campaign' : 'Start a campaign'}" style="--sev:${cfSeverity(c).toFixed(3)}">
       <div class="stk-bg" aria-hidden="true" data-keep><i class="stk-grid"></i><i class="stk-glow"></i><i class="stk-grain"></i></div>
       <div class="stk-stage" aria-hidden="true" data-keep></div>
       <svg class="stk-lead" aria-hidden="true" data-keep><path/><circle class="stk-halo" r="5"/><circle class="stk-dot" r="1.6"/><rect class="stk-end" width="3" height="3"/></svg>
-      <div class="stk-top" aria-hidden="true"><i></i><span>Campaign setup</span><i></i></div>
+      <div class="stk-top" aria-hidden="true"><i></i><span>${c.edit ? 'Edit campaign' : 'Campaign setup'}</span><i></i></div>
       <ol class="stk-labs" aria-label="Your campaign so far">${labs}</ol>
-      <h1 class="sr-only">Start a campaign</h1>
+      <h1 class="sr-only">${c.edit ? 'Edit campaign' : 'Start a campaign'}</h1>
       <div class="stk-panel">
-        <p class="stk-kick" aria-label="Step ${c.step + 1} of ${CF_STEPS.length}"><span>${pad(c.step + 1)}</span><span class="stk-of">/ ${pad(CF_STEPS.length)}</span></p>
+        <p class="stk-kick" aria-label="Step ${c.step + 1} of ${CF_STEPS.length}"><span>${pad(c.step + 1)}</span><span class="stk-of">/ ${pad(CF_STEPS.length)}</span>${c.edit ? `<a class="cf-cancel" href="#/leagues/${c.edit}">Cancel</a>` : ''}</p>
         <div class="cf-stage" data-step="${c.step}">${cfStep(c)}</div>
       </div>
       <div class="stk-legend" aria-hidden="true" style="--sev:${cfSeverity(c).toFixed(3)}"><span class="lg-k">Intensity</span><span>Light</span><i><b></b></i><span>Elite</span></div>
@@ -2364,14 +2421,15 @@
     if (c.step > 3) out.push(`<button class="cf-sum cf-stakes" data-sum="stakes" ${ed(3)}><span class="k">Stakes</span>${stakesSummary(c.pick.p && c.punish.tier, c.pick.p && c.punish.text, c.pick.r && c.reward.tier, c.pick.r && c.reward.text)}</button>`);
     return out.join('');
   }
+  const SAVE_BTN = (c) => c.edit ? '<button class="cf-back cf-save" type="submit" data-save="1">Save changes</button>' : '';
   function cfStep(c) {
     const dots = '';
     if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
         <label class="cf-q display" for="cf-name">Title your campaign</label>
         <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Fellas" value="${esc(c.name)}">
-        <button class="primary gilt cf-go" type="submit">Next</button>
+        ${c.edit ? `<div class="cf-nav"><button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div>` : `<button class="primary gilt cf-go" type="submit">Next</button>
         <div class="cf-or"><span>or skip the setup</span></div>
-        <button type="button" class="cf-preset-open" data-action="cf-presets"><span class="t">Use a ready-made campaign</span><span class="s">7 focuses, Light to Elite. Everything filled in.</span></button></form>`;
+        <button type="button" class="cf-preset-open" data-action="cf-presets"><span class="t">Use a ready-made campaign</span><span class="s">7 focuses, Light to Elite. Everything filled in.</span></button>`}</form>`;
     if (c.step === 1) {
       const [lo, hi] = DUR[c.unit];
       return `<form data-form="cf-dur" class="cf-step">${dots}
@@ -2380,7 +2438,7 @@
         <output class="cf-read display" id="cf-dur-read" for="cf-dur-n">${durLabel(c.n, c.unit)}</output>
         <input type="range" class="gold-range" id="cf-dur-n" name="n" min="${lo}" max="${hi}" step="1" value="${c.n}" style="--p:${(c.n - lo) / (hi - lo || 1) * 100}%" aria-label="Season length in ${c.unit}">
         <div class="range-ends"><span>${durLabel(lo, c.unit)}</span><span>${durLabel(hi, c.unit)}</span></div>
-        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button></div></form>`;
+        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div></form>`;
     }
     if (c.step === 2) return `<form data-form="cf-count" class="cf-step">${dots}
         <h2 class="cf-q display">How many habits does everyone commit to?</h2>
@@ -2392,7 +2450,7 @@
         <h3 class="cf-q2 display">Minimum difficulty for every habit</h3>
         <div class="cf-min" role="radiogroup" aria-label="Minimum difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${c.minLevel === l}" class="${c.minLevel === l ? 'on' : ''}" data-action="cf-min" data-l="${l}">${PIPS(l)}<strong class="display">${Content.LEVEL_NAMES[l]}</strong><small>${LV_SUB[l]}</small></button>`).join('')}</div>
         <p class="cf-note">Nobody can pick a habit easier than this, so every matchup is fair. Each player puts at least <b class="num" id="cf-minload">${c.count * League.LEVEL_CREDITS[c.minLevel]}</b> credits on the line a day (<span id="cf-minwhy">${plural(c.count, 'habit')}</span> × ${Content.LEVEL_NAMES[c.minLevel]}).</p>
-        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button></div></form>`;
+        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div></form>`;
     if (c.step === 3) {
       // plain words first; the tier names stay as small tags
       const PLAIN = STAKE_PLAIN;
@@ -2426,7 +2484,7 @@
           <div class="stake-row">${opt('none', 'Neither', ICON.neither, 'Play for pride')}</div>
         </div>
         ${any ? `<label class="cf-terms"><input type="checkbox" name="terms" ${c.terms ? 'checked' : ''}><span>Everyone agrees to it, and it's legal and safe. <small>Ticking this means everyone in the group has agreed to the stakes.</small></span></label><p class="cf-err" data-terms-err hidden>Tick the box above to go on.</p>` : ''}
-        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Next</button></div></form>`;
+        <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${!c.pick.p && !c.pick.r && !c.pick.none ? 'disabled' : ''}>Next</button>${c.pick.p || c.pick.r || c.pick.none ? SAVE_BTN(c) : ''}</div></form>`;
     }
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
     const ok = c.habits.length === c.count;
@@ -2438,8 +2496,8 @@
         <div><dt>Campaign</dt><dd>${esc(c.name)}</dd></div><div><dt>Length</dt><dd>${durLabel(c.n, c.unit)}</dd></div>
         <div><dt>Habits</dt><dd>${plural(c.count, 'habit')} each · ${Content.LEVEL_NAMES[c.minLevel]} or harder</dd></div>
         <div><dt>Stakes</dt><dd>${c.pick.p || c.pick.r ? stakesSummary(c.pick.p && c.punish.tier, c.pick.p && c.punish.text, c.pick.r && c.reward.tier, c.pick.r && c.reward.text) : 'For pride'}</dd></div></dl>
-        <p>Next you get an invite link. Friends open it, pick their own ${plural(c.count, 'habit')} (${Content.LEVEL_NAMES[c.minLevel]} or harder) and join.</p></div>` : ''}
-      <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button></div>
+        <p>${c.edit ? 'Friends see the new version as soon as you save. Your invite link stays the same.' : `Next you get an invite link. Friends open it, pick their own ${plural(c.count, 'habit')} (${Content.LEVEL_NAMES[c.minLevel]} or harder) and join.`}</p></div>` : ''}
+      <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit" ${ok && !cloud.busy ? '' : 'disabled'}>${ok ? c.edit ? 'Save changes' : 'Finalize' : `Pick ${c.count - c.habits.length} more`}</button></div>
       ${signed ? '' : '<p class="hint">No email or password. Vault remembers you in this browser.</p>'}</form>`;
   }
 
@@ -2553,12 +2611,13 @@
     const p = cloud.preview2;
     if (p.rules !== 2) return realInvite();
     if (p.started) return shell(`<h1 class="inv-title display">${esc(p.name)}</h1><p class="muted">This season already started. Ask ${esc(p.host || 'them')} to invite you to the next one.</p><a class="btn ghost mt" href="#/leagues">My campaigns</a>`);
-    const j = ui.jp || (ui.jp = { count: p.habit_count, habits: [], openCat: null });
+    const j = ui.jp || (ui.jp = { count: p.habit_count, habits: ui.jpSeed && ui.jpSeed.code === cloud.joinCode ? ui.jpSeed.habits.filter(h => h.level >= (p.min_level || 1)).slice(0, p.habit_count) : [], openCat: null });
+    const mine = (cloud.leagues || []).some(l => l.code === cloud.joinCode);   // already in: this page updates their picks
     j.count = p.habit_count; j.minLevel = p.min_level || 1;
     if (j.habits.some(h => h.level < j.minLevel)) j.habits = j.habits.filter(h => h.level >= j.minLevel);
     const signed = Cloud.profile();
     const ok = j.habits.length === j.count;
-    return shell(`<p class="inv-lead">${p.host ? `${esc(p.host)} invites you to` : 'You’re invited to'}</p>
+    return shell(`<p class="inv-lead">${mine ? 'Pick your habits again for' : p.host ? `${esc(p.host)} invites you to` : 'You’re invited to'}</p>
       <h1 class="inv-title display">${esc(p.name)}</h1>
       <dl class="inv-facts"><div><dt>Season</dt><dd>${daysLabel(p.days)}</dd></div><div><dt>Habits</dt><dd>${plural(p.habit_count, 'habit')} each</dd></div><div><dt>Minimum</dt><dd>${Content.LEVEL_NAMES[p.min_level || 1]} or harder</dd></div><div><dt>Players</dt><dd>${p.members} so far</dd></div></dl>
       <div class="inv-stakes">${stakesSummary(p.punish_tier, p.punish_text, p.reward_tier, p.reward_text)}</div>
@@ -2567,7 +2626,7 @@
       <form data-form="jp-join" class="cf-step wide join-step">
         <h2 class="cf-q display">Choose your ${plural(j.count, 'habit')}</h2>
         ${signed ? '' : `<label class="line-field join-name">What should the campaign call you?<input name="you" maxlength="30" required autocomplete="nickname" autocapitalize="words" enterkeyhint="done" placeholder="Your first name" value="${esc(ui.jpName != null ? ui.jpName : state.settings.name || '')}"></label>`}
-        ${habitPicker(j, 'jp', ok ? `<button class="primary gilt cf-go join-go" type="submit">Join ${esc(p.name)}</button>` : '')}
+        ${habitPicker(j, 'jp', ok ? `<button class="primary gilt cf-go join-go" type="submit">${mine ? 'Save my habits' : `Join ${esc(p.name)}`}</button>` : '')}
         ${ok ? '' : `<button class="primary gilt cf-go" type="submit" disabled>Pick ${j.count - j.habits.length} more</button>`}
       </form>${j.openCat ? catPanel(j, 'jp') : ''}`);
   }
@@ -2625,7 +2684,7 @@
     if (!meM) return `<a class="back-link" href="#/leagues">${ICON.back}<span>My campaigns</span></a><div class="panel empty-state"><p class="muted">You're not in this campaign.</p></div>`;
     if (ui.roomSub === 'today' && v.started && !v.finished) return tasksView(v, nameOf);
     const out = [posterView(v, d, nameOf)];
-    if (!v.started) out.push(startSteps(v, d), lobbyBand(v, d, nameOf));
+    if (!v.started) out.push(lobbyNews(v, d), startSteps(v, d), lobbyBand(v, d, nameOf));
     else {
       out.push(v.finished ? `<div class="wrap-in">${finaleView(v, nameOf)}</div>` : todayBar(v, nameOf));
       out.push(matchBand(v, nameOf), statsBand(v, nameOf));
@@ -2763,8 +2822,8 @@
   function startSteps(v, d) {
     const isHost = d.league.created_by === me(), n = v.members.length;
     const steps = [
-      ['Create the campaign', 'Name, length and stakes are set.', true],
-      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}, worth ${League.dailyStake(meM(v).habits)} credits a day. Everyone's are ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.`, true],
+      ['Create the campaign', `Name, length and stakes are set.${canEdit(d) ? ` <a class="rd-step-edit" href="#/leagues/${esc(d.league.id)}/edit">Edit campaign</a>` : ''}`, true],
+      ['Pick your habits', `You picked ${plural(meM(v).habits.length, 'habit')}, worth ${League.dailyStake(meM(v).habits)} credits a day. Everyone's are ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.`, habitsFit(meM(v).habits, v.habitCount, v.minLevel || 1)],
       ['Invite friends', n > 1 ? `${plural(n, 'player')} in so far. More can join until it starts.` : 'Send the invite link. You need at least one friend.', n > 1],
       [isHost ? 'Start the campaign' : 'Host starts it', isHost ? 'When everyone is in, press Start. Day 1 begins today.' : 'The host presses Start when everyone is in.', false],
       ['Prove it daily', 'Each day you face one rival. Prove every habit with a live photo.', false],
@@ -3058,17 +3117,25 @@
     return `<section class="rd3">${proofs}${str}</section>`;
   }
 
+  // what a friend needs to know when the host edited the campaign after they joined
+  function lobbyNews(v, d) {
+    const mine = d.members.find(m => m.user_id === me()), iRedo = !habitsFit(meM(v).habits, v.habitCount, v.minLevel || 1);
+    return d.league.created_by === me() ? '' : iRedo ? `<div class="rd-news" role="status"><b>Pick your habits again</b><p>The host changed the campaign. It now needs ${plural(v.habitCount, 'habit')}, each ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder.</p><button class="rd-prove solid" data-action="lobby-repick" data-code="${esc(d.league.code)}">Pick my habits</button></div>`
+      : d.league.edited_at && mine && Date.parse(d.league.edited_at) > Date.parse(mine.joined_at) ? `<div class="rd-news" role="status"><b>The host changed this campaign</b><p>That was after you joined. It now runs ${daysLabel(v.days)}, with ${plural(v.habitCount, 'habit')} each. The stakes are at the top of this page.</p></div>` : '';
+  }
   function lobbyBand(v, d, nameOf) {
-    const url = inviteUrl(d.league.code), isHost = d.league.created_by === me(), first = v.schedule[0] || { pairs: [], bye: null };
+    const url = inviteUrl(d.league.code), isHost = d.league.created_by === me(), fits = (m) => habitsFit(m.habits, v.habitCount, v.minLevel || 1), redo = v.members.filter(m => !fits(m)), first = v.schedule[0] || { pairs: [], bye: null };
+    const wait = v.members.length < 2 ? 'Waiting for one more player' : redo.length === 1 ? `Waiting for ${nameOf(redo[0].id)} to pick again` : redo.length ? `Waiting for ${redo.length} players to pick again` : '';
     const invite = `<div class="rd2-you"><div class="rd-hrow"><h2 class="rd-h">Invite your friends</h2></div>
       <div class="rd-code num">${esc(d.league.code)}</div>
       <p class="rd-status">Send the link. They pick their ${plural(v.habitCount, 'habit')}, each ${Content.LEVEL_NAMES[v.minLevel || 1]} or harder, and join.</p>
       <div class="rd-btns"><button class="rd-prove solid" data-action="cl-share" data-url="${esc(url)}" data-name="${esc(v.name)}">${ICON.share}<span>Share invite</span></button><button class="rd-prove" data-action="cl-copy" data-url="${esc(url)}">Copy link</button></div>
-      ${isHost ? `<button class="rd-start" data-action="cl-start" ${v.members.length < 2 ? 'disabled' : ''}>${v.members.length < 2 ? 'Waiting for one more player' : `Start the campaign`}</button>
-        <p class="rd-note">Day 1 starts today. Nobody can join after that.</p>` : '<p class="rd-note">Waiting for the host to start.</p>'}
+      ${isHost ? `<button class="rd-start" data-action="cl-start" ${wait ? 'disabled' : ''}>${wait || 'Start the campaign'}</button>
+        <p class="rd-note">Day 1 starts today. Nobody can join after that.</p>
+        ${canEdit(d) ? `<a class="rd-edit" href="#/leagues/${esc(d.league.id)}/edit"><b>Edit campaign</b><span>Change the name, length, habits or stakes until you start.</span></a>` : ''}` : '<p class="rd-note">Waiting for the host to start.</p>'}
       <button class="rd-leave-lobby" data-action="lobby-leave" data-id="${esc(d.league.id)}" data-host="${isHost ? 1 : ''}" data-n="${v.members.length}">Leave lobby</button></div>`;
     const seats = `<div class="rd2-trend"><div class="rd-hrow"><h2 class="rd-h">In the campaign</h2><span class="rd-sub num">${pad2(v.members.length)}</span></div>
-      <ol class="rd-seats">${v.members.map(m => `<li class="${m.id === me() ? 'me' : ''}">${gava(m)}<span class="nm">${nameOf(m.id)}${m.id === v.host ? ' <i>host</i>' : ''}</span><span class="hb">${m.habits.map(h => esc(h.title)).join(' · ')}</span><span class="sl num">Load ${LOAD(m.habits)}</span></li>`).join('')}</ol>
+      <ol class="rd-seats">${v.members.map(m => `<li class="${m.id === me() ? 'me' : ''}">${gava(m)}<span class="nm">${nameOf(m.id)}${m.id === v.host ? ' <i>host</i>' : ''}</span><span class="hb">${fits(m) ? m.habits.map(h => esc(h.title)).join(' · ') : 'Re-picking'}</span><span class="sl num">Load ${LOAD(m.habits)}</span></li>`).join('')}</ol>
 </div>`;
     const mus = `<div class="rd2-mu"><div class="rd-hrow"><h2 class="rd-h">Day 1 matchups</h2></div>
       ${first.pairs.length ? `<ol class="rd-mus">${first.pairs.map(([a, b]) => `<li><span class="mu-a">${nameOf(a)}</span><i class="mu-x"></i><span class="mu-b">${nameOf(b)}</span></li>`).join('')}${first.bye ? `<li class="bye"><span class="mu-a">${nameOf(first.bye)}</span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>`
@@ -3552,13 +3619,14 @@
       case 'av-sex': { const st = avStore(); st.sex = btn.dataset.sex; avSave(st); if (window.Avatar) window.Avatar.set({ sex: st.sex }); render(); break; }
       case 'hero-start': growInto(btn, '#/leagues/new'); break;
       case 'tour-own': endTour(); go('#/leagues/new'); break;
-      case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
+      case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.habits = c.habits.slice(0, c.count); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
       case 'cf-unit': { const c = ui.cf; c.unit = btn.dataset.u; const [lo, hi] = DUR[c.unit]; c.n = Math.min(hi, Math.max(lo, c.n)); ui.noStagger = true; render(); break; }
       case 'cf-count': { const c = ui.cf; c.count = Math.min(15, Math.max(1, c.count + Number(btn.dataset.d))); ui.noStagger = true; render(); Sfx.chip(); break; }
       case 'cf-pick': {
         const c = ui.cf, k = btn.dataset.k;
         if (k === 'none') c.pick = { p: false, r: false, none: !c.pick.none };
         else { c.pick[k] = !c.pick[k]; c.pick.none = false; if (c.sdone) c.sdone[k] = false; }
+        cfRestake();
         ui.noStagger = true; render();
         // keep the option you just opened in view (never jump back up to Punishment)
         { const row = app.querySelector(`[data-action="cf-pick"][data-k="${k}"]`); if (row) row.closest('.stake-row').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -3572,10 +3640,10 @@
         (c.sdone || (c.sdone = {}))[k] = true; ui.noStagger = true; render(); Sfx.chip(); break;
       }
       case 'cf-stake-edit': { const c = ui.cf; (c.sdone || (c.sdone = {}))[btn.dataset.k] = false; ui.noStagger = true; render(); break; }
-      case 'cf-tier': { const c = ui.cf; (btn.dataset.k === 'p' ? c.punish : c.reward).tier = btn.dataset.t; ui.noStagger = true; render(); break; }
+      case 'cf-tier': { const c = ui.cf; (btn.dataset.k === 'p' ? c.punish : c.reward).tier = btn.dataset.t; cfRestake(); ui.noStagger = true; render(); break; }
       case 'cf-none-cancel': { if (btn.classList.contains('modal-back') && e.target !== btn) break; ui.cf.confirmNone = false; ui.cf.pick.none = false; ui.noStagger = true; render(); break; }
-      case 'cf-none-ok': { const c = ui.cf; c.confirmNone = false; ui.noStagger = true; render(); cfAdvance(null, '[data-sum="stakes"]', 4); break; }
-      case 'cf-idea': { const c = ui.cf, o = btn.dataset.k === 'p' ? c.punish : c.reward; o.text = btn.dataset.v; ui.noStagger = true; render(); stackTexts(); break; }
+      case 'cf-none-ok': { const c = ui.cf; c.confirmNone = false; ui.noStagger = true; render(); if (c.saveNext) { c.saveNext = false; cfSave(); break; } cfAdvance(null, '[data-sum="stakes"]', 4); break; }
+      case 'cf-idea': { const c = ui.cf, o = btn.dataset.k === 'p' ? c.punish : c.reward; o.text = btn.dataset.v; cfRestake(); ui.noStagger = true; render(); stackTexts(); break; }
       case 'hp-cat': { const st = pickerState(btn.dataset.ctx); st.openCat = btn.dataset.c; ui.noStagger = true; render(); Stage.stagger(app.querySelector('.hp-panel')); break; }
       case 'hp-close': { if (btn.classList.contains('sheet-backdrop') && e.target !== btn) break; const st = pickerState(btn.dataset.ctx); st.openCat = null; ui.noStagger = true; render(); break; }
       case 'hp-pick': {
@@ -3657,6 +3725,7 @@
       }
       case 'cl-copy': navigator.clipboard.writeText(btn.dataset.url).then(() => toast('Link copied', 'win'), () => toast(btn.dataset.url)); break;
       case 'cl-start': cloudDo(() => Cloud.startLeague(cloud.current), 'Season on! Day 1 starts now.').then(r => { if (r) { Sfx.stake(); refreshLeague(); } }); break;
+      case 'lobby-repick': { const m = cloud.data && cloud.data.members.find(x => x.user_id === me()); ui.jp = null; ui.jpSeed = { code: btn.dataset.code, habits: pickedFrom(m ? m.habits : []) }; go('#/join/' + btn.dataset.code); break; }
       case 'lobby-leave': {
         const id = btn.dataset.id, host = !!btn.dataset.host, n = Number(btn.dataset.n) || 0;
         const msg = n === 1 ? 'Leave this lobby? You are the only one in it, so it will be removed.'
@@ -3848,7 +3917,7 @@
     }
     if (el.name === 'title' && el.closest('form[data-form="redeem"]') && ui.sheet) ui.sheet.draft.title = el.value;
     if (el.id === 'cf-name' && ui.cf) ui.cf.name = el.value;
-    if (ui.cf && el.closest('form[data-form="cf-stakes"]')) { if (el.name === 'ptext') ui.cf.punish.text = el.value; if (el.name === 'rtext') ui.cf.reward.text = el.value; }
+    if (ui.cf && el.closest('form[data-form="cf-stakes"]')) { if (el.name === 'ptext') ui.cf.punish.text = el.value; if (el.name === 'rtext') ui.cf.reward.text = el.value; if (el.name !== 'terms') cfRestake(); }
     if (ui.tab === 'create' && el.closest('.stk')) queueMicrotask(stackTexts);
     if (el.id === 'cf-dur-n' && ui.cf) {
       const c = ui.cf, [lo, hi] = DUR[c.unit]; c.n = Number(el.value);
@@ -3878,6 +3947,8 @@
     const t = now();
     if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && form.dataset.form === 'lounge') { toast('The Inner Circle is a demo. Start your own campaign to chat.'); return; }
 
+    const saveNow = !!(ui.cf && ui.cf.edit && e.submitter && e.submitter.dataset.save);
+    if (saveNow && form.dataset.form !== 'cf-stakes') { cfSave(); return; }   // every step's answer is already in ui.cf
     switch (form.dataset.form) {
       case 'cf-name': {
         const name = String(f.name || '').trim();
@@ -3889,15 +3960,17 @@
       case 'cf-count': cfAdvance(form.querySelector('#cf-count-read'), '[data-sum="count"]', 3, c => { c.count = Number(f.count) || c.count; c.habits = c.habits.slice(0, c.count); }); break;
       case 'cf-stakes': {
         const c = ui.cf;
-        if (!c.pick.p && !c.pick.r) { c.confirmNone = true; ui.noStagger = true; render(); break; }
+        if (!c.pick.p && !c.pick.r) { if (c.edit && cfStakesKey(c) === c.stakes0) { if (saveNow) cfSave(); else cfAdvance(null, '[data-sum="stakes"]', 4); break; } c.saveNext = saveNow; c.confirmNone = true; ui.noStagger = true; render(); break; }
         if (c.pick.p) { c.punish.text = String(f.ptext || '').trim(); if (c.punish.text.length < 2) { { const i = form.querySelector('[name="ptext"]'); if (i) { i.setAttribute('aria-invalid', 'true'); i.placeholder = 'Say what the forfeit is'; i.focus(); i.scrollIntoView({ block: 'center' }); } toast('Say what the punishment is.', 'lock'); } break; } }
         if (c.pick.r) { c.reward.text = String(f.rtext || '').trim(); if (c.reward.text.length < 2) { { const i = form.querySelector('[name="rtext"]'); if (i) { i.setAttribute('aria-invalid', 'true'); i.placeholder = 'Say what the reward is'; i.focus(); i.scrollIntoView({ block: 'center' }); } toast('Say what the reward is.', 'lock'); } break; } }
         if (!c.terms) { const er = form.querySelector('[data-terms-err]'); if (er) er.hidden = false; else toast('Tick the box to agree first.', 'lock'); const t = form.querySelector('input[name="terms"]'); if (t) t.focus(); break; }
+        if (saveNow) { cfSave(); break; }
         cfAdvance(null, '[data-sum="stakes"]', 4);
         break;
       }
       case 'cf-create': {
         const c = ui.cf;
+        if (c.edit) { cfSave(); break; }
         if (c.habits.length !== c.count) { toast(`Pick exactly ${c.count}.`); break; }
         cloudDo(async () => {
           if (!Cloud.profile()) await ensureSignedIn(f.you);
@@ -3917,13 +3990,13 @@
       case 'jp-join': {
         const j = ui.jp;
         if (!j || j.habits.length !== j.count) { toast(`Pick exactly ${j ? j.count : ''}.`); break; }
-        { const jb = app.querySelector('.join-go'); if (jb) { jb.disabled = true; jb.textContent = 'Joining…'; } }   // v3.45 busy state; a failed join re-renders it
+        { const jb = app.querySelector('.join-go'); if (jb) { jb.disabled = true; jb.textContent = 'Saving…'; } }   // v3.45 busy state; a failed join re-renders it
         cloudDo(async () => {
           if (!Cloud.profile()) await ensureSignedIn(f.you);
           return Cloud.joinLeagueV2(cloud.joinCode, j.habits);
-        }, "You're in.").then(id => {
+        }, (cloud.leagues || []).some(l => l.code === cloud.joinCode) ? 'Habits saved.' : "You're in.").then(id => {
           if (!id) return;
-          ui.jp = null; cloud.summ = {}; cloud.summLoading = {};
+          ui.jp = null; ui.jpSeed = null; cloud.summ = {}; cloud.summLoading = {};
           Cloud.myLeagues().then(l => { cloud.leagues = l; }).catch(() => {});
           Sfx.stake(); go('#/leagues/' + id);
         });

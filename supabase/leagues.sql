@@ -501,3 +501,59 @@ select cron.schedule('last-call', '*/15 * * * *', $$
   select net.http_post(url := 'https://yqkzpiobjjvgxakggjee.supabase.co/functions/v1/last-call',
     headers := '{"Content-Type": "application/json"}'::jsonb, body := '{"mode": "cron"}'::jsonb, timeout_milliseconds := 30000)
 $$);
+
+-- ---------- v3.56: the host can edit a campaign until it starts ----------
+-- Host only, lobby only. Friends who joined keep their picks; if the new habit count or minimum no longer
+-- fits them they re-pick (join_league_v2 already replaces a member's habits), and start_league waits for that.
+alter table public.leagues add column if not exists edited_at timestamptz;
+create or replace function public.update_lobby(p_league uuid, p_name text, p_days int, p_habit_count int,
+  p_punish_tier text, p_punish_text text, p_reward_tier text, p_reward_text text, p_habits jsonb, p_min_level int)
+returns public.leagues language plpgsql security definer set search_path to 'public' as $$
+declare g leagues;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  select * into g from leagues where id = p_league for update;
+  if g.id is null or g.created_by is distinct from auth.uid() then raise exception 'Only the host can edit this campaign'; end if;
+  if g.starts_on is not null then raise exception 'This campaign already started, so it can''t be changed'; end if;
+  if g.rules is distinct from 2 then raise exception 'This older campaign can''t be edited'; end if;
+  if char_length(btrim(coalesce(p_name, ''))) not between 1 and 40 then raise exception 'Give it a name'; end if;
+  if p_days is null or p_days not between 1 and 366 then raise exception 'Pick a length between 1 day and 12 months'; end if;
+  if p_habit_count is null or p_habit_count not between 1 and 15 then raise exception 'Pick between 1 and 15 habits'; end if;
+  if p_min_level is null or p_min_level not between 1 and 4 then raise exception 'Pick a minimum difficulty'; end if;
+  if private.valid_habits_v2(p_habits, p_habit_count) is not true then raise exception 'Pick exactly % habits', p_habit_count; end if;
+  if not private.habits_meet_level(p_habits, p_min_level) then raise exception 'Every habit has to meet the league minimum'; end if;
+  if (p_punish_tier is null) <> (nullif(btrim(coalesce(p_punish_text, '')), '') is null) then raise exception 'Say what the punishment is'; end if;
+  if (p_reward_tier is null) <> (nullif(btrim(coalesce(p_reward_text, '')), '') is null) then raise exception 'Say what the reward is'; end if;
+  update leagues set name = btrim(p_name), days = p_days, weeks = greatest(1, ceil(p_days / 7.0)::int), habit_count = p_habit_count,
+    min_level = p_min_level, punish_tier = p_punish_tier, punish_text = nullif(btrim(coalesce(p_punish_text, '')), ''),
+    reward_tier = p_reward_tier, reward_text = nullif(btrim(coalesce(p_reward_text, '')), ''), edited_at = now()
+    where id = g.id returning * into g;
+  update members set habits = p_habits where league_id = g.id and user_id = auth.uid();
+  return g;
+end $$;
+revoke execute on function public.update_lobby(uuid, text, int, int, text, text, text, text, jsonb, int) from public, anon;
+grant execute on function public.update_lobby(uuid, text, int, int, text, text, text, text, jsonb, int) to authenticated;
+
+create or replace function public.start_league(p_league uuid) returns public.leagues
+language plpgsql security definer set search_path to 'public' as $$
+declare g leagues; n int; v int; pick text;
+begin
+  select * into g from leagues where id = p_league for update;
+  if g.created_by is distinct from auth.uid() then raise exception 'Only the league creator can start it'; end if;
+  if g.starts_on is not null then raise exception 'Already started'; end if;
+  select count(*) into n from members where league_id = g.id;
+  if n < 2 then raise exception 'Invite at least one friend first'; end if;
+  if g.rules = 2 then
+    if exists (select 1 from members m where m.league_id = g.id
+      and (private.valid_habits_v2(m.habits, g.habit_count) is not true or not private.habits_meet_level(m.habits, g.min_level)))
+      then raise exception 'Someone still has to pick their habits again'; end if;
+    update leagues set starts_on = (now() at time zone tz)::date where id = g.id returning * into g;
+    return g;
+  end if;
+  select count(*) into v from consequence_votes c join members m on m.league_id = c.league_id and m.user_id = c.user_id where c.league_id = g.id;
+  if v < n then raise exception 'Everyone has to vote on the consequence first'; end if;
+  select choice into pick from consequence_votes where league_id = g.id
+    group by choice order by count(*) desc, min(created_at) asc limit 1;
+  update leagues set starts_on = (now() at time zone tz)::date, consequence = pick where id = g.id returning * into g;
+  return g;
+end $$;

@@ -81,6 +81,14 @@
       p_reward_tier: reward ? reward.tier : null, p_reward_text: reward ? reward.text : null,
       p_habits: pickedJson(habits), p_tz: tz(), p_min_level: minLevel || 1 }));
   }
+  // v3.56: host only, and only until the campaign starts (checked on the server)
+  async function updateLobby(id, { name, days, habitCount, punish, reward, habits, minLevel }) {
+    return check(await client().rpc('update_lobby', {
+      p_league: id, p_name: name, p_days: days, p_habit_count: habitCount,
+      p_punish_tier: punish ? punish.tier : null, p_punish_text: punish ? punish.text : null,
+      p_reward_tier: reward ? reward.tier : null, p_reward_text: reward ? reward.text : null,
+      p_habits: pickedJson(habits), p_min_level: minLevel || 1 }));
+  }
   async function previewV2(code) { const rows = check(await client().rpc('preview_league_v2', { p_code: code })); return rows && rows[0] || null; }
   async function joinLeagueV2(code, habits) { return check(await client().rpc('join_league_v2', { p_code: code, p_habits: pickedJson(habits) })); }
   async function leaveLobby(id) { const r = await client().rpc('leave_lobby', { p_league: id }); check(r); return r.data; }
@@ -236,7 +244,7 @@
 
   global.Cloud = {
     available, restore, signUp, rename, me: () => user, profile: () => profile,
-    createLeague, preview, joinLeague, createLeagueV2, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, leaveLobby, load, today,
+    createLeague, preview, joinLeague, createLeagueV2, updateLobby, previewV2, joinLeagueV2, startLeague, myLeagues, leaveLeague, leaveLobby, load, today,
     postProof, postDrop, postChat, vote, react, suggest, votePunishment, voteConsequence, setResult, veto, served, photoUrls, subscribe, unsubscribe,
     pushKey, pushSave, pushRemove, pushTest
   };
