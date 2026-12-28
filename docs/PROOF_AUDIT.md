@@ -265,19 +265,25 @@ Setup goals (`GOALS`), quick picks (`GOAL_IDEAS`) and solo templates (`TEMPLATES
 
 | Commit | Change | Serious? | Why |
 |---|---|---|---|
-| `598b6af` | 33 challenge sets, one named for every catalog habit | No | Problems 2, 5, 6 |
+| `598b6af` | 33 challenge sets, with one assigned to every catalog habit | No | Problems 2, 5, 6 |
 | `5dc54b0` | Honor habits stop at Steady; one-time habits repriced | **Yes: credit values** | Problem 4 |
 | `41e467d` | Typed habits: at most one level above what they read as | **Yes: limits choices** | Problem 3 |
 | `ecc6f2f` | Proof hours | **Yes: decides who gets credits** | Problem 1 |
 | `85858b2` | A redraw shows "Draw 2:" on the photo and in the feed | No | Problem 7 |
 | `1419af1` | Version 3.58 | No | |
-| `ddb442e` | Shorter hours text | No | Needs `ecc6f2f` |
+| `ddb442e` | Shorter hours text | No | |
 | `94ce35f` | Picker buttons visible | No | Problem 8 |
 | `d5438bd` | "I'm ready" always works | No | Problem 9 |
 
 **Existing campaigns:** habits already saved keep their level and have no proof hours. A test checks that they score as before. New picks carry `p: 2` and the player's time zone inside the habit data that's already stored, so no database change was needed.
 
-**To undo one:** `git revert <commit>`. For proof hours, revert `ddb442e` first, then `ecc6f2f`. If other commits have touched the same lines, git will ask for a small merge.
+**To undo a serious change:** plain `git revert` conflicts, because the changes sit next to each other. Each one has a tested undo branch instead. On `proof-system-v2`, run one of these:
+
+| Turn off | Command |
+|---|---|
+| Proof hours | `git merge undo/hours` |
+| Typed-habit limit | `git merge undo/typed` |
+| New credit values | `git merge undo/pricing` |
 
 ### Proof hours
 
