@@ -2235,41 +2235,18 @@
       Object.assign(code.style, { left: (g.X - (C.left - B.left)) + 'px', top: (g.Y - (C.top - B.top)) + 'px', width: Math.min(g.R * 1.6, 220) + 'px', zoom: (1 / z).toFixed(3) });   // code's own zoom cancels the list's, so plain px
     }
   }
+  // Phones: the ring has its own place at the top (css: .lgx-col::before, screen width minus margins) and holds the
+  // title, the count and Start; the list runs below it. So the ring is always whole, whatever the list's length.
   function fitFlowPhone() {
     const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
     if (!box || !vid || !col) return;
-    const { fx, fy, r, ar } = FLOW_RING;
-    const place = () => {
-      const B = box.getBoundingClientRect();
-      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-chain, .lgx-err')].map(e => e.getBoundingClientRect()).filter(q => q.width);
-      if (code && !code.classList.contains('in-ring')) rs.push(code.getBoundingClientRect());
-      if (!rs.length) return null;
-      const T = Math.min(...rs.map(q => q.top)) - B.top, Bo = Math.max(...rs.map(q => q.bottom)) - B.top;
-      const cx = B.width / 2, cy = (T + Bo) / 2;
-      const need = Math.max(...rs.flatMap(q => [[q.left, q.top], [q.right, q.top], [q.left, q.bottom], [q.right, q.bottom]]
-        .map(([x, y]) => Math.hypot(x - B.left - cx, y - B.top - cy)))) + (innerWidth < 700 ? 10 : 34);
-      const w = Math.max(need / r, cx / fx, (B.width - cx) / (1 - fx), cy / fy / ar, (B.height - cy) / (1 - fy) / ar);
-      const h = w * ar, left = cx - fx * w, top = cy - fy * h;
-      Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
-      return { B, cx, cy, w, h, left, top, ringTop: cy - w * r };
-    };
-    for (let pass = 0; pass < 3; pass++) {
-      const g = place(); if (!g) return;
-      // keep the top of the big ring on screen: push the list down if it would be cut off
-      if (g.ringTop < 14 && pass < 2) { col.style.paddingTop = ((parseFloat(col.style.paddingTop) || 0) + 14 - g.ringTop) + 'px'; continue; }
-      if (code) {
-        const sx = g.left + FLOW_RING.sx * g.w, sy = g.top + FLOW_RING.sy * g.h, sr = FLOW_RING.sr * g.w;
-        const fits = sr >= 82 && sx - sr * .75 > 0 && sy + sr * .6 < g.B.height && sx + sr < g.B.width / 2 - 200;
-        const was = code.classList.contains('in-ring');
-        if (fits) {
-          const C = col.getBoundingClientRect();
-          code.classList.add('in-ring');
-          Object.assign(code.style, { left: (sx - (C.left - g.B.left)) + 'px', top: (sy - (C.top - g.B.top)) + 'px', width: Math.min(sr * 1.6, 220) + 'px' });
-        } else { code.classList.remove('in-ring'); code.style.cssText = ''; }
-        if (was !== fits && pass < 2) continue;   // the list changed height: place the video again
-      }
-      break;
-    }
+    col.style.paddingTop = col.style.translate = col.style.zoom = '';
+    if (code) { code.classList.remove('in-ring'); code.style.cssText = ''; }
+    const ring = parseFloat(getComputedStyle(col, '::before').height); if (!ring) return;
+    const { fx, fy, r, ar } = FLOW_RING, B = box.getBoundingClientRect(), w = ring / 2 / r, h = w * ar;
+    const cy = col.getBoundingClientRect().top - B.top + ring / 2;
+    vid.classList.remove('lgx-vid-fit');
+    Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: (B.width / 2 - fx * w) + 'px', top: (cy - fy * h) + 'px' });
   }
   addEventListener('resize', () => { if (ui.tab === 'leagues') { const c = app.querySelector('.lgx-col'); if (c) { c.style.paddingTop = ''; c.style.translate = ''; c.style.zoom = ''; } const v = app.querySelector('.lgx-vid'); if (v) v.classList.remove('lgx-vid-fit'); fitFlow(); } });
   function lgNode(href, name, line, extra, after) {

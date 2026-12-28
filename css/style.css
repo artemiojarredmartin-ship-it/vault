@@ -3353,3 +3353,25 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 .stk .hp-panel > button.primary.big-cta:not(:disabled) { background: #fff; color: #000; }
 @media (hover: hover) and (pointer: fine) { .stk .hp-panel > button.primary.big-cta:not(:disabled):hover { background: var(--metal-hi); color: #000; } }
 .stk .hp-panel > button.primary.big-cta:disabled { background: #070707; color: rgba(255, 255, 255, .6); }
+
+/* ---------- v3.59 phone fixes ---------- */
+/* My campaigns on phones: the ring gets its own place at the top, always whole, with the title, the count and Start in
+   it. The list runs below. 699px matches fitFlow() in app.js, which lines the film's ring up with .lgx-col::before. */
+@media (max-width: 699px) {
+  .lgx { padding-top: 16px; }
+  .lgx-col { --ring: min(calc(100vw - 32px), 440px); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .lgx-col::before { content: ""; grid-area: 1 / 1 / 4 / 2; width: var(--ring); height: var(--ring); pointer-events: none; }
+  .lgx-title { grid-area: 1 / 1; align-self: end; margin: 0 0 1rem; font-size: clamp(1.15rem, 5.6vw, 1.5rem); }
+  .lgx-target { grid-area: 2 / 1; margin: 0 0 1.5rem; color: var(--tx-2); }
+  .lgx-chain, .lgx-chain.lgx-grid, .lgx-chain.lgx-tail { display: contents; }
+  .lgx-n { width: 100%; }
+  .lgx-n.lgx-new { grid-area: 3 / 1; align-self: start; width: auto; padding-top: 0; }
+  .lgx-n.lgx-new::before { content: none; }
+  .lgx-new .lgx-box { margin-right: 0; min-height: 52px; padding: .9rem 1.3rem; box-shadow: none; border-color: rgba(255, 255, 255, .8); }
+  .lgx-col > .lgx-err, .lgx-col > .lgx-why { margin: 1.1rem 0 0; }
+  .lgx-chain > .lgx-n:first-child { margin-top: 1.4rem; }
+  .lgx-n:not(.lgx-new) .lgx-box { background: rgba(8, 8, 9, .82); }
+  .lgx-grid .lgx-n + .lgx-n { padding-top: 10px; }
+  .lgx-grid .lgx-box { aspect-ratio: auto; padding: 1.05rem 1.2rem; }
+  .lgx .lgx-vid { opacity: .72; -webkit-mask-image: linear-gradient(#000 66%, transparent); mask-image: linear-gradient(#000 66%, transparent); }
+}
