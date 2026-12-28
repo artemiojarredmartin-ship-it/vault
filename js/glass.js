@@ -119,7 +119,7 @@ function build(meta, buf) {
 
 function create() {
   const canvas = document.createElement('canvas'); canvas.className = 'gl-canvas';
-  const L = { canvas, ok: true, el: null, frame: null, running: false, raf: 0, born: 0, w: 0, h: 0, win: null, shown: { top: 0, bot: 0 } };
+  const L = { canvas, ok: true, el: null, frame: null, running: false, holding: true, raf: 0, born: 0, w: 0, h: 0, win: null, shown: { top: 0, bot: 0 } };
   try { L.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { L.ok = false; return L; }
   L.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); L.renderer.setClearColor(0x000000, 0);
@@ -143,12 +143,24 @@ function create() {
   return L;
 }
 
+// On phones the canvas lives inside the frame (css: .stg-frame > canvas), so it always sits where the hourglass is
+// drawn no matter how much text is above it. On wider screens it fills the stage behind the whole poster.
+const PHONE = matchMedia('(max-width: 760px)');
+function mount(L) {
+  const host = PHONE.matches && L.frame ? L.frame : L.el;
+  if (L.canvas.parentNode !== host) host.appendChild(L.canvas);
+}
+
 function size(L) {
   if (!L.el) return;
-  const r = L.el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
-  L.w = r.width; L.h = r.height;
-  L.renderer.setSize(r.width, r.height, false);
-  L.canvas.style.width = r.width + 'px'; L.canvas.style.height = r.height + 'px';
+  mount(L);
+  const inFrame = L.canvas.parentNode === L.frame;
+  if (inFrame) { L.canvas.style.width = L.canvas.style.height = ''; }        // css sizes it there
+  const r = (inFrame ? L.canvas : L.el).getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+  // setSize wipes the canvas, and iPhones fire resize while the address bar slides: only when it really changed
+  const resized = L.w !== r.width || L.h !== r.height;
+  if (resized) { L.w = r.width; L.h = r.height; L.renderer.setSize(r.width, r.height, false); }
+  if (!inFrame) { L.canvas.style.width = r.width + 'px'; L.canvas.style.height = r.height + 'px'; }
   const f = L.frame ? L.frame.getBoundingClientRect() : r;
   // the hourglass is ~3.6 tall and ~2.6 wide (frame turning included); fit both into the frame box
   const t = Math.tan(THREE.MathUtils.degToRad(L.camera.fov / 2));
@@ -159,6 +171,7 @@ function size(L) {
   L.camera.setViewOffset(r.width, r.height, r.width / 2 - cx, r.height / 2 - cy, r.width, r.height);
   L.camera.updateProjectionMatrix();
   L.dist = dist; L.px = Math.max(1.4, Math.min(2.6, f.height / 260)) * Math.min(devicePixelRatio || 1, 2);
+  if (resized && L.body && !L.holding && L.running) frame(L, performance.now());   // redraw in the same step, so it never blinks
 }
 
 function fraction(L) {
@@ -198,8 +211,9 @@ function frame(L, now) {
 }
 
 function holdStart(L) {
-  if (window.__booting || document.hidden || !L.body) { L.born = performance.now(); return true; }
-  return false;
+  L.holding = !!(window.__booting || document.hidden || !L.body);
+  if (L.holding) L.born = performance.now();
+  return L.holding;
 }
 addEventListener('boot-done', () => { if (G && G.el) { G.born = performance.now(); kick(G); } });
 document.addEventListener('visibilitychange', () => {
@@ -221,17 +235,17 @@ function attach(el, opts = {}) {
   if (!el) return;
   if (!G) G = create();
   if (!G.ok) { el.classList.add('gl-flat'); return; }
-  if (G.el !== el || !el.contains(G.canvas)) {
-    if (G.el) G.ro.unobserve(G.el);
-    const fresh = !G.el || !document.body.contains(G.el);
-    G.el = el; el.appendChild(G.canvas); G.ro.observe(el);
+  const fr = opts.frame || null;
+  if (G.el !== el || G.frame !== fr || !document.body.contains(G.canvas)) {
+    G.ro.disconnect();
+    const fresh = !G.el || !document.body.contains(G.canvas);
+    G.el = el; G.frame = fr; G.ro.observe(el); if (fr) G.ro.observe(fr);
     if (fresh) { G.born = performance.now(); G.shown = { top: 0, bot: 0 }; }
   }
-  G.frame = opts.frame || null; if (G.frame) G.ro.observe(G.frame);
   G.running = true; size(G); kick(G);
 }
 function set(win) { if (G) G.win = win && win.end ? win : null; }
-function detach() { if (!G) return; G.running = false; if (G.raf) cancelAnimationFrame(G.raf); G.raf = 0; if (G.el) G.ro.unobserve(G.el); G.el = null; }
+function detach() { if (!G) return; G.running = false; if (G.raf) cancelAnimationFrame(G.raf); G.raf = 0; G.ro.disconnect(); G.el = null; }
 addEventListener('resize', () => { if (G && G.el) size(G); });
 
 window.VaultGlass = { attach, detach, set, _G: () => G };

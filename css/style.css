@@ -3031,8 +3031,14 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   .sl > .sl-away { order: 1; }
   .sl > .stg-row { order: 2; border-top: 0; padding-top: 0; }
   .sl > .stg-mid { order: 3; }
+  /* nothing live yet: the prompt and ideas go under the hourglass, so all of it shows on the first screen */
+  .sl:not(.has-live):not(.pv) > .stg-row { display: contents; }
+  .sl:not(.has-live):not(.pv) > .stg-row > * { grid-column: auto; order: 4; }
+  .sl:not(.has-live):not(.pv) > .stg-row > :first-child { order: 2; }
   .sl .stg-frame { height: 40svh; min-height: 240px; }
-  .sl .stg-stage { top: auto; }
+  /* the hourglass canvas sits in its frame and bleeds a little past it, so nothing can cut it off (js/glass.js) */
+  .sl .stg-frame { position: relative; }
+  .sl .stg-frame > .gl-canvas { position: absolute; left: calc(var(--edge) * -1); top: -1.5rem; width: calc(100% + var(--edge) * 2); height: calc(100% + 3rem); display: block; pointer-events: none; }
   .sl .stg-row .stg-btns button, .sb .stg-btns button { min-height: 44px; }
   /* no iPhone zoom on the goal form, and finger-sized fields */
   .sb-form input, .sb-form select { font-size: 16px; min-height: 44px; }

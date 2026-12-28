@@ -592,7 +592,7 @@
           <div class="sl-rank"><p><span>${esc(r.name)} · Lv ${r.level}</span><span>${r.next ? `${r.toNext} to ${esc(r.next)}` : 'Top'}</span></p>
             <div class="xp" role="progressbar" aria-label="Progress to next rank" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div data-xp="${pct}"></div></div></div>
         </div>
-        <div class="stg-frame"></div>
+        <div class="stg-frame" data-keep></div>
         <div class="stg-side">
           <p class="stg-desc">Put credits on a goal. The sand is the time you have left. Prove it before it runs out.</p>
           <h1 class="stg-title">Solo</h1>
@@ -632,7 +632,7 @@
       ${soloTop('VAULT_PROVE_V3', [due.length ? '&lt;PICK ONE&gt;' : '&lt;ALL CLEAR&gt;', `${due.length} DUE`])}
       <div class="stg-mid">
         <div class="pv-col">${rows}</div>
-        <div class="stg-frame"></div>
+        <div class="stg-frame" data-keep></div>
         <div class="stg-side">
           <p class="stg-desc">Pick one. A live photo challenge opens, you have two minutes to take it. The sand is the time left.</p>
           <h1 class="stg-title">Prove it</h1>
