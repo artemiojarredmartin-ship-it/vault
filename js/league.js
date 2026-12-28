@@ -511,6 +511,8 @@
   const START_CREDITS = 10000;
   const LEVEL_CREDITS = [0, 50, 100, 150, 200];
   const habitCredits = (h) => LEVEL_CREDITS[habitLevel(h)];
+  // Honor habits (a photo can't prove you did NOT do something) stop at Steady, so trust never pays like proof.
+  const HONOR_MAX_LEVEL = 2;
   const dailyStake = (habits) => (habits || []).reduce((a, h) => a + habitCredits(h), 0) || LEVEL_CREDITS[1];
 
   function tableFromCloud(data, today, me) {
@@ -599,6 +601,6 @@
     fromCloud, susVerdict, cloudPool, screenPunishment, DAILY_CHIPS, chipsLeft, losers, consequenceTally, splitChips,
     member, weekOf, streakBefore,
     DROP_WINDOW_MS, DROP_CHALLENGES, dropMinute, dropChallenge,
-    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake, START_CREDITS
+    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake, HONOR_MAX_LEVEL, START_CREDITS
   };
 });

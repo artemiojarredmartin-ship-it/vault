@@ -345,14 +345,15 @@
     { id: 'eat', label: 'Eating & drinking', proof: 'food', habits: [
       H('Water', [[1, 'Drink 2L water'], [2, 'Drink 3L water'], [3, '3L water, no sugary drinks']], false, 'water'),
       H('Fruit & veg', [[1, '1 serving of fruit or veg'], [2, '3 servings'], [3, '5 servings'], [4, 'Veg with every meal']]),
-      H('Cook at home', [[1, 'Cook 1 meal'], [2, 'Cook 2 meals'], [3, 'Cook every meal'], [4, 'Meal-prep the week']]),
+      H('Cook at home', [[1, 'Cook 1 meal'], [2, 'Cook 2 meals'], [3, 'Cook every meal']]),
+      H('Meal prep', [[2, "Prep tomorrow's meals"]]),
       H('Breakfast', [[1, 'Eat breakfast'], [2, 'High-protein breakfast']]),
       H('Protein', [[2, 'Hit my protein goal']]),
       H('Packed lunch', [[2, 'Pack lunch']]),
       H('Junk food', [[1, 'No junk food today']], true),
       H('Sugary drinks', [[1, 'No sugary drinks']], true),
       H('Late snacking', [[1, 'Kitchen closed after 9pm']], true),
-      H('Caffeine', [[1, 'No caffeine after 4pm'], [2, 'No caffeine after 2pm'], [3, 'Caffeine-free day']], true),
+      H('Caffeine', [[1, 'No caffeine after 2pm'], [2, 'Caffeine-free day']], true),
       H('Alcohol', [[1, 'Alcohol-free day']], true)
     ] },
     { id: 'sleep', label: 'Sleep', proof: 'bed', habits: [
@@ -379,13 +380,14 @@
     ] },
     { id: 'spirit', label: 'Spiritual', proof: 'quiet', habits: [
       H('Prayer', [[1, 'Pray 5 min'], [2, 'Pray 15 min'], [3, 'Pray 30 min'], [4, 'Set prayer times all day']]),
-      H('Sacred reading', [[1, 'Read one verse or passage'], [2, 'Read one chapter'], [3, '30 min of study'], [4, 'Daily reading plan']], false, 'read'),
+      H('Sacred reading', [[1, 'Read one verse or passage'], [2, 'Read one chapter'], [3, '30 min of study']], false, 'read'),
+      H('Reading plan', [[2, 'Daily reading plan']], false, 'read'),
       H('Devotional', [[1, 'Daily devotional']]),
       H('Gathering', [[2, 'Attend a service or group'], [3, 'Attend and serve']], false, 'place'),
       H('Silence', [[1, '10 min of silence'], [2, '30 min alone'], [3, 'Phone-free morning']]),
       H('Rest day', [[2, 'Sabbath: no work today']]),
       H('Reflection', [[1, 'One line of reflection'], [2, 'Full evening review']], false, 'journal'),
-      H('Fasting', [[2, 'Skip one meal'], [3, 'Traditional fast day']], true)
+      H('Fasting', [[1, 'Skip one meal'], [2, 'Traditional fast day']], true)
     ] },
     { id: 'school', label: 'School', proof: 'study', habits: [
       H('Study time', [[1, 'Study 30 min'], [2, 'Study 1 hour'], [3, 'Study 2 hours'], [4, 'Study 3+ hours']]),
@@ -415,8 +417,11 @@
     ] },
     { id: 'screen', label: 'Phone & screens', proof: 'screentime', habits: [
       H('Screen time', [[1, 'Under 5h screen time'], [2, 'Under 3h screen time'], [3, 'Under 2h screen time'], [4, 'Under 1h screen time']]),
-      H('Phone at night', [[1, 'No phone in bed'], [2, 'No phone after 11pm'], [3, 'Phone charges outside the bedroom']], false, 'dock'),
-      H('Social media', [[1, 'No social media before noon'], [2, 'Social media under 30 min'], [3, 'No social media today'], [4, 'Social apps deleted']]),
+      H('Phone at night', [[1, 'No phone in bed'], [2, 'No phone after 11pm']], false, 'dock'),
+      H('Phone dock', [[2, 'Phone charges outside the bedroom']], false, 'dock'),
+      H('Social media', [[1, 'No social media before noon'], [2, 'No social media today']], true),
+      H('Social media limit', [[2, 'Social media under 30 min']]),
+      H('Apps deleted', [[1, 'Social apps deleted']]),
       H('Phone-free meals', [[1, 'One phone-free meal'], [2, 'Every meal phone-free']], false, 'food'),
       H('Grayscale', [[1, 'Grayscale phone all day']])
     ] },
@@ -469,6 +474,13 @@
     return out.filter((h, i) => out.indexOf(h) === i);
   }
 
+  // Habits a photo can't prove: not doing something. Phone habits are left out (the phone's spot can be shown).
+  function isHonor(text) {
+    const t = String(text || '').trim();
+    for (const c of CATALOG) for (const h of c.habits) for (const [, v] of h.levels) if (v.toLowerCase() === t.toLowerCase()) return h.honor;
+    return challengeCategory(t).id === 'honor' || /^no (social|scroll)/i.test(t);
+  }
+
   // Grades a habit someone typed themselves: Light 1 … Elite 4. A first pass that reads the numbers and
   // words in it (time, distance, reps, early hours, "no"/"every"), compared with the catalog's own levels.
   function gradeHabit(text) {
@@ -491,8 +503,8 @@
     if (/\b(no|zero|quit|without|never)\b/.test(t)) score += 0.6;
     if (/\b(every|all|twice|two|double|each)\b/.test(t)) score += 0.5;
     if (/\b(marathon|fast|fasting|ice bath|ironman|cold plunge)\b/.test(t)) score += 1.2;
-    return Math.max(1, Math.min(4, Math.round(score)));
+    return Math.max(1, Math.min(isHonor(t) ? 2 : 4, Math.round(score)));   // honor habits stop at Steady (League.HONOR_MAX_LEVEL)
   }
 
-  global.Content = { gradeHabit, DESTINATIONS, PROMPTS, LEARN, TEMPLATES, CHALLENGE_CATEGORIES, challengeCategory, pickChallenge, GOALS, LEVELS, suggestionsFor, CATALOG, LEVEL_NAMES };
+  global.Content = { gradeHabit, isHonor, DESTINATIONS, PROMPTS, LEARN, TEMPLATES, CHALLENGE_CATEGORIES, challengeCategory, pickChallenge, GOALS, LEVELS, suggestionsFor, CATALOG, LEVEL_NAMES };
 })(window);

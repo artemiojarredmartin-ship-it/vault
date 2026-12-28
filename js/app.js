@@ -2511,11 +2511,11 @@
   // Light = 2 habits / 2 weeks, Steady = 3 / 4 weeks, Hard = 3 / 6 weeks, Elite = 4 / 2 months. Stakes scale too.
   const PRESET_FOCUS = [
     { id: 'body', name: 'Iron Month', icon: 'move', blurb: 'Move every day and get stronger.', habits: [['move', 'Steps'], ['move', 'Strength'], ['cali', 'Push-ups'], ['move', 'Running']] },
-    { id: 'mind', name: 'Clear Head', icon: 'mind', blurb: 'Calmer mind, less scrolling, more reading.', habits: [['mind', 'Meditation'], ['read', 'Pages'], ['screen', 'Social media'], ['morning', 'Wake-up time']] },
+    { id: 'mind', name: 'Clear Head', icon: 'mind', blurb: 'Calmer mind, less scrolling, more reading.', habits: [['mind', 'Meditation'], ['read', 'Pages'], ['screen', 'Screen time'], ['morning', 'Wake-up time']] },
     { id: 'sleep', name: 'Early Risers', icon: 'sleep', blurb: 'Fix your sleep and own your mornings.', habits: [['sleep', 'Bedtime'], ['morning', 'Wake-up time'], ['screen', 'Screen time'], ['move', 'Walking']] },
     { id: 'study', name: "Dean's List", icon: 'school', blurb: 'Show up for school every single day.', habits: [['school', 'Study time'], ['school', 'Focus blocks'], ['school', 'Flashcards'], ['read', 'Pages']] },
-    { id: 'offline', name: 'Offline', icon: 'screen', blurb: 'Less phone, more real life.', habits: [['screen', 'Screen time'], ['screen', 'Social media'], ['move', 'Time outside'], ['read', 'Pages']] },
-    { id: 'maker', name: 'Maker Mode', icon: 'create', blurb: 'Build a skill and make things.', habits: [['create', 'Practice a skill'], ['create', 'Creative writing'], ['create', 'Drawing'], ['screen', 'Social media']] },
+    { id: 'offline', name: 'Offline', icon: 'screen', blurb: 'Less phone, more real life.', habits: [['screen', 'Screen time'], ['move', 'Time outside'], ['read', 'Pages'], ['move', 'Walking']] },
+    { id: 'maker', name: 'Maker Mode', icon: 'create', blurb: 'Build a skill and make things.', habits: [['create', 'Practice a skill'], ['create', 'Creative writing'], ['create', 'Drawing'], ['create', 'Coding']] },
     { id: 'reset', name: 'Full Reset', icon: 'read', blurb: 'A bit of everything: body, mind, sleep.', habits: [['move', 'Steps'], ['read', 'Pages'], ['mind', 'Meditation'], ['sleep', 'Bedtime']] },
   ];
   const PRESET_LEVEL = {

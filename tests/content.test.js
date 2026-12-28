@@ -52,3 +52,33 @@ test('every challenge can be done with one free hand (the other is holding the p
 test('challenges fit the 200-character column', () => {
   for (const c of C.CHALLENGE_CATEGORIES) for (const t of c.items) assert.ok(t.length < 160, t);
 });
+
+const L = require('../js/league.js');
+test('a habit a photo cannot prove never counts above Steady', () => {
+  for (const h of all.filter(x => x.honor)) assert.ok(h.level <= L.HONOR_MAX_LEVEL, h.title + ' is level ' + h.level);
+  for (const t of ['No nicotine or vaping', 'No candy ever', 'quit energy drinks forever', 'fasting all day', 'No social media today']) {
+    assert.strictEqual(C.isHonor(t), true, t); assert.ok(C.gradeHabit(t) <= L.HONOR_MAX_LEVEL, t + ' graded ' + C.gradeHabit(t));
+  }
+  for (const t of ['Gym 45 min', 'Run 5 km', 'No phone in bed', '3L water, no sugary drinks', '1 hour, phone in another room']) assert.strictEqual(C.isHonor(t), false, t);
+});
+
+test('one-time or weekly habits are not paid as daily Hard or Elite ones', () => {
+  const lv = (t) => (all.find(h => h.title === t) || {}).level;
+  assert.strictEqual(lv('Social apps deleted'), 1);
+  assert.strictEqual(lv('Phone charges outside the bedroom'), 2);
+  assert.strictEqual(lv('Daily reading plan'), 2);
+  assert.strictEqual(lv('Meal-prep the week'), undefined);
+});
+
+test('catalog levels stay unique inside a habit (the picker looks them up by level)', () => {
+  for (const c of C.CATALOG) for (const h of c.habits) assert.strictEqual(new Set(h.levels.map(x => x[0])).size, h.levels.length, h.name);
+});
+
+test('every ready-made campaign loads habits that meet its own minimum level', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const focus = vm.runInNewContext(app.match(/const PRESET_FOCUS = (\[[\s\S]*?\n  \]);/)[1]), lv = vm.runInNewContext('(' + app.match(/const PRESET_LEVEL = (\{[\s\S]*?\n  \});/)[1] + ')');
+  for (const f of focus) for (const l of [1, 2, 3, 4]) for (const [cat, name] of f.habits.slice(0, lv[l].count)) {
+    const h = C.CATALOG.find(c => c.id === cat).habits.find(x => x.name === name);
+    assert.ok(h, f.name + ': ' + name); assert.ok(h.levels.some(x => x[0] >= l), `${f.name} at level ${l}: ${name}`);
+  }
+});
