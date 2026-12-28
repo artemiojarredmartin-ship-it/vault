@@ -1656,7 +1656,12 @@
     else if (window.Ridge) window.Ridge.detach();
     if (ui.tab === 'leagues') { fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
     const fv = app.querySelector('.lgx-vid');
-    if (fv) { fv.muted = true; if (matchMedia('(prefers-reduced-motion: reduce)').matches) fv.pause(); else if (fv.paused) fv.play().catch(() => {}); }
+    if (fv && fv.play) {
+      // Low Power Mode (or reduced motion) means no film: show its still picture, or iPhone draws a play button on it
+      const still = () => { if (!fv.isConnected) return; const im = new Image(); im.className = fv.className; im.style.cssText = fv.style.cssText; im.alt = ''; im.src = fv.poster; fv.replaceWith(im); requestAnimationFrame(() => { if (ui.tab === 'leagues') fitFlow(); }); };
+      fv.muted = true;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) still(); else if (fv.paused) fv.play().catch(e => { if (e && e.name === 'NotAllowedError') still(); });
+    }
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
@@ -2920,16 +2925,17 @@
   addEventListener('keydown', (e) => { if (!tour) return; if (e.key === 'Escape') endTour(); else if (e.key === 'ArrowRight') { if (tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } } else if (e.key === 'ArrowLeft' && tour.i) { tour.i--; tourStep(); } });
   function demoSeen() { try { return !!localStorage.getItem('vault.demo2'); } catch (e) { return true; } }
   function markDemo() { try { localStorage.setItem('vault.demo2', '1'); } catch (e) { /* private mode */ } }
+  // starts by itself only while you're still at the top: it never pulls someone back up who is already scrolling or tapping
   function maybeTour() {
     if (ui.roomId === EXAMPLE_ID && !demoSeen() && !ui.roomSub && app.querySelector('.rd')) { markDemo(); ui.demoTour = true; }
     if (ui.roomId === EXAMPLE_ID && ui.demoTour && !ui.roomSub && app.querySelector('.rd')) {
-      ui.demoTour = false; clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour) startTour('demo'); }, 1800); return;
+      ui.demoTour = false; clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour && scrollY < 120) startTour('demo'); }, 1800); return;
     }
     if (ui.roomId === EXAMPLE_ID) return;
     const kind = app.querySelector('.rd-today, .rd2-trend') && app.querySelector('.rd') ? (app.querySelector('.rd-steps') ? 'lobby' : 'live') : null;
     if (!kind || tour || ui.sheet) return;
     let seen = false; try { seen = !!localStorage.getItem('vault.tour.' + kind); } catch (e) { /* ignore */ }
-    if (!seen) { clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour) startTour(kind); }, 2600); }
+    if (!seen) { clearTimeout(ui.tourT); ui.tourT = setTimeout(() => { if (ui.tab === 'room' && !tour && scrollY < 120) startTour(kind); }, 2600); }
   }
 
 
@@ -3400,7 +3406,7 @@
           ${ui.chatPhoto ? `<div class="compose-photo"><img src="${ui.chatPhoto}" alt="Photo to send"><button type="button" data-action="lounge-unphoto" aria-label="Remove photo">${ICON.x}</button></div>` : ''}
           <div class="compose-row"><button type="button" class="ghost icon-btn" data-action="lounge-photo" aria-label="Add a photo">${ICON.camera}</button>
             <input type="file" id="lounge-file" accept="image/*" hidden>
-            <label class="sr-only" for="lounge-body">Message</label><input id="lounge-body" name="body" maxlength="280" placeholder="Say something to the campaign…" autocomplete="off" value="${esc(ui.chatDraft || '')}">
+            <label class="sr-only" for="lounge-body">Message</label><input id="lounge-body" name="body" maxlength="280" placeholder="Say something…" autocomplete="off" value="${esc(ui.chatDraft || '')}">
             <button type="submit" class="primary gilt sm">Send</button></div></form></div>${v.rules === 2 || v.v === 3 ? '<button class="rd-lclose" data-action="lounge-close">Close lounge</button>' : ''}</section>`;
   }
   function shrinkImage(file) {
