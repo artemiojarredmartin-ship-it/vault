@@ -117,12 +117,15 @@ function build(meta, buf) {
   return { body, mats, sand, ZT };
 }
 
+const SMALL = Math.min(screen.width, screen.height) < 700;   // a phone, either way up
 function create() {
   const canvas = document.createElement('canvas'); canvas.className = 'gl-canvas';
   const L = { canvas, ok: true, el: null, frame: null, running: false, holding: true, raf: 0, born: 0, w: 0, h: 0, win: null, shown: { top: 0, bot: 0 } };
   try { L.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { L.ok = false; return L; }
-  L.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); L.renderer.setClearColor(0x000000, 0);
+  L.dpr = window.VaultSharp.cap(devicePixelRatio, SMALL);
+  L.sharp = window.VaultSharp.meter(L.dpr, Math.min(L.dpr, 2), (r) => { L.dpr = r; L.renderer.setPixelRatio(r); size(L); });
+  L.renderer.setPixelRatio(L.dpr); L.renderer.setClearColor(0x000000, 0);
   L.scene = new THREE.Scene(); L.camera = new THREE.PerspectiveCamera(24, 1, 0.1, 100);
   L.sway = new THREE.Group(); L.spin = new THREE.Group(); L.flip = new THREE.Group();
   L.scene.add(L.sway); L.sway.add(L.spin); L.spin.add(L.flip);
@@ -170,7 +173,7 @@ function size(L) {
   const cx = f.left + f.width / 2 - r.left, cy = f.top + f.height / 2 - r.top;
   L.camera.setViewOffset(r.width, r.height, r.width / 2 - cx, r.height / 2 - cy, r.width, r.height);
   L.camera.updateProjectionMatrix();
-  L.dist = dist; L.px = Math.max(1.4, Math.min(2.6, f.height / 260)) * Math.min(devicePixelRatio || 1, 2);
+  L.dist = dist; L.px = Math.max(1.4, Math.min(2.6, f.height / 260)) * L.dpr;
   if (resized && L.body && !L.holding && L.running) frame(L, performance.now());   // redraw in the same step, so it never blinks
 }
 
@@ -225,7 +228,7 @@ function loop(L) {
   L.raf = 0;
   if (!L.running || !L.el) return;
   if (holdStart(L)) { if (!reduced) L.raf = requestAnimationFrame(() => loop(L)); return; }
-  frame(L, performance.now());
+  L.sharp.tick(performance.now()); frame(L, performance.now());
   if (!reduced) L.raf = requestAnimationFrame(() => loop(L));
   else setTimeout(() => kick(L), 1000);                     // reduced motion: still, but the sand still counts down
 }

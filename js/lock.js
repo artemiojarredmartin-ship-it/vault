@@ -106,13 +106,16 @@ function build(meta, buf) {
   return { root, parts, rad };
 }
 
+const SMALL = Math.min(screen.width, screen.height) < 700;   // a phone, either way up
 function create() {
   const canvas = document.createElement('canvas'); canvas.className = 'lk-canvas';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'lk-lines'); svg.setAttribute('aria-hidden', 'true');
   const L = { canvas, svg, ok: true, el: null, frame: null, links: [], parts: null, running: false, raf: 0, t0: performance.now(), focus: null, danger: 0, dangerGoal: 0, w: 0, h: 0, born: 0, paths: [] };
   try { L.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); }
   catch (e) { L.ok = false; return L; }
-  L.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); L.renderer.setClearColor(0x000000, 0);
+  L.dpr = window.VaultSharp.cap(devicePixelRatio, SMALL);
+  L.sharp = window.VaultSharp.meter(L.dpr, Math.min(L.dpr, 2), (r) => { L.dpr = r; L.renderer.setPixelRatio(r); size(L); });
+  L.renderer.setPixelRatio(L.dpr); L.renderer.setClearColor(0x000000, 0);
   L.scene = new THREE.Scene();
   L.camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
   L.sway = new THREE.Group(); L.tilt = new THREE.Group(); L.turn = new THREE.Group();
@@ -288,7 +291,7 @@ function loop(L) {
   L.raf = 0;
   if (!L.running || !L.el) return;
   if (holdStart(L)) { if (!reduced) L.raf = requestAnimationFrame(() => loop(L)); return; }
-  if (L.parts) frame(L, performance.now());
+  if (L.parts) { L.sharp.tick(performance.now()); frame(L, performance.now()); }
   if (!reduced) L.raf = requestAnimationFrame(() => loop(L));
 }
 function kick(L) { if (L.running && !L.raf) L.raf = requestAnimationFrame(() => loop(L)); }

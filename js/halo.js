@@ -388,7 +388,7 @@ void main(){
 `;
 
 // ---------- scene ----------
-let countK = Math.min(2.2, 88000 / TUNE.body), reachU = { value: 0 }, fallU = { value: 0 }, swayU = { value: 0 }, liftU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
+let countK = Math.min(2.2, 88000 / TUNE.body), reachU = { value: 0 }, fallU = { value: 0 }, swayU = { value: 0 }, liftU = { value: 0 }, hdrK = 0.08, alphaK = 1, lineMats = [], orbit = null, formU = { value: reduced ? 1 : 0 }, sizeK = 1, U, shoulder = { value: 2.48 }, sharp = null, film, renderer, composer, bloom, scene, camera, figure, mats = [], canvas, stage = null, running = false, visible = true, raf = 0, t0 = performance.now(), formStart = null, ok = true;
 
 function pts(geo, vert, uniforms) {
   const m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: dotFrag, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
@@ -408,7 +408,7 @@ function build() {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(28, 1, 0.1, 400);
   figure = new THREE.Group(); scene.add(figure);
-  const px = small ? Math.min(devicePixelRatio || 1, 1.6) : 2;   // desktops always render at 2x, like a Retina screen, so the dots look as fine as the preview
+  const px = small ? Math.min(2.25, window.VaultSharp.cap(devicePixelRatio, true)) : 2;   // phones: full screen, so 3x would cost double for little gain.   // desktops always render at 2x, like a Retina screen, so the dots look as fine as the preview
   U = () => ({ uTime: { value: 0 }, uSize: { value: TUNE.size * sizeK }, uPixel: { value: px }, uForm: { value: reduced ? 1 : 0 }, uAlpha: { value: TUNE.alpha * alphaK * countK }, uShoulder: shoulder, uReach: reachU, uFall: fallU, uSway: swayU });
 
   // haze: a soft column of light behind the body
@@ -445,6 +445,11 @@ function build() {
     scene.add(pts(gg, dustVert, { uTime: { value: 0 }, uPixel: { value: px }, uLift: liftU })); }
 
   renderer.setPixelRatio(px);
+  let cur = px;   // a phone that can't keep up steps back toward the old 1.6x; dots keep their size on screen
+  sharp = window.VaultSharp.meter(px, small ? Math.min(px, 1.6) : px, (r) => {
+    mats.forEach(m => { if (m.uniforms.uPixel) m.uniforms.uPixel.value *= r / cur; }); cur = r;
+    renderer.setPixelRatio(r); composer.setPixelRatio(r); resize();
+  });
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), TUNE.bloom, TUNE.bloomRadius, TUNE.bloomThreshold);
@@ -982,7 +987,7 @@ function draw(t) {
 function loop() {
   raf = 0;
   if (!running || !visible || document.hidden) return;
-  draw((performance.now() - t0) / 1000);
+  sharp.tick(performance.now()); draw((performance.now() - t0) / 1000);
   raf = requestAnimationFrame(loop);
 }
 // while the loading screen is up the hero draws nothing, so the two never compete for frames

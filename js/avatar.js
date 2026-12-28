@@ -197,7 +197,8 @@ function attach(stage, opts = {}) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' }); }
   catch (e) { stage.classList.add('av-flat'); return; }
-  const dpr = Math.min(Math.min(screen.width, screen.height) < 700 ? 1.5 : 2, devicePixelRatio || 1);   // v3.45: lighter on phones
+  // phones draw at the screen's own sharpness (it was 1.5x, stretched: the fuzzy outline); a slow phone steps down to the old 1.5x
+  const phone = Math.min(screen.width, screen.height) < 700, dpr = window.VaultSharp.cap(devicePixelRatio, phone);
   renderer.setPixelRatio(dpr); renderer.setClearColor(0x000000, 0);
   renderer.domElement.className = 'av-canvas'; stage.appendChild(renderer.domElement);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
@@ -205,6 +206,7 @@ function attach(stage, opts = {}) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.55, 0.3); comp.addPass(bloom); comp.addPass(new OutputPass());
   R = { stage, renderer, scene, cam, comp, bloom, dpr, level: Math.max(0, opts.level | 0), sex: opts.sex === 'female' ? 'female' : 'male', t0: performance.now(), raf: 0,
     form: reduced ? 1 : 0, burst: 0, sweep: 1.2, fillOld: 0, up: null, pieces: null, body: null, H: 1.7, root: new THREE.Group(), w: 0, h: 0 };
+  R.sharp = window.VaultSharp.meter(dpr, phone ? 1.5 : dpr, sharpen);
   scene.add(R.root);
   const ro = new ResizeObserver(size); ro.observe(stage); R.ro = ro;
   // v3.50: stop drawing when the stage is off screen; idle frames run at ~30fps (the sway is slow)
@@ -245,13 +247,24 @@ function size() {
   if (!R) return;
   const w = R.stage.clientWidth, h = R.stage.clientHeight; if (!w || !h) return;
   R.w = w; R.h = h;
-  R.renderer.setSize(w, h, false); R.comp.setSize(w, h); R.bloom.resolution.set(w / 2, h / 2);
+  R.renderer.setSize(w, h, false); R.comp.setSize(w, h);
+  // the glow is blurred in texture pixels: give it desktop's 2x size, so it spreads the same and costs no more on a 3x phone
+  const g = Math.min(2, R.dpr); R.bloom.setSize(Math.round(w * g), Math.round(h * g)); R.bloom.resolution.set(w / 2, h / 2);
   R.cam.aspect = w / h;
   // fit the figure plus its widest pieces: height ~2.6 world units, width ~2.7
   const vfov = R.cam.fov * Math.PI / 180, needH = 2.45, needW = 2.6;
   const dH = needH / 2 / Math.tan(vfov / 2), dW = needW / 2 / (Math.tan(vfov / 2) * R.cam.aspect);
   R.dist = Math.max(dH, dW);
   R.cam.updateProjectionMatrix();
+}
+
+// this phone can't keep up: redraw with fewer pixels, dots keep their size on screen
+function sharpen(ratio) {
+  const k = ratio / R.dpr; R.dpr = ratio;
+  R.renderer.setPixelRatio(ratio); R.comp.setPixelRatio(ratio);
+  if (R.mat) R.mat.uniforms.uPx.value *= k;
+  if (R.pieces) Object.values(R.pieces).forEach(p => p.mats.forEach(m => { if (m.uniforms.uPx) m.uniforms.uPx.value *= k; }));
+  size();
 }
 
 function set(opts = {}) {
@@ -283,7 +296,7 @@ function loop(now) {
   R.raf = requestAnimationFrame(loop);
   if (document.hidden || !R.mat || !R.w || !R.vis) return;
   if (R.form >= 1 && !R.up && now - R.last < (reduced ? 500 : 32)) return;
-  R.last = now;
+  R.last = now; R.sharp.tick(now);
   const t = (now - R.t0) / 1000, u = R.mat.uniforms;
   if (R.form < 1) { R.form = Math.min(1, (now - (R.formT || now)) / 2200); }
   const fe = 1 - Math.pow(1 - R.form, 3);

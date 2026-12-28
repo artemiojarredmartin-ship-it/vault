@@ -84,7 +84,9 @@ function create(kind) {
     R.canvas = document.createElement('canvas');
     R.renderer = new THREE.WebGLRenderer({ canvas: R.canvas, alpha: true, antialias: false, powerPreference: 'high-performance' });
   } catch (e) { R.ok = false; return R; }
-  R.renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  R.dpr = window.VaultSharp.cap(devicePixelRatio, small);
+  R.sharp = window.VaultSharp.meter(R.dpr, Math.min(R.dpr, 2), (r) => { R.dpr = r; R.renderer.setPixelRatio(r); size(R); });
+  R.renderer.setPixelRatio(R.dpr);
   R.renderer.setClearColor(0x000000, 0);
   R.scene = new THREE.Scene();
   R.camera = new THREE.PerspectiveCamera(kind === 'board' ? 30 : 26, 1, 0.1, 100);
@@ -119,7 +121,7 @@ function size(R) {
   R.keep = 1; // v3.10: the range owns the whole poster now; the leaderboard folds into a button
   if (R.keep < 1) R.camera.setViewOffset(R.w, R.h, R.w * (1 - R.keep) / 2, 0, R.w, R.h); else R.camera.clearViewOffset();
   R.camera.updateProjectionMatrix();
-  R.mat.uniforms.uScale.value = R.h * Math.min(2, devicePixelRatio || 1) / 2 / Math.tan(R.camera.fov * Math.PI / 360);
+  R.mat.uniforms.uScale.value = R.h * R.dpr / 2 / Math.tan(R.camera.fov * Math.PI / 360);
   if (R.kind === 'board' && R.lastPeaks && R.floorFor) {
     const want = Math.max(R.span / 2 + 1.5, floorHalf(R, R.span));
     if (want > R.floorFor * 1.08 || want < R.floorFor * 0.7) { buildBoard(R, R.lastPeaks); R.mat.uniforms.uGrow.value = 1; }
@@ -384,7 +386,7 @@ function draw(R, t) {
 function loop(R) {
   if (!R.running) { R.raf = 0; return; }
   if (!R.vis || document.hidden) { R.raf = 0; return; }
-  paint(R);
+  R.sharp.tick(performance.now()); paint(R);
   const settled = reduced && Math.abs(R.mx - R.tx) < 0.002 && Math.abs(R.my - R.ty) < 0.002;
   R.raf = settled ? 0 : requestAnimationFrame(() => loop(R));
 }
