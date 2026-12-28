@@ -1502,6 +1502,8 @@
     const st = h ? proofHours(h, d.league.tz) : 'open';
     return st === 'open' ? '' : `${h.title}: prove it from ${hoursText(h.title)}.${st === 'late' ? ' Today’s hours are over.' : ''}`;
   }
+  // a second or later draw says so on the photo and in the feed, so waiting for an easy one is visible
+  const chLabel = (ch) => ch ? (ch.draws > 1 ? `Draw ${ch.draws}: ` : '') + ch.text : '';
   function leagueProveSheet(s) {
     const ch = s.ch || getCh(s);
     const t = Date.now();
@@ -1515,7 +1517,7 @@
         <div class="row cl-retake">${chLive ? `<button type="button" data-action="retake">Retake</button><span class="small muted">Retake open for <b class="num" data-chtimer="${ch.expiresAt}">${fmtClock(ch.expiresAt - t)}</b></span>` : '<span class="small muted">Photo taken in time. It counts.</span>'}</div>`;
     else if (!chLive) photo = `<div class="challenge-card sealed"><div class="seal" aria-hidden="true">?</div>
         <span class="eyebrow">${s.drop ? 'Same challenge for everyone' : `Live challenge · ${esc(cat.label)}`}</span>
-        <p class="mb0">${s.drop ? (ch ? 'Time ran out. Open it again when you\'re ready.' : 'Everyone in the campaign gets the same challenge today. It\'s just for fun, no credits.') : ch ? 'Time ran out. Draw a new one when you\'re ready.' : 'A random action to do on camera. Your campaign sees the photo and can call sus.'}</p>
+        <p class="mb0">${s.drop ? (ch ? 'Time ran out. Open it again when you\'re ready.' : 'Everyone in the campaign gets the same challenge today. It\'s just for fun, no credits.') : ch ? 'Time ran out. Draw a new one when you\'re ready. The photo will show it was a redraw.' : 'A random action to do on camera. Your campaign sees the photo and can call sus.'}</p>
         <p class="small muted">You'll have <strong>2 minutes</strong> to take the photo.</p>
         <button type="button" class="primary big-cta" data-action="cl-reveal">${ch ? 'Draw a new challenge' : 'I\'m ready, reveal it'}</button></div>`;
     else photo = `<div class="challenge-card live">
@@ -3793,7 +3795,7 @@
         }
         { const wait = s2.drop || s2.demo ? '' : hoursBlock(s2.habit); if (wait) { ui.sheet = null; Camera.stop(); toast(wait, 'lock'); render(); break; } }
         const pick = s2.drop ? { text: League.dropChallenge(s2.league, s2.day) } : Content.pickChallenge(s2.title, s2.ch && s2.ch.text);
-        const t0 = Date.now(); setCh(s2, { text: pick.text, issuedAt: t0, expiresAt: t0 + RULES.CHALLENGE_WINDOW_MS });
+        const t0 = Date.now(); setCh(s2, { text: pick.text, issuedAt: t0, expiresAt: t0 + RULES.CHALLENGE_WINDOW_MS, draws: s2.drop ? 1 : ((s2.ch && (s2.ch.draws || 1)) || 0) + 1 });
         Sfx.chip(); render(); break;
       }
       case 'cl-capture': {
@@ -3801,7 +3803,7 @@
         const s2 = ui.sheet;
         if (!s2.ch || Date.now() > s2.ch.expiresAt) { toast('Time ran out. Draw a new challenge.', 'lock'); render(); break; }
         try {
-          s2.shot = Camera.capture(v2, (cloud.data && cloud.data.league.code) || '', s2.ch.text); s2.shotAt = Date.now();
+          s2.shot = Camera.capture(v2, (cloud.data && cloud.data.league.code) || '', chLabel(s2.ch)); s2.shotAt = Date.now();
         } catch (err) { toast(err.message, 'lock'); if (!Camera.live()) render(); break; }
         Camera.stop(); Sfx.chip(); render(); break;
       }
@@ -4157,7 +4159,7 @@
         if (cloud.data && cloud.data.league && Cloud.today(cloud.data.league) !== s2.day) {
           ui.sheet = null; Camera.stop(); toast('A new day started. Here is today\'s list.', 'lock'); refreshLeague(); render(); break;
         }
-        cloudDo(() => Cloud.postProof(s2.league, s2.habit, s2.day, s2.ch && s2.ch.text, s2.shot), null, 'Couldn\'t post. Your photo is still here, tap Post to try again.').then(id => {
+        cloudDo(() => Cloud.postProof(s2.league, s2.habit, s2.day, chLabel(s2.ch), s2.shot), null, 'Couldn\'t post. Your photo is still here, tap Post to try again.').then(id => {
           if (!id) { render(); return; }
           ui.sheet = null; Camera.stop();
           const d = cloud.data, v3 = d && League.tableFromCloud(d, Cloud.today(d.league), me()), mm = v3 && v3.members.find(x => x.id === me());
