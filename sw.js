@@ -7,7 +7,7 @@ const SHELL = [
   './', './index.html', './manifest.webmanifest',
   './css/style.css?v=' + VERSION,
   './js/core.js?v=' + VERSION, './js/storage.js?v=' + VERSION, './js/camera.js?v=' + VERSION,
-  './js/content.js?v=' + VERSION, './js/league.js?v=' + VERSION, './js/stage.js?v=' + VERSION, './js/folds.js?v=' + VERSION, './js/boot.js?v=' + VERSION, './js/halo.js?v=' + VERSION, './js/cloud.js?v=' + VERSION, './js/app.js?v=' + VERSION, './js/story.js?v=' + VERSION, './js/stack.js?v=' + VERSION, './js/ridge.js?v=' + VERSION, './js/lock.js?v=' + VERSION, './js/glass.js?v=' + VERSION, './js/avatar.js?v=' + VERSION, './vendor/three/build/three.module.js',
+  './js/content.js?v=' + VERSION, './js/league.js?v=' + VERSION, './js/stage.js?v=' + VERSION, './js/folds.js?v=' + VERSION, './js/setup.js?v=' + VERSION, './js/boot.js?v=' + VERSION, './js/halo.js?v=' + VERSION, './js/cloud.js?v=' + VERSION, './js/app.js?v=' + VERSION, './js/story.js?v=' + VERSION, './js/stack.js?v=' + VERSION, './js/ridge.js?v=' + VERSION, './js/lock.js?v=' + VERSION, './js/glass.js?v=' + VERSION, './js/avatar.js?v=' + VERSION, './vendor/three/build/three.module.js',
   './assets/fonts/vault-sans-300.woff2?v=1', './assets/fonts/vault-sans-400.woff2?v=1', './assets/fonts/vault-sans-700.woff2?v=1',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];

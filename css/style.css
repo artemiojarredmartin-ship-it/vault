@@ -3408,3 +3408,21 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 .rd-step-go:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
 body.touring .fd-w, body.touring .fd-i { transition: none; }
 @media (prefers-reduced-motion: reduce) { .fd-w, .fd.open > .fd-w, .fd-i, .fd.open .fd-i, .fd-c { transition: none; } }
+
+/* Pick your avatar: a step in setup, and the avatar page's own question when it was never answered (bodyPick in app.js) */
+.bp { display: grid; gap: .9rem; }
+.bp-fig { position: relative; height: clamp(200px, 38svh, 380px); border: 1px solid rgba(255, 255, 255, .14); background: #000; overflow: hidden; }
+.bp-fig .av-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bp-hint { position: absolute; inset: 0; margin: 0 !important; display: grid; place-items: center; font: 400 max(.78rem, var(--fs-min))/1.4 var(--display); letter-spacing: .12em; color: #9a968e; }
+.bp-fig.on .bp-hint { display: none; }
+.bp-fig.av-flat { display: none; }
+.bp-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.bp-opt, .av .bp-opt { min-height: 52px; border: 1px solid rgba(255, 255, 255, .32); border-radius: 0; background: rgba(0, 0, 0, .5); box-shadow: none; color: #e9e6df; font: 400 max(.85rem, var(--fs-min))/1 var(--display); letter-spacing: .12em; }
+.bp-opt[aria-checked="true"], .av .bp-opt[aria-checked="true"] { background: #fff; border-color: #fff; color: #000; }
+.bp-opt:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
+.av-gate > div { width: min(100%, 440px); }
+.av-gate .bp { margin: 1.2rem 0 .9rem; }
+.av .bp-go { width: 100%; min-height: 52px; border: 1px solid #fff; border-radius: 0; background: #fff; color: #000; box-shadow: none; }
+.av .bp-go:disabled { background: none; color: #9a968e; border-color: rgba(255, 255, 255, .24); cursor: default; }
+/* phones: the question, the figure, both choices and Continue all fit on one screen */
+@media (max-width: 760px) { .ob:has(.bp) .ob-top { margin-bottom: 1rem; } .ob .bp-fig { height: clamp(170px, calc(100svh - 530px), 380px); } }

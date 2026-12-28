@@ -483,10 +483,11 @@
   }
 
   // ---------- setup flow (new users) ----------
-  const ob = { step: 0, name: '', goals: [], mode: null, level: null };
+  const ob = { step: 0, name: '', goals: [], mode: null, level: null, sex: null };   // order and what each step needs: js/setup.js
   function myIdeas() { const p = state.settings.profile || {}; return Content.suggestionsFor(p.goals || [], p.level || 'steady'); }
   function welcome() {
-    const steps = 5, dots = Array.from({ length: steps }, (_, i) => `<i class="${i <= ob.step ? 'on' : ''}"></i>`).join('');
+    ob.step = Setup.at(ob, ob.step);
+    const steps = Setup.STEPS.length, dots = Array.from({ length: steps }, (_, i) => `<i class="${i <= ob.step ? 'on' : ''}"></i>`).join('');
     const top = `<div class="ob-top"><div class="ob-dots" aria-hidden="true">${dots}</div>${ob.step ? '<button class="ghost sm" data-action="ob-back">Back</button>' : '<span></span>'}</div>`;
     const opt = (action, value, label, sub, on) => `<button class="ob-opt ${on ? 'on' : ''}" data-action="${action}" data-v="${value}"><strong>${label}</strong>${sub ? `<span>${sub}</span>` : ''}</button>`;
     let body = '';
@@ -502,6 +503,9 @@
         ${opt('ob-mode', 'both', 'Both', 'A campaign with friends, plus my own solo goals.', ob.mode === 'both')}</div>`;
     else if (ob.step === 3) body = `<h1 class="ob-q">How hard should it hit?</h1>
       <div class="ob-list">${Content.LEVELS.map(l => opt('ob-level', l.id, l.label, l.sub, ob.level === l.id)).join('')}</div>`;
+    else if (ob.step === 4) body = `<h1 class="ob-q">Pick your avatar</h1><p class="muted">It gains a level every day you prove all your habits. Only you see it, and you can switch later.</p>
+      ${bodyPick(ob.sex, 'ob-body')}
+      <button class="primary big-cta" data-action="ob-next" ${Setup.body(ob.sex) ? '' : 'disabled'}>Continue</button>`;
     else {
       const ideas = Content.suggestionsFor(ob.goals, ob.level).slice(0, Math.min(3, ob.goals.length + 1));
       body = `<h1 class="ob-q">Here's where you start, ${esc(ob.name)}.</h1>
@@ -513,6 +517,22 @@
     return `<section class="ob" aria-live="polite">${top}<div class="ob-body${fresh ? ' ob-in' : ''}">${body}</div>
       <button class="ob-skip" data-action="ob-skip">Skip setup</button></section>`;
   }
+  // male or female, with the real figure above the buttons as soon as one is picked (setup step + the avatar page's own question)
+  function bodyPick(sex, action) {
+    return `<div class="bp"><div class="bp-fig" data-keep aria-hidden="true"><p class="bp-hint">Pick one to see it</p></div>
+      <div class="bp-row" role="radiogroup" aria-label="Avatar body">${Setup.BODIES.map(b => `<button type="button" class="bp-opt" role="radio" aria-checked="${sex === b}" data-action="${action}" data-v="${b}">${b === 'male' ? 'Male' : 'Female'}</button>`).join('')}</div></div>`;
+  }
+  // a pick marks in place (no redraw) and shows that body
+  function bodyPicked(sex) {
+    app.querySelectorAll('.bp-opt').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === sex)));
+    const go = app.querySelector('[data-action="ob-next"], [data-action="av-pick-go"]'); if (go) go.disabled = false;
+    attachPick();
+  }
+  function attachPick() {
+    const fig = app.querySelector('.bp-fig'), sex = Setup.body(needsSetup() ? ob.sex : ui.avPick);
+    if (!fig || !sex || !window.Avatar) return;
+    fig.classList.add('on'); window.Avatar.attach(fig, { level: 3, sex });
+  }
   // Invited friends skip the questions: the invite page asks only what joining needs.
   function needsSetup() { return !!ui.setupOpen && !cloud.joinCode; }
   function finishSetup(skip) {
@@ -520,6 +540,7 @@
     if (skip && ui.prevProfile) { state.settings.profile = ui.prevProfile; }   // v3.43: skipping a redo keeps the old answers
     else if (skip) state.settings.setupSkipped = true;
     ui.prevProfile = null;
+    if (Setup.body(ob.sex) && (!skip || !avSex())) setAvSex(ob.sex);
     if (!skip) {
       state.settings.profile = { goals: ob.goals.slice(), mode: ob.mode || 'friends', level: ob.level || 'steady' };
       if (ob.name) state.settings.name = ob.name;
@@ -1665,7 +1686,8 @@
     animateCounts();
     if (ui.tab === 'settings') attachLock(); else if (window.VaultLock) window.VaultLock.detach();
     if (GLASS_TABS.includes(ui.tab)) attachGlass(); else if (window.VaultGlass) window.VaultGlass.detach();
-    if (ui.tab === 'avatar') attachAvatar(); else if (window.Avatar) window.Avatar.detach();
+    if (app.querySelector('.bp-fig')) { if (window.Avatar && !Setup.body(needsSetup() ? ob.sex : ui.avPick)) window.Avatar.detach(); attachPick(); }
+    else if (ui.tab === 'avatar') attachAvatar(); else if (window.Avatar) window.Avatar.detach();
     syncAvatarNav();
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
@@ -1946,6 +1968,9 @@
   const AV_KEY = 'vault.avatar.v1';
   function avStore() { try { return Object.assign({ sex: null, seen: null, days: [], revealed: false }, JSON.parse(localStorage.getItem(AV_KEY) || '{}')); } catch (e) { return { sex: null, seen: null, days: [], revealed: false }; } }
   function avSave(s) { try { localStorage.setItem(AV_KEY, JSON.stringify(s)); } catch (e) { /* private mode */ } }
+  // the body you chose, or null. Also kept in memory, so private browsing (nothing saves) doesn't ask again and again.
+  const avSex = () => Setup.body(avStore().sex) || Setup.body(ui.avSex);
+  function setAvSex(sex) { ui.avSex = sex; const st = avStore(); st.sex = sex; avSave(st); }
   const av = { full: {}, loading: false, at: 0, info: null };
   // OWNER PREVIEW: only the owner can preview levels, level-ups and the demo player. Unlock once per device with
   // ?owner=<private key> (only its SHA-256 is in this file; the key itself is kept on that device). ?owner=off locks again.
@@ -2042,9 +2067,12 @@
     cloudBoot();
     if (!avEligible()) return cloud.ready ? `<section class="av av-empty"><div><h1 class="av-title">Avatar</h1><p>Join or start a campaign to wake your avatar. It levels up every perfect day: every habit proved.</p><a class="av-btn" href="#/leagues">My campaigns</a></div></section>`
       : `<section class="av av-empty"><p>Loading</p></section>`;
+    // never show an avatar nobody chose: friends who joined by invite and people who skipped setup are asked here, once
+    if (!avSex()) return `<section class="av av-empty av-gate"><div><h1 class="av-title">Pick your avatar</h1><p>It gains a level every day you prove all your habits. Only you see it, and you can switch later.</p>
+      ${bodyPick(Setup.body(ui.avPick), 'av-pick')}<button type="button" class="av-btn bp-go" data-action="av-pick-go" ${Setup.body(ui.avPick) ? '' : 'disabled'}>Continue</button></div></section>`;
     if (!av.info) { avLoad(); avCompute(); }
     const info = av.info || { level: 0, streak: 0, best: 0, today: [], matches: [] }, st = avStore();
-    const sex = st.sex || 'male', L = info.level;
+    const sex = avSex(), L = info.level;
     const next = AV_STEPS.find(s => s.lv > L), prevLv = (AV_STEPS.filter(s => s.lv <= L).pop() || { lv: 0 }).lv;
     const pct = next ? Math.round((L - prevLv) / (next.lv - prevLv) * 100) : 100;
     const left = info.today.filter(x => !x.done), total = info.today.length;
@@ -2105,7 +2133,7 @@
   function attachAvatar() {
     { const rail = app.querySelector('.av-path'), nx = rail && rail.querySelector('.next'); if (nx && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = nx.offsetLeft - rail.clientWidth / 2 + nx.offsetWidth / 2; }
     const st0 = app.querySelector('.av-stage'); if (!st0 || !window.Avatar || !av.info) return;
-    const st = avStore(), L = av.info.level, sex = st.sex || 'male';
+    const st = avStore(), L = av.info.level, sex = avSex(); if (!sex) return;
     if (avPreview()) st.seen = av.played ? L : Math.max(0, L - 1);
     const loaded = !!(avDemo() || avMock() || av.at);                     // don't count a level-up until the campaigns have loaded
     window.Avatar.attach(st0, { level: st.seen != null && st.seen < L && !av.played ? st.seen : L, sex });
@@ -2130,10 +2158,11 @@
     }, reducedMotion() ? 0 : fast ? 300 : 1900);
   }
   // the owner's preview bar (only after the private key unlocked this device)
+  const ownerShut = () => { const v = localStorage.getItem('vault.owner.shut'); return v ? v === '1' : matchMedia('(max-width: 760px)').matches; };   // on a phone it starts folded: open, it covers the Male/Female buttons
   function avOwnerBar(L) {
     if (!ownerOK) return '';
     const jumps = [0, 1, 2, 3, 4, 5, 7, 10, 14, 21, 30, 45, 60];
-    const shut = localStorage.getItem('vault.owner.shut') === '1';
+    const shut = ownerShut();
     return `<div class="av-owner${shut ? ' is-shut' : ''}" role="group" aria-label="Owner preview">
       <button type="button" class="av-owner-t" data-action="av-owner-fold" aria-expanded="${!shut}"><span class="av-owner-k">Owner preview</span><span class="av-owner-c" aria-hidden="true">${shut ? '+' : '−'}</span></button>
       <div class="av-owner-b">
@@ -2149,7 +2178,7 @@
     if (!ownerOK || !e.target.matches || !e.target.matches('[data-av-range]')) return;
     ui.avLv = +e.target.value; avCompute(); if (window.Avatar) window.Avatar.set({ level: ui.avLv }); render();
   });
-  window.addEventListener('avatar-ready', () => { if (ui.tab === 'avatar') attachAvatar(); });
+  window.addEventListener('avatar-ready', () => { if (app.querySelector('.bp-fig')) attachPick(); else if (ui.tab === 'avatar') attachAvatar(); });
 
   // ---------- My Leagues ----------
   // red light streaks behind My leagues (drift slowly; light travels along the main ones)
@@ -3659,8 +3688,8 @@
       case 'ob-back': ob.step = Math.max(0, ob.step - 1); render(); break;
       case 'ob-skip': finishSetup(true); break;
       case 'ob-finish': finishSetup(false); break;
-      case 'open-setup': ui.setupOpen = true; Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); render(); window.scrollTo({ top: 0 }); break;
-      case 'redo-setup': ui.prevProfile = state.settings.profile; ui.setupOpen = true; state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
+      case 'open-setup': ui.setupOpen = true; Object.assign(ob, { step: 0, goals: [], mode: null, level: null, sex: avSex() }); render(); window.scrollTo({ top: 0 }); break;
+      case 'redo-setup': ui.prevProfile = state.settings.profile; ui.setupOpen = true; state.settings.onboarded = false; delete state.settings.profile; delete state.settings.setupSkipped; try { sessionStorage.removeItem('vault.intro'); } catch (e) { /* ignore */ } Object.assign(ob, { step: 0, goals: [], mode: null, level: null, sex: avSex() }); Storage.save(state); render(); window.scrollTo({ top: 0 }); break;
       case 'refill': tryRun(() => Core.grant(state, 100 - state.wallet.credits, now(), 'Refill'), 'Refilled to 100 credits.'); break;
       case 'goal-idea': {
         const form = btn.closest('form'); if (!form) break;
@@ -3672,9 +3701,12 @@
       case 'av-lv': if (ownerOK) { ui.avLv = +btn.dataset.lv; avCompute(); if (window.Avatar) window.Avatar.set({ level: ui.avLv }); render(); } break;
       case 'av-play': if (ownerOK && av.info && window.Avatar) { av.played = true; avLevelUp(Math.max(0, av.info.level - 1), av.info.level, true); } break;
       case 'av-demo': if (ownerOK) { ui.avDemo = !ui.avDemo; av.played = true; avCompute(); render(); } break;
-      case 'av-owner-fold': { const sh = localStorage.getItem('vault.owner.shut') === '1'; localStorage.setItem('vault.owner.shut', sh ? '0' : '1'); render(); } break;
+      case 'av-owner-fold': { const sh = ownerShut(); localStorage.setItem('vault.owner.shut', sh ? '0' : '1'); render(); } break;
       case 'av-real': if (ownerOK) { ui.avLv = null; ui.avDemo = false; av.played = true; av.info = null; avLoad(true); render(); } break;
-      case 'av-sex': { const st = avStore(); st.sex = btn.dataset.sex; avSave(st); if (window.Avatar) window.Avatar.set({ sex: st.sex }); render(); break; }
+      case 'av-sex': setAvSex(btn.dataset.sex); if (window.Avatar) window.Avatar.set({ sex: btn.dataset.sex }); render(); break;
+      case 'av-pick': ui.avPick = btn.dataset.v; bodyPicked(ui.avPick); break;
+      case 'av-pick-go': if (Setup.body(ui.avPick)) { setAvSex(ui.avPick); ui.avPick = null; ui.morphTab = null; render(); scrollTo({ top: 0 }); } break;
+      case 'ob-body': ob.sex = btn.dataset.v; bodyPicked(ob.sex); break;
       case 'hero-start': growInto(btn, '#/leagues/new'); break;
       case 'tour-own': endTour(); go('#/leagues/new'); break;
       case 'cf-edit': { const c = ui.cf, to = Number(btn.dataset.to); if (c && to !== c.step && to <= Math.max(c.step, c.reached || 0)) { c.reached = Math.max(c.step, c.reached || 0); c.habits = c.habits.slice(0, c.count); c.step = to; c.confirmNone = false; render(); Stage.enter(app.querySelector('.cf-step')); } break; }
