@@ -865,7 +865,7 @@
       <div class="stg-top"><span>${stamp}</span><span>VAULT_SETTINGS_V3</span><span class="stg-hide-s">&lt;LOCK // EXPLODED VIEW&gt;</span><span class="stg-hide-s">${state.settings.name ? esc(state.settings.name) : 'NO NAME YET'}</span></div>
       <div class="stg-mid">
         <ol class="stg-log" aria-label="Activity">${stgLines().map(l => `<li>${l}</li>`).join('')}</ol>
-        <div class="stg-frame"></div>
+        <div class="stg-frame" data-keep></div>
         <div class="stg-side">
           <p class="stg-desc">The controls behind the door. Your name, sound, phone shortcut and backups live here. Nothing on this page changes your campaigns.</p>
           <h1 class="stg-title">Settings</h1>

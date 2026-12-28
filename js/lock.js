@@ -137,17 +137,30 @@ function create() {
   return L;
 }
 
+// On phones the canvas lives inside the frame (css: .st .stg-frame > canvas), like the hourglass, so the lock is always
+// drawn where its box is. On wider screens it fills the stage behind the whole poster.
+const PHONE = matchMedia('(max-width: 760px)');
+function mount(L) {
+  const host = PHONE.matches && L.frame ? L.frame : L.el;
+  if (L.canvas.parentNode !== host) host.appendChild(L.canvas);
+  return host === L.frame;
+}
+
 function size(L) {
   if (!L.el) return;
-  const r = L.el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
-  L.w = r.width; L.h = r.height;
-  L.renderer.setSize(r.width, r.height, false);
-  L.canvas.style.width = r.width + 'px'; L.canvas.style.height = r.height + 'px';
+  const inFrame = mount(L);
+  if (inFrame) L.canvas.style.width = L.canvas.style.height = '';            // css sizes it there
+  const r = (inFrame ? L.canvas : L.el).getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+  // setSize wipes the canvas, and iPhones fire resize while the address bar slides: only when it really changed
+  const resized = L.w !== r.width || L.h !== r.height || L.at !== L.dpr;
+  if (resized) { L.w = r.width; L.h = r.height; L.at = L.dpr; L.renderer.setSize(r.width, r.height, false); }
+  if (!inFrame) { L.canvas.style.width = r.width + 'px'; L.canvas.style.height = r.height + 'px'; }
   L.svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
   // fit the lock into the frame box: start from its bounding sphere, then measure the real outline it sweeps
   // over a whole cycle of motion (sway, roll, opened out, bolts out) and centre + scale that box in the frame
   let f = L.frame ? L.frame.getBoundingClientRect() : r;
-  let fw = f.width * 0.92, fh = f.height * 0.92;
+  const fill = inFrame ? 1 : 0.92;   // on phones the canvas runs a little past the frame, so the lock may use all of it
+  let fw = f.width * fill, fh = f.height * fill;
   // desktop: the lock is the main focus, so it may use the full height between the header and the section row
   // (and a little past the frame's sides), still clear of the log and description columns
   if (L.below && r.width >= 760) {
@@ -300,10 +313,10 @@ function attach(el, opts = {}) {
   if (!el) return;
   if (!R) R = create();
   if (!R.ok) { el.classList.add('lk-flat'); return; }
-  if (R.el !== el || !el.contains(R.canvas)) {
-    if (R.el) R.ro.unobserve(R.el);
+  if (R.el !== el || R.frame !== (opts.frame || null) || !document.body.contains(R.canvas)) {
+    R.ro.disconnect();
     const fresh = !R.el || !document.body.contains(R.el);
-    R.el = el; el.appendChild(R.canvas); el.appendChild(R.svg); R.ro.observe(el);
+    R.el = el; el.appendChild(R.svg); R.ro.observe(el);
     if (opts.frame) R.ro.observe(opts.frame);
     if (fresh) { R.born = R.t0 = performance.now(); R.paths = []; }
   }
@@ -311,7 +324,7 @@ function attach(el, opts = {}) {
   R.running = true; size(R); kick(R);
   if (reduced && R.parts) frame(R, performance.now());
 }
-function detach() { if (!R) return; R.running = false; if (R.raf) cancelAnimationFrame(R.raf); R.raf = 0; if (R.el) R.ro.unobserve(R.el); R.el = null; }
+function detach() { if (!R) return; R.running = false; if (R.raf) cancelAnimationFrame(R.raf); R.raf = 0; R.ro.disconnect(); R.el = null; }
 function focus(part) { if (R) { R.focus = part || null; if (reduced && R.parts && R.el) frame(R, performance.now()); } }
 function pulse(part) {
   if (!R || !R.parts || !R.parts[part]) return;

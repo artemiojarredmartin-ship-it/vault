@@ -3059,8 +3059,9 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 .ph-easy { border: 1px solid var(--line, rgba(255,255,255,.16)); padding: .8rem 1rem; margin: .8rem 0; }
 .ph-easy .steps { margin: .3rem 0 0; }
 @media (max-width: 760px) {
-  .st .stg-frame { height: 26svh; min-height: 180px; }
-  .st .stg-stage { height: calc(26svh + 9rem); }
+  /* a box as tall as the page is wide: the lock is square-ish, so it fills the width. js/lock.js puts its canvas in here */
+  .st .stg-frame { position: relative; height: clamp(240px, min(100vw - var(--edge) * 2, 50svh), 460px); min-height: 0; }
+  .st .stg-frame > .lk-canvas { position: absolute; left: calc(var(--edge) * -1); top: -1rem; width: calc(100% + var(--edge) * 2); height: calc(100% + 2rem); display: block; pointer-events: none; }
   .st .stg-row { grid-template-columns: 1fr; }
   .stg-f input, #prove-url-2, .phone-card input { font-size: 16px; }
 }
