@@ -90,77 +90,189 @@
   ];
 
   // Live challenges: a random action the photo must show, revealed only when you go to prove it.
-  // Each category is matched from the bet title; anything else falls back to "general".
+  // Rules for writing one: it shows evidence of the habit itself plus something random ({n} or {dir}); it works with ONE
+  // phone and one free hand (the camera can't photograph itself, so phone-only numbers get written on paper); and it never asks for a home
+  // front, a body, a face, other people, or private text.
+  // Catalog habits name their category (see H below). Anything typed is matched on its words, first match wins.
   const CHALLENGE_CATEGORIES = [
-    { id: 'wake', label: 'Waking up', match: /\b(wake|woke|waking|up by|up at|up and|alarm|morning|sunrise|early|outside by|\d{1,2}\s?am)\b/i, items: [
-      'Step outside and show the sky behind you',
-      'Outside: do 10 jumping jacks and snap mid-jump',
-      'Touch grass (or a tree) and get your hand in the shot',
-      'Outside: hold up {n} fingers with the sky behind you',
-      'Show your front door from the outside',
-      'Selfie outside with your shoes on and the sky in frame'
+    { id: 'honor', label: 'Honor system', match: /^no (?!phone|screens?\b|social|scroll)|\b(quit|without|caffeine-free|alcohol-free|sober|skip (one|a) meal|fast day|fasting)\b/i, items: [
+      'Write "I kept it today" and today\'s date on paper, and hold up {n} fingers beside it',
+      'Write what you did instead today on paper, with your hand pointing {dir} at it',
+      'Write the hardest moment you got through today on paper (keep it short), {n} fingers beside it'
     ] },
-    { id: 'run', label: 'Running & walking', match: /\b(run|ran|jog|walk|steps|km|mile|miles|5k|10k|hike|cycle|bike|ride)\b/i, items: [
-      'Selfie with your running shoes on, outdoors, holding up {n} fingers',
-      'Photo of your watch or tracker showing today\'s run, with {n} fingers up',
-      'Show your sweaty face and point at the route behind you',
-      'Photo of your shoes on pavement or trail, with your hand making a thumbs-up',
-      'Selfie at the farthest point of your route, pointing {dir}'
+    { id: 'dock', label: 'Phone away', match: /\b(no phone|no screens?|screens? off|phone charges|phone-free|offline)\b/i, items: [
+      'The spot where this phone stays now, with {n} fingers in the shot. Then leave it there',
+      'The charger or shelf this phone is about to go on, with your hand pointing {dir}',
+      'What you\'re doing instead of your phone (book, bed, notebook), with {n} fingers beside it'
     ] },
-    { id: 'gym', label: 'Gym & workouts', match: /\b(gym|lift|lifting|workout|work out|exercise|push-?ups?|squats?|plank|yoga|pilates|train|training|sit-?ups?)\b/i, items: [
-      'Mid-rep selfie holding up {n} fingers on your free hand',
-      'Photo of the equipment you\'re using with your hand on it, pointing {dir}',
-      'Mirror selfie in workout clothes with {n} fingers up',
-      'Hold a plank and get the timer and you in the shot',
-      'Show the gym sign or your mat, plus a thumbs-up'
+    { id: 'screentime', label: 'Screen time', match: /\b(screen ?time|social media|social apps?|instagram|tiktok|youtube|scroll\w*|doomscroll\w*|grayscale)\b/i, items: [
+      'Check Screen Time in Settings, write today\'s total on paper, and hold up {n} fingers beside it',
+      'Write your most used app today and its minutes on paper, with your hand pointing {dir} at it',
+      'Write today\'s screen time and the time right now on your hand or paper, {n} fingers in the shot'
     ] },
-    { id: 'study', label: 'Studying & reading', match: /\b(study|studying|read|reading|pages?|chapter|book|homework|essay|write|writing|words|notes|revise|review|practice problems|exam|class)\b/i, items: [
-      'Photo of the page you\'re on with your finger on line {n}',
-      'Your notes from today, with your hand pointing {dir}',
-      'Open book or laptop, plus {n} fingers up in the corner',
-      'Photo of the last thing you wrote, with your hand pointing {dir}',
-      'Show the page number and hold up {n} fingers'
+    { id: 'makebed', label: 'Making the bed', match: /\bmake (my|the) bed\b/i, items: [
+      'Your made bed with {n} fingers in the shot',
+      'Your made bed, with your hand pointing {dir} from the pillow end',
+      'One hand flat on the made bed, {n} fingers spread'
     ] },
-    { id: 'phone', label: 'Less phone', match: /\b(phone|screen|scroll|social|instagram|tiktok|youtube|offline|no phone|screen time)\b/i, items: [
-      'Photo of your phone face-down across the room, with {n} fingers up',
-      'Show your phone in a drawer or charging outside your bedroom',
-      'Selfie doing something else (book, walk, cooking) with your phone nowhere in sight'
+    { id: 'clean', label: 'Around the house', match: /\b(clean\w*|tidy|laundry|dishes|sink|vacuum|chores?|organi[sz]e|declutter|trash)\b/i, items: [
+      'The finished job with {n} fingers in the corner of the shot',
+      'The cleared space, with your hand pointing {dir} at the part that was worst',
+      'One hand touching what you just cleaned or put away, {n} fingers spread'
     ] },
-    { id: 'sleep', label: 'Sleep', match: /\b(sleep|bed|bedtime|lights out|asleep|nap)\b/i, items: [
-      'Lights off, lamp on: show your pillow and {n} fingers',
-      'Show your alarm set for tomorrow and point {dir}',
-      'Selfie in bed with your phone charger plugged in across the room'
+    { id: 'study', label: 'Studying', match: /\b(study\w*|homework|essay|notes|revise|review|practice problems|flashcards?|pomodoros?|exam)\b/i, items: [
+      'The work you just did, with your finger on line {n}',
+      'Today\'s notes or problems, with your hand pointing {dir} at the last thing you finished',
+      'Write one thing you learned today on paper, next to your work, {n} fingers in the shot'
     ] },
-    { id: 'music', label: 'Practice', match: /\b(practice|practise|guitar|piano|violin|drums|sing|singing|instrument|music|scales)\b/i, items: [
-      'Hands on your instrument making a {n}-finger chord or position',
-      'Show your sheet music or tab, with your hand pointing {dir}',
-      'Selfie playing, with {n} fingers up on your free hand'
+    { id: 'wake', label: 'Waking up', match: /\b(wake|woke|waking|up (by|at|and|on)|alarm|sunrise|outside by|morning routine)\b/i, items: [
+      'The nearest window with the light (or dark) outside, and {n} fingers in the shot',
+      'Your feet on the floor in shoes or slippers, with your hand pointing {dir}',
+      'A full glass of water or your toothbrush, with {n} fingers beside it',
+      'The room you\'re in with the light on, out of bed, pointing {dir}'
     ] },
-    { id: 'mind', label: 'Meditation & journaling', match: /\b(meditat\w*|journal\w*|breath\w*|mindful\w*|gratitude|pray\w*)\b/i, items: [
-      'Show today\'s journal entry with your hand pointing {dir}',
-      'Your timer at the end of the session, plus {n} fingers',
-      'Photo of where you sat, with your hand flat on the spot'
+    { id: 'bed', label: 'Bedtime', match: /\b(sleep|bed|bedtime|lights out|asleep|nap)\b/i, items: [
+      'Your pillow by lamp light with {n} fingers beside it. No faces needed',
+      'The lamp or light switch you\'re about to turn off, with {n} fingers',
+      'Your bed ready for tonight, with your hand pointing {dir}'
     ] },
-    { id: 'food', label: 'Food & water', match: /\b(water|drink|eat|meal|cook|cooking|veg\w*|fruit|salad|protein|diet|sugar|snack|breakfast|lunch|dinner)\b/i, items: [
-      'Your meal or bottle with {n} fingers up next to it',
-      'Show the empty bottle and point {dir}',
-      'Photo of what you cooked, with a fork in it'
+    { id: 'steps', label: 'Steps', match: /\bsteps?\b/i, items: [
+      'Write your step count and the time on paper, with {n} fingers beside it',
+      'Your watch or tracker showing today\'s steps, {n} fingers beside it. No watch? Write the number down',
+      'The shoes you walked in, today\'s step count written on paper beside them, hand pointing {dir}'
     ] },
-    { id: 'clean', label: 'Chores', match: /\b(clean|tidy|laundry|dishes|vacuum|room|chores?|organi[sz]e|declutter|trash)\b/i, items: [
-      'Photo of the cleaned space, standing in the doorway, pointing {dir}',
-      'Show the finished job with {n} fingers in the corner of the shot',
-      'Photo of the full trash bag or laundry basket, plus a thumbs-up'
+    { id: 'swim', label: 'Swimming', match: /\b(swim\w*|pool|laps)\b/i, items: [
+      'Your wet goggles, cap or towel in your hand, pointing {dir}. Nobody else in the shot',
+      'Write your distance or laps on paper beside your swim gear, {n} fingers in the shot',
+      'Your swim bag packed up after, with {n} wet fingers in front of it'
+    ] },
+    { id: 'cardio', label: 'Running & riding', match: /\b(run|ran|running|jog\w*|km|mile|miles|5k|10k|cycl\w*|bike|biking|ride)\b/i, items: [
+      'Your shoes or wheels where you finished, with {n} fingers in the shot',
+      'Your watch, bike computer or treadmill showing today\'s distance, {n} fingers beside it. No screen? Write it on paper',
+      'Stopped somewhere safe on the route, with your hand pointing {dir} the way you came'
+    ] },
+    { id: 'walk', label: 'Outside', match: /\b(walk\w*|hike|hiking|outside|outdoors|sunlight|fresh air)\b/i, items: [
+      'Where you are outside right now, with {n} fingers in the shot',
+      'Something growing on your route, with your hand pointing {dir} at it',
+      'The ground under you and {n} fingers above it'
+    ] },
+    { id: 'shower', label: 'Cold water', match: /\b(cold (shower|plunge)|ice bath)\b/i, items: [
+      'The tap turned to cold, with your hand pointing {dir} at it. Keep yourself out of the shot',
+      '{n} wet fingers in front of the tap set to cold. Only your hand in the shot',
+      'Your used towel hung up, with {n} fingers in front of it'
+    ] },
+    { id: 'reps', label: 'Bodyweight', match: /\b(push-?ups?|pull-?ups?|chin-?ups?|squats?|dips|plank|burpees?|lunges?|sit-?ups?|crunches|jumping jacks|mountain climbers|wall sit|hollow hold|handstand|muscle-?ups?|l-sit|bodyweight)\b/i, items: [
+      'Write how you split the sets (like 20 + 20 + 10) on paper, on the spot where you did them, {n} fingers beside it',
+      'The floor, bar or wall you just used, with your hand on it and {n} fingers spread',
+      'Prop the phone up and get into the starting position, or point {dir} at the spot if you can\'t'
+    ] },
+    { id: 'stretch', label: 'Yoga & stretching', match: /\b(yoga|stretch\w*|pilates|mobility)\b/i, items: [
+      'Your mat or the floor space you used, with {n} fingers on it',
+      'The space you stretched in, with your hand pointing {dir}',
+      'Write the last move you did on paper, on your mat, {n} fingers beside it'
+    ] },
+    { id: 'gym', label: 'Gym & workouts', match: /\b(gym|lift|lifting|weights|workout|work out|exercise|train|training)\b/i, items: [
+      'The last thing you lifted or used, racked, with your hand on it and {n} fingers spread',
+      'Write your last set (move, weight, reps) on paper or your hand, {n} fingers in the shot',
+      'The equipment around you, with your hand pointing {dir}. Keep other people out of the shot'
+    ] },
+    { id: 'sport', label: 'Sport', match: /\b(basketball|soccer|football|tennis|volleyball|baseball|hockey|golf|boxing|climbing|sport)\b/i, items: [
+      'The court, field or wall you\'re on, with {n} fingers in the shot. No other people',
+      'Your ball, racket or gear in your hand, pointing {dir} at where you played',
+      'Write the drill you worked on on paper beside your gear, {n} fingers in the shot'
+    ] },
+    { id: 'read', label: 'Reading', match: /\b(read|reading|pages?|chapter|book)\b/i, items: [
+      'The page you stopped on, with your finger on line {n}',
+      'The page number you finished on, with your hand pointing {dir} at it',
+      'The book closed on a bookmark to show how far you got, {n} fingers on the cover'
+    ] },
+    { id: 'journal', label: 'Journaling', match: /\b(journal\w*|gratitude|reflection|reflect|good things|diary|mood)\b/i, items: [
+      'Today\'s page covered by your hand, {n} fingers spread. Nobody needs to read it',
+      'Your notebook and pen after writing, with your hand pointing {dir}. Keep the words out of the shot',
+      'Only today\'s date at the top of your page, with {n} fingers beside it'
+    ] },
+    { id: 'write', label: 'Writing', match: /\b(write|writing|wrote|words|blog|poem|novel)\b/i, items: [
+      'The last line you wrote, with your finger {n} words in',
+      'Your word count on screen (or written on paper), with {n} fingers beside it',
+      'What you wrote today, with your hand pointing {dir} at where you started'
+    ] },
+    { id: 'music', label: 'Playing music', match: /\b(guitar|piano|violin|drums|sing|singing|instrument|music|scales|song)\b/i, items: [
+      'Your hand on your instrument (or lyrics), holding position {n}',
+      'The music or tab you worked on, with your hand pointing {dir} at the hard part',
+      'Your instrument where you just played, with {n} fingers in the shot'
+    ] },
+    { id: 'art', label: 'Making things', match: /\b(draw\w*|sketch\w*|paint\w*|pottery|knit\w*|crochet|sew\w*)\b/i, items: [
+      'Today\'s piece with your finger on the part you did last, pointing {dir}',
+      'What you made, with your pencil, brush or tool beside it and {n} fingers',
+      'Add {n} small dots in a corner of the page and show the whole thing'
+    ] },
+    { id: 'screenwork', label: 'Computer work', match: /\b(cod(e|ing)|program\w*|project|course|lesson|language|duolingo|application|resume|portfolio|interview|inbox)\b/i, items: [
+      'Your screen with today\'s work on it, {n} fingers in front. Hide anything private',
+      'The last thing you finished on screen, with your hand pointing {dir} at it. Hide anything private',
+      'Write what you finished today on paper beside your screen, {n} fingers in the shot'
+    ] },
+    { id: 'practice', label: 'Practice', match: /\b(practi[cs]e|rehearse|skill)\b/i, items: [
+      'What you practiced with, set down, with {n} fingers beside it',
+      'Write the one thing you worked on today on paper beside it, hand pointing {dir}',
+      'The place you just practiced, with {n} fingers in the shot'
+    ] },
+    { id: 'quiet', label: 'Quiet time', match: /\b(meditat\w*|breath\w*|mindful\w*|pray\w*|silence|alone|devotional|sabbath)\b/i, items: [
+      'The spot where you sat, with your hand flat on it and {n} fingers spread',
+      'What was in front of you while you sat, with your hand pointing {dir}',
+      'Write one word for how it went on paper, {n} fingers beside it'
+    ] },
+    { id: 'water', label: 'Water', match: /\b(water|hydrat\w*)\b/i, items: [
+      'Your bottle or glass, empty and upside down, with {n} fingers beside it',
+      'Your bottle with a tally of today\'s refills on paper beside it, {n} fingers in the shot',
+      'Your last glass of the day, with your hand pointing {dir} at it'
+    ] },
+    { id: 'food', label: 'Food', match: /\b(eat|meals?|cook\w*|veg\w*|fruit|salad|protein|diet|snack|breakfast|lunch|dinner|servings?|coffee|kitchen)\b/i, items: [
+      'The food itself with {n} fingers beside the plate',
+      'The pan, box or empty plate, with your hand pointing {dir} at it',
+      'Write what you ate or packed on paper beside it, {n} fingers in the shot'
+    ] },
+    { id: 'care', label: 'Self-care', match: /\b(skincare|floss\w*|teeth|brush)\b/i, items: [
+      'What you just used, with {n} fingers beside it',
+      'Your products or floss by the sink, with your hand pointing {dir} at the last one',
+      'The used floss, cap or towel with {n} fingers beside it. Keep yourself out of the shot'
+    ] },
+    { id: 'people', label: 'People', match: /\b(text|call|thank|friend|family|mom|dad|networking|hangout|kind)\b/i, items: [
+      'Write a first name or initials and what you did on paper, {n} fingers beside it',
+      'Write one thing you talked about (nothing private) on paper, with your hand pointing {dir}',
+      'Write the time you reached out on your hand or paper, {n} fingers in the shot'
+    ] },
+    { id: 'place', label: 'Showing up', match: /\b(class|office hours|service|church|mosque|temple|attend|volunteer\w*|group|meeting)\b/i, items: [
+      'Where you are, with {n} fingers in the shot. No faces but yours',
+      'The door, seat or sign where you are, with your hand pointing {dir}',
+      'Something they gave you or you used there, with {n} fingers beside it'
+    ] },
+    { id: 'money', label: 'Money', match: /\b(budget|purchase|spend\w*|spent|save|money|for sale)\b/i, items: [
+      'Your log or budget with every amount covered by your hand, {n} fingers spread',
+      'Write how many things you bought or listed today (not the amounts) on paper, {n} fingers beside it',
+      'Your notes or list for today, with your hand pointing {dir}. Never show card or account numbers'
+    ] },
+    { id: 'litter', label: 'Litter', match: /\blitter\b/i, items: [
+      'What you picked up, bagged or in a pile, with {n} fingers beside it',
+      'The spot you cleared, with your hand pointing {dir}',
+      'The bin you put it in, with {n} fingers in the shot'
+    ] },
+    { id: 'plan', label: 'Planning', match: /\b(plan|planner|top 3|to-?do)\b/i, items: [
+      'Your list with your finger on item {n}, or on the last one',
+      'Today\'s page of your planner, with your hand pointing {dir}',
+      'The list on paper with {n} small dots drawn in a corner'
     ] },
     { id: 'general', label: 'Anything else', match: /.^/, items: [
-      'Show what you did with {n} fingers up in the shot',
-      'Point {dir} while showing the finished result',
-      'Thumbs-up next to the proof of what you did',
-      'Show the result and touch it with your hand'
+      'What you did, with {n} fingers in the shot',
+      'The finished result, with your hand pointing {dir} at it',
+      'Write what you did and the time on paper, beside it if you can, {n} fingers in the shot'
     ] }
   ];
 
+  let byTitle = null;   // catalog title → its category, built on first use (CATALOG is defined further down)
   function challengeCategory(title) {
-    return CHALLENGE_CATEGORIES.find(c => c.match.test(title || '')) || CHALLENGE_CATEGORIES[CHALLENGE_CATEGORIES.length - 1];
+    if (!byTitle) { byTitle = {}; for (const c of CATALOG) for (const h of c.habits) for (const [, t] of h.levels) byTitle[t.toLowerCase()] = h.proof || c.proof; }
+    const t = String(title || '').trim(), own = Object.prototype.hasOwnProperty.call(byTitle, t.toLowerCase()) ? byTitle[t.toLowerCase()] : null;
+    return CHALLENGE_CATEGORIES.find(c => c.id === own) || CHALLENGE_CATEGORIES.find(c => c.match.test(t)) || CHALLENGE_CATEGORIES[CHALLENGE_CATEGORIES.length - 1];
   }
   // rand: () => [0,1). Avoids repeating the previous challenge when possible.
   function pickChallenge(title, previous, rand) {
@@ -179,15 +291,15 @@
   // Setup flow: what people want to improve, with habits at three difficulty levels.
   const GOALS = [
     { id: 'fitness', label: 'Fitness', habits: ['20 min walk', 'Gym 45 min', 'Train 60 min'] },
-    { id: 'sleep', label: 'Sleep', habits: ['In bed by 12', 'In bed by 11', 'In bed by 10:30'] },
+    { id: 'sleep', label: 'Sleep', proof: 'bed', habits: ['In bed by 12', 'In bed by 11', 'In bed by 10:30'] },
     { id: 'mornings', label: 'Mornings', habits: ['Up by 8am', 'Up by 7am', 'Up by 6am'] },
     { id: 'focus', label: 'Focus & study', habits: ['Study 30 min', 'Study 1 hour', 'Study 2 hours'] },
     { id: 'reading', label: 'Reading', habits: ['Read 10 pages', 'Read 20 pages', 'Read 40 pages'] },
     { id: 'health', label: 'Eating & health', habits: ['Drink 2L water', 'No junk food', 'Cook every meal'] },
     { id: 'phone', label: 'Less phone', habits: ['No phone in bed', 'No phone after 11pm', 'Under 2h screen time'] },
     { id: 'practice', label: 'Practice a skill', habits: ['Practice 15 min', 'Practice 30 min', 'Practice 1 hour'] },
-    { id: 'mind', label: 'Mindfulness', habits: ['Meditate 5 min', 'Journal one page', 'Meditate 20 min'] },
-    { id: 'money', label: 'Money', habits: ['Log every purchase', 'No takeout', 'No-spend day'] }
+    { id: 'mind', label: 'Mindfulness', proof: 'quiet', habits: ['Meditate 5 min', 'Journal one page', 'Meditate 20 min'] },
+    { id: 'money', label: 'Money', proof: 'money', habits: ['Log every purchase', 'No takeout', 'No-spend day'] }
   ];
   const LEVELS = [
     { id: 'easy', label: 'Easy start', sub: 'Small wins. Build the streak first.', tier: 'mild' },
@@ -196,22 +308,23 @@
   ];
 
   // v3 habit catalog: 15 categories → habits → variations by level (1 Light, 2 Steady, 3 Hard, 4 Elite).
-  // honor: a photo can't really prove it (shown with a note).
-  const H = (name, levels, honor) => ({ name, levels, honor: !!honor });
+  // honor: a photo can't really prove it (shown with a note). proof: which CHALLENGE_CATEGORIES pool the habit draws from
+  // (the category's own `proof` when it isn't set here).
+  const H = (name, levels, honor, proof) => ({ name, levels, honor: !!honor, proof: honor ? 'honor' : proof || null });
   const CATALOG = [
-    { id: 'move', label: 'Fitness & movement', habits: [
-      H('Steps', [[1, '5k steps'], [2, '8k steps'], [3, '12k steps'], [4, '15k+ steps']]),
-      H('Walking', [[1, '15 min walk'], [2, '30 min walk'], [3, '60 min walk'], [4, '90 min walk or hike']]),
-      H('Running', [[1, 'Run 1 mile'], [2, 'Run 3 km'], [3, 'Run 5 km'], [4, 'Run 10 km']]),
+    { id: 'move', label: 'Fitness & movement', proof: 'gym', habits: [
+      H('Steps', [[1, '5k steps'], [2, '8k steps'], [3, '12k steps'], [4, '15k+ steps']], false, 'steps'),
+      H('Walking', [[1, '15 min walk'], [2, '30 min walk'], [3, '60 min walk'], [4, '90 min walk or hike']], false, 'walk'),
+      H('Running', [[1, 'Run 1 mile'], [2, 'Run 3 km'], [3, 'Run 5 km'], [4, 'Run 10 km']], false, 'cardio'),
       H('Strength', [[1, '10 min bodyweight'], [2, 'Gym 45 min'], [3, 'Gym 60 min on a plan'], [4, 'Two sessions a day']]),
-      H('Yoga & stretching', [[1, '5 min stretch'], [2, '15 min yoga'], [3, '30 min yoga'], [4, '60 min class']]),
-      H('Sport practice', [[2, 'Practice 30 min'], [3, 'Practice 60 min'], [4, 'Practice 90+ min']]),
-      H('Cycling', [[1, '15 min ride'], [2, 'Ride 10 km'], [3, 'Ride 25 km'], [4, 'Ride 50 km']]),
-      H('Swimming', [[2, 'Swim 15 min'], [3, 'Swim 1 km'], [4, 'Swim 2 km']]),
-      H('Time outside', [[1, '10 min outside'], [2, '30 min of sunlight'], [3, '1 hour outside'], [4, 'Half-day hike']]),
-      H('Cold showers', [[1, '30 sec cold shower'], [2, '2 min cold shower'], [3, '5 min cold shower']])
+      H('Yoga & stretching', [[1, '5 min stretch'], [2, '15 min yoga'], [3, '30 min yoga'], [4, '60 min class']], false, 'stretch'),
+      H('Sport practice', [[2, 'Sport practice 30 min'], [3, 'Sport practice 60 min'], [4, 'Sport practice 90+ min']], false, 'sport'),
+      H('Cycling', [[1, '15 min ride'], [2, 'Ride 10 km'], [3, 'Ride 25 km'], [4, 'Ride 50 km']], false, 'cardio'),
+      H('Swimming', [[2, 'Swim 15 min'], [3, 'Swim 1 km'], [4, 'Swim 2 km']], false, 'swim'),
+      H('Time outside', [[1, '10 min outside'], [2, '30 min of sunlight'], [3, '1 hour outside'], [4, 'Half-day hike']], false, 'walk'),
+      H('Cold showers', [[1, '30 sec cold shower'], [2, '2 min cold shower'], [3, '5 min cold shower']], false, 'shower')
     ] },
-    { id: 'cali', label: 'Calisthenics', habits: [
+    { id: 'cali', label: 'Calisthenics', proof: 'reps', habits: [
       H('Push-ups', [[1, '20 push-ups'], [2, '50 push-ups'], [3, '100 push-ups'], [4, '200 push-ups']]),
       H('Pull-ups', [[1, '5 pull-ups'], [2, '15 pull-ups'], [3, '30 pull-ups'], [4, '60 pull-ups']]),
       H('Squats', [[1, '30 squats'], [2, '75 squats'], [3, '150 squats'], [4, '300 squats']]),
@@ -229,8 +342,8 @@
       H('Muscle-ups', [[3, '5 muscle-ups'], [4, '20 muscle-ups']]),
       H('L-sit', [[2, '30 sec L-sit'], [3, '1 min L-sit'], [4, '3 min L-sit']])
     ] },
-    { id: 'eat', label: 'Eating & drinking', habits: [
-      H('Water', [[1, 'Drink 2L water'], [2, 'Drink 3L water'], [3, '3L water, no sugary drinks']]),
+    { id: 'eat', label: 'Eating & drinking', proof: 'food', habits: [
+      H('Water', [[1, 'Drink 2L water'], [2, 'Drink 3L water'], [3, '3L water, no sugary drinks']], false, 'water'),
       H('Fruit & veg', [[1, '1 serving of fruit or veg'], [2, '3 servings'], [3, '5 servings'], [4, 'Veg with every meal']]),
       H('Cook at home', [[1, 'Cook 1 meal'], [2, 'Cook 2 meals'], [3, 'Cook every meal'], [4, 'Meal-prep the week']]),
       H('Breakfast', [[1, 'Eat breakfast'], [2, 'High-protein breakfast']]),
@@ -242,100 +355,100 @@
       H('Caffeine', [[1, 'No caffeine after 4pm'], [2, 'No caffeine after 2pm'], [3, 'Caffeine-free day']], true),
       H('Alcohol', [[1, 'Alcohol-free day']], true)
     ] },
-    { id: 'sleep', label: 'Sleep', habits: [
+    { id: 'sleep', label: 'Sleep', proof: 'bed', habits: [
       H('Bedtime', [[1, 'In bed by 12'], [2, 'In bed by 11'], [3, 'In bed by 10:30'], [4, 'In bed by 10']]),
-      H('Wind-down', [[1, 'Screens off 15 min before bed'], [2, 'Screens off 30 min before bed'], [3, 'Screens off 60 min before bed']]),
-      H('Consistent wake', [[2, 'Same wake time, ±30 min']])
+      H('Wind-down', [[1, 'Screens off 15 min before bed'], [2, 'Screens off 30 min before bed'], [3, 'Screens off 60 min before bed']], false, 'dock'),
+      H('Consistent wake', [[2, 'Same wake time, ±30 min']], false, 'wake')
     ] },
-    { id: 'morning', label: 'Mornings', habits: [
+    { id: 'morning', label: 'Mornings', proof: 'wake', habits: [
       H('Wake-up time', [[1, 'Up by 8am'], [2, 'Up by 7am'], [3, 'Up by 6am'], [4, 'Up by 5am']]),
       H('No snooze', [[2, 'Up on the first alarm']], true),
-      H('Make the bed', [[1, 'Make my bed']]),
+      H('Make the bed', [[1, 'Make my bed']], false, 'makebed'),
       H('Morning routine', [[1, '3-step morning routine'], [2, 'No phone for the first 30 min'], [3, 'No phone for the first hour']])
     ] },
-    { id: 'mind', label: 'Mental health', habits: [
+    { id: 'mind', label: 'Mental health', proof: 'quiet', habits: [
       H('Meditation', [[1, 'Meditate 5 min'], [2, 'Meditate 10 min'], [3, 'Meditate 20 min'], [4, 'Meditate 40 min']]),
-      H('Journaling', [[1, 'Journal 3 lines'], [2, 'Journal one page'], [3, 'Three morning pages']]),
-      H('Gratitude', [[1, 'Write down 3 good things']]),
+      H('Journaling', [[1, 'Journal 3 lines'], [2, 'Journal one page'], [3, 'Three morning pages']], false, 'journal'),
+      H('Gratitude', [[1, 'Write down 3 good things']], false, 'journal'),
       H('Breathing', [[1, '5 min breathing exercise']]),
-      H('Mood check-in', [[1, 'Log my mood']]),
-      H('Phone-free walk', [[1, '15 min, no phone'], [2, '30 min, no phone'], [3, '60 min, no phone']]),
-      H('Connection', [[1, 'Text a friend'], [2, 'Call a friend or family'], [3, 'Plan a hangout']]),
-      H('Therapy homework', [[2, "Do this week's exercise"]]),
+      H('Mood check-in', [[1, 'Log my mood']], false, 'journal'),
+      H('Phone-free walk', [[1, '15 min, no phone'], [2, '30 min, no phone'], [3, '60 min, no phone']], false, 'walk'),
+      H('Connection', [[1, 'Text a friend'], [2, 'Call a friend or family'], [3, 'Plan a hangout']], false, 'people'),
+      H('Therapy homework', [[2, "Do this week's exercise"]], false, 'journal'),
       H('Doomscrolling', [[1, 'No doomscrolling']], true)
     ] },
-    { id: 'spirit', label: 'Spiritual', habits: [
+    { id: 'spirit', label: 'Spiritual', proof: 'quiet', habits: [
       H('Prayer', [[1, 'Pray 5 min'], [2, 'Pray 15 min'], [3, 'Pray 30 min'], [4, 'Set prayer times all day']]),
-      H('Sacred reading', [[1, 'Read one verse or passage'], [2, 'Read one chapter'], [3, '30 min of study'], [4, 'Daily reading plan']]),
+      H('Sacred reading', [[1, 'Read one verse or passage'], [2, 'Read one chapter'], [3, '30 min of study'], [4, 'Daily reading plan']], false, 'read'),
       H('Devotional', [[1, 'Daily devotional']]),
-      H('Gathering', [[2, 'Attend a service or group'], [3, 'Attend and serve']]),
+      H('Gathering', [[2, 'Attend a service or group'], [3, 'Attend and serve']], false, 'place'),
       H('Silence', [[1, '10 min of silence'], [2, '30 min alone'], [3, 'Phone-free morning']]),
       H('Rest day', [[2, 'Sabbath: no work today']]),
-      H('Reflection', [[1, 'One line of reflection'], [2, 'Full evening review']]),
+      H('Reflection', [[1, 'One line of reflection'], [2, 'Full evening review']], false, 'journal'),
       H('Fasting', [[2, 'Skip one meal'], [3, 'Traditional fast day']], true)
     ] },
-    { id: 'school', label: 'School', habits: [
+    { id: 'school', label: 'School', proof: 'study', habits: [
       H('Study time', [[1, 'Study 30 min'], [2, 'Study 1 hour'], [3, 'Study 2 hours'], [4, 'Study 3+ hours']]),
       H('Focus blocks', [[1, '2 pomodoros'], [2, '4 pomodoros'], [3, '6 pomodoros'], [4, '8 pomodoros']]),
-      H('Class attendance', [[2, 'Every class today'], [3, 'Every class, front row']]),
+      H('Class attendance', [[2, 'Every class today'], [3, 'Every class, front row']], false, 'place'),
       H('Flashcards', [[1, '20 flashcards'], [2, '50 flashcards'], [3, '100 flashcards'], [4, '200 flashcards']]),
       H('Practice problems', [[1, '5 practice problems'], [2, '10 practice problems'], [3, '20 practice problems'], [4, '30 practice problems']]),
       H('Assigned reading', [[1, 'Skim the reading'], [2, 'Read the chapter'], [3, 'Read it with notes']]),
-      H('Writing', [[1, 'Write 150 words'], [2, 'Write 300 words'], [3, 'Write 1,000 words'], [4, 'Write 2,000 words']]),
+      H('Writing', [[1, 'Write 150 words'], [2, 'Write 300 words'], [3, 'Write 1,000 words'], [4, 'Write 2,000 words']], false, 'write'),
       H('Homework early', [[2, 'Homework done a day early'], [3, 'Homework done 2 days early']]),
-      H('Office hours', [[2, 'Go to office hours']]),
-      H('Language', [[1, 'One language lesson'], [2, 'Language 15 min'], [3, 'Language 30 min + speaking'], [4, 'Language 1 hour']]),
-      H('Plan tomorrow', [[1, "Write tomorrow's top 3"]]),
+      H('Office hours', [[2, 'Go to office hours']], false, 'place'),
+      H('Language', [[1, 'One language lesson'], [2, 'Language 15 min'], [3, 'Language 30 min + speaking'], [4, 'Language 1 hour']], false, 'screenwork'),
+      H('Plan tomorrow', [[1, "Write tomorrow's top 3"]], false, 'plan'),
       H('Phone-free study', [[2, '1 hour, phone in another room'], [3, '2 hours, phone in another room']])
     ] },
-    { id: 'read', label: 'Reading', habits: [
+    { id: 'read', label: 'Reading', proof: 'read', habits: [
       H('Pages', [[1, 'Read 10 pages'], [2, 'Read 20 pages'], [3, 'Read 40 pages'], [4, 'Read 75 pages']])
     ] },
-    { id: 'home', label: 'Routine & home', habits: [
+    { id: 'home', label: 'Routine & home', proof: 'clean', habits: [
       H('Tidying', [[1, '10 min tidy'], [2, 'Clean my room'], [3, 'Deep clean one area']]),
       H('Dishes', [[1, 'Sink empty by bed']]),
       H('Laundry', [[2, 'Do laundry']]),
-      H('Skincare', [[1, 'AM or PM skincare'], [2, 'AM and PM skincare']]),
-      H('Flossing', [[1, 'Floss']]),
-      H('Weekly planning', [[2, '20 min weekly review']]),
-      H('Inbox', [[2, 'Inbox zero']])
+      H('Skincare', [[1, 'AM or PM skincare'], [2, 'AM and PM skincare']], false, 'care'),
+      H('Flossing', [[1, 'Floss']], false, 'care'),
+      H('Weekly planning', [[2, '20 min weekly review']], false, 'plan'),
+      H('Inbox', [[2, 'Inbox zero']], false, 'screenwork')
     ] },
-    { id: 'screen', label: 'Phone & screens', habits: [
+    { id: 'screen', label: 'Phone & screens', proof: 'screentime', habits: [
       H('Screen time', [[1, 'Under 5h screen time'], [2, 'Under 3h screen time'], [3, 'Under 2h screen time'], [4, 'Under 1h screen time']]),
-      H('Phone at night', [[1, 'No phone in bed'], [2, 'No phone after 11pm'], [3, 'Phone charges outside the bedroom']]),
+      H('Phone at night', [[1, 'No phone in bed'], [2, 'No phone after 11pm'], [3, 'Phone charges outside the bedroom']], false, 'dock'),
       H('Social media', [[1, 'No social media before noon'], [2, 'Social media under 30 min'], [3, 'No social media today'], [4, 'Social apps deleted']]),
-      H('Phone-free meals', [[1, 'One phone-free meal'], [2, 'Every meal phone-free']]),
+      H('Phone-free meals', [[1, 'One phone-free meal'], [2, 'Every meal phone-free']], false, 'food'),
       H('Grayscale', [[1, 'Grayscale phone all day']])
     ] },
-    { id: 'money', label: 'Money', habits: [
+    { id: 'money', label: 'Money', proof: 'money', habits: [
       H('Tracking', [[1, 'Log every purchase'], [2, 'Weekly budget check']]),
       H('Takeout', [[1, 'No takeout today']], true),
       H('Spending', [[1, 'No-spend day']], true),
-      H('Bring your own', [[1, 'Coffee from home'], [2, 'Pack lunch']]),
+      H('Bring your own', [[1, 'Coffee from home'], [2, 'Pack lunch']], false, 'food'),
       H('Declutter', [[2, 'List one item for sale']])
     ] },
-    { id: 'create', label: 'Creative & skills', habits: [
+    { id: 'create', label: 'Creative & skills', proof: 'practice', habits: [
       H('Practice a skill', [[1, 'Practice 15 min'], [2, 'Practice 30 min'], [3, 'Practice 1 hour'], [4, 'Practice 2 hours']]),
-      H('Instrument', [[1, 'Instrument 15 min'], [2, 'Instrument 30 min'], [3, 'Instrument 1 hour'], [4, 'Instrument 2 hours']]),
-      H('Drawing', [[1, 'One sketch'], [2, 'Draw 30 min'], [3, 'Draw 1 hour'], [4, 'Finish a piece']]),
-      H('Coding', [[1, 'One small coding exercise'], [2, 'Code 30 min'], [3, '1 hour on a project'], [4, '2+ hours on a project']]),
-      H('Online course', [[1, 'One course lesson'], [2, 'Course 30 min'], [3, 'Course 1 hour']]),
-      H('Creative writing', [[1, 'Write 100 words'], [2, 'Write 500 words'], [3, 'Write 1,000 words'], [4, 'Write 2,000 words']])
+      H('Instrument', [[1, 'Instrument 15 min'], [2, 'Instrument 30 min'], [3, 'Instrument 1 hour'], [4, 'Instrument 2 hours']], false, 'music'),
+      H('Drawing', [[1, 'One sketch'], [2, 'Draw 30 min'], [3, 'Draw 1 hour'], [4, 'Finish a piece']], false, 'art'),
+      H('Coding', [[1, 'One small coding exercise'], [2, 'Code 30 min'], [3, '1 hour on a project'], [4, '2+ hours on a project']], false, 'screenwork'),
+      H('Online course', [[1, 'One course lesson'], [2, 'Course 30 min'], [3, 'Course 1 hour']], false, 'screenwork'),
+      H('Creative writing', [[1, 'Write 100 words'], [2, 'Write 500 words'], [3, 'Write 1,000 words'], [4, 'Write 2,000 words']], false, 'write')
     ] },
-    { id: 'career', label: 'Career', habits: [
+    { id: 'career', label: 'Career', proof: 'screenwork', habits: [
       H('Applications', [[2, '1 application'], [3, '3 applications'], [4, '5 applications']]),
-      H('Networking', [[2, 'Send one networking message'], [3, 'Have a coffee chat']]),
+      H('Networking', [[2, 'Send one networking message'], [3, 'Have a coffee chat']], false, 'people'),
       H('Resume & portfolio', [[1, 'Resume work 15 min'], [2, 'Resume work 30 min'], [3, 'Portfolio work 1 hour']]),
       H('Interview prep', [[2, 'Interview prep 30 min'], [3, 'Interview prep 1 hour']])
     ] },
-    { id: 'kind', label: 'Kindness & community', habits: [
+    { id: 'kind', label: 'Kindness & community', proof: 'people', habits: [
       H('Kind acts', [[1, 'One kind act']], true),
       H('Thank-you', [[1, 'Send a thank-you note']]),
       H('Call home', [[2, 'Call family']]),
-      H('Litter', [[1, 'Pick up 5 pieces of litter'], [2, 'Fill a bag of litter']]),
-      H('Volunteering', [[2, 'Volunteer 1 hour'], [3, 'Volunteer 3 hours']])
+      H('Litter', [[1, 'Pick up 5 pieces of litter'], [2, 'Fill a bag of litter']], false, 'litter'),
+      H('Volunteering', [[2, 'Volunteer 1 hour'], [3, 'Volunteer 3 hours']], false, 'place')
     ] },
-    { id: 'quit', label: 'Quitting something', habits: [
+    { id: 'quit', label: 'Quitting something', proof: 'honor', habits: [
       H('Nicotine', [[2, 'No nicotine or vaping']], true),
       H('Alcohol', [[1, 'No alcohol today']], true),
       H('Energy drinks', [[1, 'No energy drinks']], true),
