@@ -167,3 +167,48 @@ test('daily drop: fixed time and challenge per campaign day, drops collected per
   assert.strictEqual(v.drops[2].length, 1, 'only members count'); assert.strictEqual(v.drops[2][0].member, 'a');
   assert.strictEqual(v.chips.a, v.chips.b, 'a drop never moves credits');
 });
+
+const H = (h, m = 0) => h * 60 + m;
+test('proof hours: read from the habit, null when any time works', () => {
+  const w = (t) => { const x = L.proofWindow(t); return x && [x.open, x.close]; };
+  assert.deepStrictEqual(w('Up by 7am'), [H(4), H(7, 30)]);
+  assert.deepStrictEqual(w('wake up at 6:30'), [H(3, 30), H(7)]);
+  assert.deepStrictEqual(w('In bed by 11'), [H(21), H(23, 30)]);
+  assert.deepStrictEqual(w('In bed by 10:30'), [H(20, 30), H(23)]);
+  assert.deepStrictEqual(w('In bed by 12'), [H(22), H(24)], 'midnight closes the day');
+  assert.deepStrictEqual(w('No phone after 11pm'), [H(22), H(23, 30)]);
+  assert.deepStrictEqual(w('Kitchen closed after 9pm'), [H(21), H(24)]);
+  assert.deepStrictEqual(w('No caffeine after 2pm'), [H(18), H(24)]);
+  assert.deepStrictEqual(w('No social media before noon'), [H(12), H(24)]);
+  for (const t of ['No junk food today', 'No-spend day', 'Caffeine-free day', 'Alcohol-free day', 'Under 2h screen time', 'Social media under 30 min', 'No phone in bed', 'Sabbath: no work today']) assert.deepStrictEqual(w(t), [H(18), H(24)], t);
+  for (const t of ['Gym 45 min', 'Read 20 pages', '8k steps', 'Every class today', 'Set prayer times all day', 'No phone for the first 30 min', '15 min, no phone', 'In bed by 1am', 'Sink empty by bed', 'Make my bed', 'Up on the first alarm', '3L water, no sugary drinks', 'No excuses gym', '', null]) assert.strictEqual(w(t), null, String(t));
+});
+
+test('proof hours: early, open, late', () => {
+  const s = (t, m) => L.proofState({ title: t, p: 2 }, m);
+  assert.strictEqual(s('Up by 7am', H(3, 59)), 'early'); assert.strictEqual(s('Up by 7am', H(4)), 'open');
+  assert.strictEqual(s('Up by 7am', H(7, 30)), 'open'); assert.strictEqual(s('Up by 7am', H(7, 31)), 'late');
+  assert.strictEqual(s('Gym 45 min', H(3)), 'open');
+  assert.strictEqual(L.proofState({ title: 'Up by 7am' }, H(23)), 'open', 'habits saved before proof hours existed are never locked');
+});
+
+test('minute of the day follows the given time zone', () => {
+  const t = Date.parse('2026-01-01T12:00:00Z');
+  assert.strictEqual(L.minuteOfDay(t, 'America/New_York'), H(7)); assert.strictEqual(L.minuteOfDay(t, 'America/Los_Angeles'), H(4)); assert.strictEqual(L.minuteOfDay(t, 'Asia/Kolkata'), H(17, 30));
+  assert.strictEqual(L.minuteOfDay(Date.parse('2026-01-01T05:00:00Z'), 'America/New_York'), 0, 'midnight is 0, not 1440');
+});
+
+test('tableFromCloud: a proof outside its hours does not count, only for habits picked under proof hours', () => {
+  const run = (extra, at) => L.tableFromCloud({
+    league: { id: 'L', days: 2, starts_on: '2026-01-01', created_by: 'a', tz: 'America/New_York' },
+    members: [{ user_id: 'a', joined_at: '1', habits: [Object.assign({ id: 'x', title: 'Up by 7am' }, extra)] }, { user_id: 'b', joined_at: '2', habits: [{ id: 'y', title: 'Y' }] }],
+    entries: [{ id: 'e', kind: 'proof', user_id: 'a', habit_id: 'x', day: 0, created_at: at }], votes: [], reactions: [] }, 1, 'a');
+  const good = '2026-01-01T11:50:00Z', bad = '2026-01-02T03:00:00Z'; // 6:50 AM and 10:00 PM in New York
+  assert.strictEqual(run({ p: 2 }, good).done.a[0], true);
+  let v = run({ p: 2 }, bad); assert.strictEqual(v.done.a[0], false); assert.strictEqual(v.feed[0].offHours, true); assert.deepStrictEqual(v.provedToday('a', 0), []);
+  v = run({}, bad); assert.strictEqual(v.done.a[0], true, 'old habits score exactly as before'); assert.strictEqual(v.feed[0].offHours, false);
+  assert.strictEqual(run({ p: 2, tz: 'America/Los_Angeles' }, '2026-01-01T14:50:00Z').done.a[0], true, "a player's own time zone wins");
+  assert.strictEqual(run({ p: 2, tz: 'America/Los_Angeles' }, good).done.a[0], false);
+  assert.strictEqual(run({ p: 2, tz: 'Not/AZone' }, good).done.a[0], true, 'a broken time zone never costs credits');
+  assert.strictEqual(run({ p: 2 }, '2026-01-01T12:38:00Z').done.a[0], true, 'a few minutes to upload after the hours close');
+});

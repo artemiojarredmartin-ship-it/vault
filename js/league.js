@@ -517,6 +517,55 @@
   const customMaxLevel = (graded, honor) => Math.min(honor ? HONOR_MAX_LEVEL : 4, habitLevel({ level: graded }) + 1);
   const dailyStake = (habits) => (habits || []).reduce((a, h) => a + habitCredits(h), 0) || LEVEL_CREDITS[1];
 
+  // Proof hours: a habit with a clock time in it can only be proved around that time ("Up by 7am" at 11 PM proves nothing).
+  // Read from the title, so typed habits get them too. Minutes of the day, or null when any time works.
+  // Only habits picked since proof hours exist (saved with p: 2) are held to them; older campaigns score as they always did.
+  const PROOF_V = 2, EVENING = 18 * 60, DAY_END = 24 * 60;
+  const UPLOAD_SLACK = 10;   // minutes a proof may land after the hours close (slow uploads)
+  function clockAt(t, re, half) {   // half: 'am' or 'pm' when the habit doesn't say
+    const m = re.exec(t); if (!m) return null;
+    if (/^noon$/i.test(m[1])) return 720;
+    const h = Number(m[1]), min = Number(m[2] || 0), ap = m[3] ? m[3].toLowerCase() : null;
+    if (h > 23 || h < 1 || min > 59) return null;
+    if (h > 12) return h * 60 + min;
+    if ((ap || half) === 'pm') return (h === 12 ? (half === 'pm' && !ap ? 24 : 12) : h + 12) * 60 + min;   // "in bed by 12" is midnight
+    return (h === 12 ? (half === 'pm' ? 24 : 0) : h) * 60 + min;
+  }
+  function proofWindow(title) {
+    const t = String(title || '').trim(), T = '(noon|\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b';
+    const win = (open, close) => ({ open: Math.max(0, open), close: Math.min(DAY_END, close) });
+    let c = clockAt(t, new RegExp('\\b(?:up|awake|wake|out of bed)\\b.*?\\b(?:by|at|before)\\s+' + T, 'i'), 'am');
+    if (c != null) return win(c - 180, c + 30);
+    c = clockAt(t, new RegExp('\\b(?:bed|asleep|sleep|lights out)\\b.*?\\b(?:by|at|before)\\s+' + T, 'i'), 'pm');
+    if (c != null) return c >= EVENING ? win(c - 120, c + 30) : null;   // past midnight is the next campaign day
+    if (/^no excuses?\b|\bfor the first\b/i.test(t)) return null;
+    c = clockAt(t, new RegExp('\\b(?:no|closed)\\b.*?\\bafter\\s+' + T, 'i'), 'pm');
+    if (c != null) return c >= DAY_END ? null : /\b(phone|screens?)\b/i.test(t) ? win(c - 60, c + 30) : win(Math.max(c, EVENING), DAY_END);
+    c = clockAt(t, new RegExp('\\bno\\b.*?\\bbefore\\s+' + T, 'i'), 'am');
+    if (c != null) return win(c, DAY_END);
+    // all-day promises: only the evening can show they were kept
+    if (/^no[ -]|[ -]free day\b|^under \d|\bunder \d+ ?(m|min|minutes|h|hours?)$|\bno work today\b|\bfast day\b|^grayscale\b/i.test(t)) return win(EVENING, DAY_END);
+    return null;
+  }
+  function proofState(habit, minute) {
+    const w = habit && Number(habit.p) >= PROOF_V ? proofWindow(habit.title) : null;
+    return !w ? 'open' : minute < w.open ? 'early' : minute > w.close ? 'late' : 'open';
+  }
+  function minuteOfDay(ms, tz) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, hourCycle: 'h23', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(ms)).map(x => [x.type, Number(x.value)]));
+    return (p.hour % 24) * 60 + p.minute;
+  }
+  // The habit's own time zone (where the player picked it), then the campaign's.
+  function minuteFor(habit, ms, tz) {
+    for (const z of [habit && habit.tz, tz, undefined]) { try { return minuteOfDay(ms, z); } catch (e) { /* unknown zone: try the next */ } }
+    return 0;
+  }
+  // server time decides, so a phone with its clock changed can't get around it
+  function offHours(habit, ms, tz) {
+    const m = minuteFor(habit, ms, tz), s = proofState(habit, m);
+    return s === 'early' || (s === 'late' && proofState(habit, m - UPLOAD_SLACK) === 'late');
+  }
+
   function tableFromCloud(data, today, me) {
     const g = data.league;
     const days = g.days || g.weeks * 7;
@@ -550,9 +599,10 @@
         const rigged = !!(rig && rig.verdict === 'fake');
         const m = members.find(x => x.id === e.user_id);
         const h = m && m.habits.find(x => x.id === e.habit_id);
-        if (!rigged) (ok[e.user_id + '|' + e.day] = ok[e.user_id + '|' + e.day] || new Set()).add(e.habit_id);
+        const off = !!h && offHours(h, Date.parse(e.created_at), g.tz);
+        if (!rigged && !off) (ok[e.user_id + '|' + e.day] = ok[e.user_id + '|' + e.day] || new Set()).add(e.habit_id);
         v.feed.push(Object.assign({ id: e.id, kind: 'proof', member: e.user_id, habit: h ? h.title : '', habitId: e.habit_id, day: e.day, photo: e.photo_path, challenge: e.challenge,
-          rigged, rig: rig && { yes: rig.yes, no: rig.no, verdict: rig.verdict }, myVote: vs.find(x => x.voter_id === me) || null, t: Date.parse(e.created_at) }, reacts(e.id)));
+          rigged, offHours: off, rig: rig && { yes: rig.yes, no: rig.no, verdict: rig.verdict }, myVote: vs.find(x => x.voter_id === me) || null, t: Date.parse(e.created_at) }, reacts(e.id)));
       } else if (e.kind === 'drop') {
         if (e.day != null && ids.includes(e.user_id)) (v.drops[e.day] = v.drops[e.day] || []).push({ id: e.id, member: e.user_id, photo: e.photo_path, challenge: e.challenge || '', t: Date.parse(e.created_at) });
       } else if (e.kind === 'chat') {
@@ -603,6 +653,7 @@
     fromCloud, susVerdict, cloudPool, screenPunishment, DAILY_CHIPS, chipsLeft, losers, consequenceTally, splitChips,
     member, weekOf, streakBefore,
     DROP_WINDOW_MS, DROP_CHALLENGES, dropMinute, dropChallenge,
-    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake, HONOR_MAX_LEVEL, customMaxLevel, START_CREDITS
+    STAKE, PUNISH_TIERS, REWARD_TIERS, dailySchedule, settle, settleBye, ranked, punished, rewarded, durationDays, tableFromCloud, seeded, habitLevel, dailyLoad, meetsMin, LEVEL_CREDITS, habitCredits, dailyStake, HONOR_MAX_LEVEL, customMaxLevel, START_CREDITS,
+    PROOF_V, proofWindow, proofState, minuteOfDay, minuteFor, offHours
   };
 });

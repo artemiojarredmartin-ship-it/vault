@@ -1488,6 +1488,20 @@
       ${touch ? '' : `<button type="button" data-action="cl-copylink" data-link="${esc(link)}">Copy link for your phone</button>`}</div>
       ${touch ? '' : '<p class="small muted mb0">No camera on this computer? Open the link on your phone and prove it there.</p>'}</div>`;
   }
+  // v3.58 proof hours (rules: League.proofWindow). Times are the player's own, from where they picked the habit.
+  const clock = (m) => m >= 1440 ? 'midnight' : m === 720 ? 'noon' : `${Math.floor(m / 60) % 12 || 12}${m % 60 ? ':' + pad2(m % 60) : ''} ${m < 720 ? 'AM' : 'PM'}`;
+  const hoursText = (title) => { const w = League.proofWindow(title); return w ? `${clock(w.open)} to ${clock(w.close)}` : ''; };
+  const proofHours = (h, tz) => League.proofState(h, League.minuteFor(h, now(), tz));
+  function proveBtn(h, day, tz, cls) {
+    const st = proofHours(h, tz), w = st === 'open' ? null : League.proofWindow(h.title);
+    return `<button class="${cls}${w ? ' off-hours' : ''}" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">${st === 'early' ? `Opens ${clock(w.open)}` : st === 'late' ? `Closed ${clock(w.close)}` : 'Prove it'}</button>`;
+  }
+  // why a habit can't be proved right now, or '' when it can (checked on tap and again before posting)
+  function hoursBlock(habitId) {
+    const d = cloud.data, m = d && d.members && d.members.find(x => x.user_id === me()), h = m && (m.habits || []).find(x => x.id === habitId);
+    const st = h ? proofHours(h, d.league.tz) : 'open';
+    return st === 'open' ? '' : `${h.title}: prove it from ${hoursText(h.title)}.${st === 'late' ? ' Today’s hours are over.' : ''}`;
+  }
   function leagueProveSheet(s) {
     const ch = s.ch || getCh(s);
     const t = Date.now();
@@ -2595,7 +2609,7 @@
       <label class="line-field">What will you do every day?<input id="hp-own-text" name="hp-own" maxlength="60" autocomplete="off" placeholder="e.g. Read 20 pages" value="${esc(txt)}"></label>
       <div class="hp-own-grade"><span class="k">Difficulty</span>
         <div class="seg hp-own-lv" role="radiogroup" aria-label="Difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${lvl === l}" class="${lvl === l ? 'on' : ''}" data-action="hp-own-level" data-ctx="${ctx}" data-l="${l}" ${l < min || (has && l > max) ? 'disabled' : ''}>${N[l]}<small class="lv-cr">${League.LEVEL_CREDITS[l]} credits</small></button>`).join('')}</div>
-        <p class="hp-own-note">${note}</p></div>
+        ${has && hoursText(txt) ? `<p class="hp-own-note">Prove it ${hoursText(txt)}.</p>` : ''}<p class="hp-own-note">${note}</p></div>
       <button class="primary gilt big-cta" data-action="hp-own-add" data-ctx="${ctx}" ${full || (low && txt.trim()) ? 'disabled' : ''}>${full ? `All ${c.count} picked` : low && txt.trim() ? `Needs ${Content.LEVEL_NAMES[min]} or harder` : 'Add habit'}</button></div></div>`;
   }
   function catPanel(c, ctx) {
@@ -2609,7 +2623,7 @@
       <div class="hp-habits">${(c.minLevel || 1) > 1 ? `<p class="hp-minnote">This campaign needs ${Content.LEVEL_NAMES[c.minLevel]} or harder.</p>` : ''}${cat.habits.map((h, hi) => {
         const cur = c.habits.find(x => x.cat === cat.id && x.hab === hi);
         return `<div class="hp-habit" data-stagger><div class="hp-hname">${esc(h.name)}${h.honor ? ' <span class="honor" title="A photo can’t fully prove this one. It runs on trust.">honor system</span>' : ''}</div>
-          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this campaign\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
+          <div class="hp-vars">${h.levels.map(([l, t]) => { const on = cur && cur.level === l, low = l < (c.minLevel || 1); return `<button type="button" class="hp-var ${on ? 'on' : ''} ${low ? 'low' : ''}" aria-pressed="${!!on}" data-action="hp-pick" data-ctx="${ctx}" data-c="${cat.id}" data-h="${hi}" data-l="${l}" ${low || (!on && full && !cur) ? 'disabled' : ''} ${low ? 'title="Below this campaign\'s minimum"' : ''}>${LEVEL(l)}<span>${esc(t)}${hoursText(t) ? `<small class="hp-hours">Prove it ${hoursText(t)}</small>` : ''}</span>${low ? '<small class="hp-low">Below minimum</small>' : on ? ICON.check : ''}</button>`; }).join('')}</div></div>`;
       }).join('')}</div>
       <button class="primary gilt big-cta" data-action="hp-close" data-ctx="${ctx}">Done</button></div></div>`;
   }
@@ -2813,7 +2827,7 @@
       return `<li class="tk-i${ok ? ' ok' : ''}"><span class="tk-n num">${pad2(i + 1)}</span>
         <span class="tk-ic">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span>
         <span class="tk-t"><strong>${esc(h.title)}</strong><span>${PIPS(League.habitLevel(h))}${Content.LEVEL_NAMES[League.habitLevel(h)]} · <b class="num">${League.habitCredits(h)}</b> credits</span></span>
-        ${ok ? `<span class="tk-done">${ICON.check}Done</span>` : `<button class="tk-go" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
+        ${ok ? `<span class="tk-done">${ICON.check}Done</span>` : `${proveBtn(h, day, v.tz, 'tk-go')}`}</li>`;
     }).join('');
     return `<div class="tk">
       <a class="rd-back" href="#/leagues/${esc(v.id)}">${ICON.back}<span>${esc(v.name)}</span></a>
@@ -3085,7 +3099,7 @@
     const habits = meM(v).habits.map(h => {
       const ok = mine.includes(h.id);
       return `<li class="${ok ? 'ok' : ''}"><span class="hx">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}</span><span class="ht">${esc(h.title)}</span>${PIPS(League.habitLevel(h))}<em class="hcr num">${League.habitCredits(h)} credits</em>
-        ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `<button class="rd-prove" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
+        ${ok ? `<span class="hd">${ICON.check}Proved</span>` : `${proveBtn(h, day, v.tz, 'rd-prove')}`}</li>`;
     }).join('');
     const side = (id) => `<span class="rv-p">${gava(mm(id), 'lg')}<b>${nameOf(id)}</b><em class="num">${done(id)}/${need(id)}</em><small class="rv-ld"><span class="num">${v.stake[id]}</span> credits on the line</small></span>`;
     const oppProved = opp ? v.provedToday(opp, day) : [];
@@ -3111,7 +3125,7 @@
     // proofs per day (that weren't ruled rigged), as columns of dots
     const days = Math.min(v.days, v.day + 1), from = Math.max(0, days - 42), shown = Math.min(v.days, Math.max(14, days));
     const per = Array.from({ length: Math.max(days, shown) - from }, () => 0);
-    v.feed.forEach(e => { if (e.kind === 'proof' && !e.rigged && e.day >= from && e.day < days) per[e.day - from]++; });
+    v.feed.forEach(e => { if (e.kind === 'proof' && !e.rigged && !e.offHours && e.day >= from && e.day < days) per[e.day - from]++; });
     const cap = Math.max(1, v.members.reduce((a, m) => a + m.habits.length, 0)), rowsN = 14;
     const cols = per.map((c, i) => {
       const k = Math.round(Math.min(1, c / cap) * rowsN), today = i + from === v.day && !v.finished;
@@ -3310,7 +3324,7 @@
     const habits = meM(v).habits.map(h => {
       const ok = mine.includes(h.id);
       return `<li class="th ${ok ? 'ok' : ''}">${h.cat && ICON[h.cat] ? ICON[h.cat] : ICON.check}<span class="th-t">${esc(h.title)}</span>
-        ${ok ? `<span class="th-done">${ICON.check}<span>Proved</span></span>` : `<button class="primary gilt sm" data-action="cl-prove" data-h="${esc(h.id)}" data-title="${esc(h.title)}" data-day="${day}">Prove it</button>`}</li>`;
+        ${ok ? `<span class="th-done">${ICON.check}<span>Proved</span></span>` : `${proveBtn(h, day, v.tz, 'primary gilt sm')}`}</li>`;
     }).join('');
     return `<section class="room-sec" aria-labelledby="mu-h"><div class="sec-head"><h2 id="mu-h" class="display">Today's matchup</h2>
         ${opp ? `<button class="ghost sm" data-action="mu-replay">${ICON.replay}<span>Replay</span></button>` : ''}</div>
@@ -3397,9 +3411,9 @@
       if (e.kind === 'proof') {
         const canVote = e.member !== myId && !e.myVote && !(e.rig && e.rig.verdict) && !v.finished;
         const n = e.rig ? e.rig.yes : 0;
-        body = `<p class="msg-proof ${e.rigged ? 'rigged' : ''}">${e.rigged ? '<s>' : ''}Proved <em>${esc(e.habit)}</em>${e.rigged ? '</s>' : ''}</p>${e.challenge ? `<p class="msg-ch">Challenge: ${esc(e.challenge)}</p>` : ''}
+        body = `<p class="msg-proof ${e.rigged || e.offHours ? 'rigged' : ''}">${e.rigged || e.offHours ? '<s>' : ''}Proved <em>${esc(e.habit)}</em>${e.rigged || e.offHours ? '</s>' : ''}</p>${e.challenge ? `<p class="msg-ch">Challenge: ${esc(e.challenge)}</p>` : ''}
           ${url ? `<button class="msg-photo" data-action="cl-photo" data-src="${esc(url)}" aria-label="Open proof photo"><img src="${esc(url)}" alt="Proof photo" loading="lazy"></button>` : ''}
-          ${e.rigged ? '<p class="rig-verdict">Ruled rigged by the campaign. It doesn’t count.</p>' : ''}
+          ${e.rigged ? '<p class="rig-verdict">Ruled rigged by the campaign. It doesn’t count.</p>' : e.offHours ? `<p class="rig-verdict">Posted outside its hours (${hoursText(e.habit)}). It doesn’t count.</p>` : ''}
           <div class="msg-acts">${reacts(e)}<button class="msg-act" data-action="lounge-reply" data-id="${e.id}" data-name="${esc(mm(e.member).name)}" data-text="${esc(snippet)}">${ICON.reply}<span>Reply</span></button>
             ${e.member !== myId ? `<button class="rig ${e.myVote ? 'on' : ''}" data-action="cl-vote" data-id="${e.id}" data-fake="1" ${canVote ? '' : 'disabled'} aria-label="Vote this proof rigged, ${n} votes">Rigged? <span class="num">${n}</span></button>` : n ? `<span class="rig-count">Rigged? <span class="num">${n}</span></span>` : ''}</div>`;
       } else {
@@ -3764,7 +3778,8 @@
         ui.sheet.ch = getCh(ui.sheet); render(); break;
       }
       case 'cl-prove': {
-        const demo = ui.roomId === EXAMPLE_ID;
+        const demo = ui.roomId === EXAMPLE_ID, wait = demo ? '' : hoursBlock(btn.dataset.h);
+        if (wait) { toast(wait, 'lock'); render(); break; }
         ui.sheet = { kind: 'prove-league', league: demo ? EXAMPLE_ID : cloud.current, demo, habit: btn.dataset.h, title: btn.dataset.title, day: Number(btn.dataset.day) };
         ui.sheet.ch = getCh(ui.sheet); render(); break;
       }
@@ -3776,6 +3791,7 @@
             .catch(err => { s2.cameraError = (err && err.message) || 'permission denied'; if (ui.sheet === s2) render(); });
           break;
         }
+        { const wait = s2.drop || s2.demo ? '' : hoursBlock(s2.habit); if (wait) { ui.sheet = null; Camera.stop(); toast(wait, 'lock'); render(); break; } }
         const pick = s2.drop ? { text: League.dropChallenge(s2.league, s2.day) } : Content.pickChallenge(s2.title, s2.ch && s2.ch.text);
         const t0 = Date.now(); setCh(s2, { text: pick.text, issuedAt: t0, expiresAt: t0 + RULES.CHALLENGE_WINDOW_MS });
         Sfx.chip(); render(); break;

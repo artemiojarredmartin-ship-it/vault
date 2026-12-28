@@ -73,7 +73,8 @@
     return rows.map(r => r.leagues).filter(Boolean).sort((a, b) => String(b.starts_on || '9').localeCompare(String(a.starts_on || '9')));
   }
   // v3 leagues: any length, N habits from the catalog, creator-set stakes.
-  const pickedJson = (list) => list.map((h, i) => ({ id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: cut(String(h.title), 60), cat: h.cat || null, level: h.level || null }));
+  // p: 2 = picked under proof hours (League.proofWindow); tz = where this player is, so "7am" means their 7am
+  const pickedJson = (list) => list.map((h, i) => ({ p: 2, tz: tz(), id: 'h' + i + '_' + Math.random().toString(36).slice(2, 7), title: cut(String(h.title), 60), cat: h.cat || null, level: h.level || null }));
   async function createLeagueV2({ name, days, habitCount, punish, reward, habits, minLevel }) {
     return check(await client().rpc('create_league_v2', {
       p_name: name, p_days: days, p_habit_count: habitCount,
