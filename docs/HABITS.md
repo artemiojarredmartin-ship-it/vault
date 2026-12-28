@@ -1,6 +1,6 @@
 # Vault habit list and difficulty levels
 
-Draft for review. Nothing here changes the app yet.
+An early draft, kept for its ideas. The app has moved on: for the real levels, credits and proof rules see [PROOF_AUDIT.md](PROOF_AUDIT.md).
 
 ---
 
