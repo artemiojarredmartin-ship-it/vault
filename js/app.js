@@ -2684,6 +2684,34 @@
   // one colour per player (join order) for the poster; you are always red
   const PCOL = ['#f3ead2', '#7cc4ff', '#6fdcb4', '#f2b45c', '#c9d46a', '#ff8fa3', '#8fd3dc', '#e0a37c', '#b7c3ff', '#d6e8a4', '#ffc9a8', '#9fe0c8', '#f0d98a', '#a8c7e8', '#e6b8c8'];
   function pcol(v, id) { if (id === me()) return '#ff3b2f'; const others = v.members.filter(m => m.id !== me()); return PCOL[Math.max(0, others.findIndex(m => m.id === id)) % PCOL.length]; }
+  // ---------- phones: each section folds under its own header (rules + defaults: js/folds.js) ----------
+  // Desktop gets the section exactly as it is. What you opened or closed is saved per campaign, so a redraw, a live
+  // update or a reload keeps it. ui.tourFold = a section the walkthrough opened just for its stop.
+  const PHONE = matchMedia('(max-width: 760px)'), FOLD_KEY = 'vault.folds.v1';
+  let folds = Folds.parse((() => { try { return localStorage.getItem(FOLD_KEY); } catch (e) { return ''; } })());
+  const phase = (v) => v.started ? 'live' : 'lobby';
+  const foldOpen = (v, key) => ui.tourFold === key || Folds.isOpen(folds, v.id, phase(v), key);
+  function setFold(id, ph, key, open) {
+    folds = Folds.set(folds, id, ph, key, open);
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(folds)); } catch (e) { /* private mode: kept until you leave */ }
+  }
+  // badge: [text, tone] with tone 'hot' (needs you), 'ok' (done) or nothing. title and badge are already safe HTML.
+  function fold(v, key, title, badge, html, sub) {
+    if (!PHONE.matches) return html;
+    const open = foldOpen(v, key), [b, tone] = [].concat(badge);
+    return `<div class="fd${open ? ' open' : ''}" id="fold-${key}"><h2 class="fd-t"><button type="button" class="fd-h" data-action="fold" data-k="${key}" data-ph="${phase(v)}" aria-expanded="${open}" aria-controls="fold-w-${key}">
+        <span class="fd-n">${title}${sub ? `<small>${sub}</small>` : ''}</span><span class="fd-b num${tone ? ' ' + tone : ''}">${b}</span><i class="fd-c" aria-hidden="true"></i></button></h2>
+      <div class="fd-w" id="fold-w-${key}"${open ? '' : ' inert'}><div class="fd-i">${html}</div></div></div>`;
+  }
+  const fds = () => PHONE.matches ? ' fds' : '';
+  // open a section and bring it to the top of the screen, under the header
+  function foldGo(key, open, always) {
+    const h = app.querySelector(`#fold-${key}`); if (!h || !open) return;
+    const top = h.getBoundingClientRect().top, bar = (document.querySelector('.site-header') || h).getBoundingClientRect().bottom;
+    if (always || top > innerHeight * .55) scrollTo({ top: Math.max(0, scrollY + top - bar - 8), behavior: Stage.reduced() ? 'auto' : 'smooth' });
+  }
+  PHONE.addEventListener('change', () => { if (ui.tab === 'room') { ui.morphTab = null; ui.noStagger = true; render(); } });   // turned the phone: the page is built differently
+
   function leagueScreen(d) {
     const myId = me();
     const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
@@ -2698,7 +2726,12 @@
       out.push(v.finished ? `<div class="wrap-in">${finaleView(v, nameOf)}</div>` : todayBar(v, nameOf));
       out.push(matchBand(v, nameOf), statsBand(v, nameOf));
     }
-    out.push(`<div class="rd-lounge${ui.loungeOpen ? ' open' : ''}">${ui.loungeOpen ? loungeView(v, nameOf) : loungeBar(v, nameOf)}</div>`);
+    if (PHONE.matches) {
+      const open = ui.loungeOpen = foldOpen(v, 'lounge'), n = v.feed.length, last = v.feed[n - 1];
+      if (open) ui.loungeKept = v.id;                      // once opened it stays built, so closing it can slide shut
+      out.push(`<div class="rd-lounge fds${open ? ' open' : ''}">${fold(v, 'lounge', 'The lounge', n ? plural(n, 'post') : 'Quiet', open || ui.loungeKept === v.id ? loungeView(v, nameOf) : '',
+        last && !open ? `${nameOf(last.member)}: ${last.kind === 'proof' ? `proved ${esc(last.habit)}` : esc((last.text || 'sent a photo').slice(0, 60))}` : '')}</div>`);
+    } else out.push(`<div class="rd-lounge${ui.loungeOpen ? ' open' : ''}">${ui.loungeOpen ? loungeView(v, nameOf) : loungeBar(v, nameOf)}</div>`);
     return `<div class="rdp">${out.join('')}</div>`;
   }
 
@@ -2838,8 +2871,10 @@
       ['Prove it daily', 'Each day you face one rival. Prove every habit with a live photo.', false],
     ];
     const cur = steps.findIndex(x => !x[2]);
-    return `<section class="rd-steps" aria-label="Getting started"><h2 class="rd-h">Getting started</h2><ol>${steps.map(([t, p, done], i) =>
-      `<li class="${done ? 'done' : i === cur ? 'cur' : ''}"><span class="n num">${done ? ICON.check : pad2(i + 1)}</span><b>${t}</b><span class="p">${p}</span></li>`).join('')}</ol></section>`;
+    // phones: the invite and Start live in a folded section, so the step you're on opens it
+    if (PHONE.matches && (cur === 2 || (cur === 3 && isHost))) steps[cur][1] += ` <button type="button" class="rd-step-go" data-action="fold-go" data-k="invite">${cur === 2 ? 'Share the invite' : 'Go to Start'}</button>`;
+    return fold(v, 'start', 'Getting started', `${steps.filter(x => x[2]).length} / ${steps.length}`, `<section class="rd-steps" aria-label="Getting started"><h2 class="rd-h">Getting started</h2><ol>${steps.map(([t, p, done], i) =>
+      `<li class="${done ? 'done' : i === cur ? 'cur' : ''}"><span class="n num">${done ? ICON.check : pad2(i + 1)}</span><b>${t}</b><span class="p">${p}</span></li>`).join('')}</ol></section>`);
   }
 
   // ---------- first-visit walkthrough ----------
@@ -2876,12 +2911,19 @@
     try { localStorage.setItem('vault.tour.' + kind, '1'); } catch (e) { /* private mode */ }
     tourStep();
   }
-  function endTour() { tour = null; tourRoot.innerHTML = ''; document.body.classList.remove('touring'); }
+  function endTour() {
+    tour = null; tourRoot.innerHTML = ''; document.body.classList.remove('touring');
+    if (ui.tourFold) { ui.tourFold = null; if (ui.tab === 'room') { ui.noStagger = true; render(); } }
+  }
   function tourStep() {
     if (!tour) return;
-    const [sel, title, body0] = tour.steps[tour.i], el = app.querySelector(sel), body = typeof body0 === 'function' ? body0() : body0;
+    const [sel, title, body0] = tour.steps[tour.i], body = typeof body0 === 'function' ? body0() : body0;
+    let el = app.querySelector(sel);
     if (!el) return endTour();
     document.body.classList.add('touring');
+    // a stop inside a folded section opens it for that stop only
+    const w = el.closest('.fd-w'), fk = w ? w.id.slice(7) : null;
+    if ((ui.tourFold || null) !== fk) { ui.tourFold = fk; ui.noStagger = true; render(); el = app.querySelector(sel); if (!el || !tour) return endTour(); }
     fitPoster();   // the peaks must be in place before they are measured
     const last = tour.i === tour.steps.length - 1;
     tourRoot.innerHTML = `<div class="tour-spot" aria-hidden="true"></div>
@@ -3066,7 +3108,8 @@
       <div class="rd-tbox"><div class="rd-tstage" data-keep data-ridge="trend"></div><div class="rd-lanes" data-keep></div></div>
       <div class="rd-days num" aria-hidden="true">${dayTicks.map(x => `<span>Day ${x}</span>`).join('')}</div>
       <p class="rd-note">Each strand is a player. Tap a name to see their stats.</p></div>`;
-    if (v.finished) return `<section class="rd2 solo">${trend}</section>`;
+    const trendF = fold(v, 'credits', 'Credits over time', `${fmtCredits(myC)} · ${ord(rk)}`, trend);
+    if (v.finished) return `<section class="rd2 solo${fds()}">${trendF}</section>`;
     // ---- your matchup: one rival, one line on what's at stake, your list ----
     const pair = sched.pairs.find(p => p.includes(myId));
     const opp = pair ? (pair[0] === myId ? pair[1] : pair[0]) : null;
@@ -3097,7 +3140,10 @@
       <p class="rd-lede">New rival every day. Bars fill as habits get proved.</p>
       <ol class="rd-mus">${sched.pairs.map(([a, b]) => row(a, b)).join('')}${sched.bye ? `<li class="bye"><span class="mu-a"><b>${nameOf(sched.bye)}</b>${bar(sched.bye)}</span><i class="mu-x"></i><span class="mu-b"><b>Bye</b></span></li>` : ''}</ol>
       <p class="rd-note">Results lock at midnight.</p></div>`;
-    return `<section class="rd2">${trend}${you}${list}</section>`;
+    if (!PHONE.matches) return `<section class="rd2">${trend}${you}${list}</section>`;
+    const clear = v.members.filter(m => done(m.id) === need(m.id)).length;
+    return `<section class="rd2 fds">${fold(v, 'you', 'Your matchup', cleared ? ['Cleared', 'ok'] : [`${mine.length} / ${need(myId)} proved`, 'hot'], you, opp ? `vs ${nameOf(opp)}` : 'Bye day')}
+      ${trendF}${fold(v, 'everyone', 'Everyone today', `${clear} / ${n} cleared`, list)}</section>`;
   }
 
   function statsBand(v, nameOf) {
@@ -3124,7 +3170,8 @@
     }).join('');
     const str = `<div class="rd3-b"><div class="rd-hrow"><h2 class="rd-h">Streaks</h2><span class="rd-sub">Now / best, days</span></div>
       <p class="rd-lede">Days in a row with every habit proved.</p><ol class="rd-streaks">${streaks}</ol></div>`;
-    return `<section class="rd3">${proofs}${str}</section>`;
+    const myS = (v.streak[me()] || { cur: 0 }).cur;
+    return `<section class="rd3${fds()}">${fold(v, 'proofs', 'Proofs per day', `${fmtCredits(total)} total`, proofs)}${fold(v, 'streaks', 'Streaks', `You ${plural(myS, 'day')}`, str)}</section>`;
   }
 
   // what a friend needs to know when the host edited the campaign after they joined
@@ -3151,7 +3198,8 @@
       ${first.pairs.length ? `<ol class="rd-mus">${first.pairs.map(([a, b]) => `<li><span class="mu-a">${nameOf(a)}</span><i class="mu-x"></i><span class="mu-b">${nameOf(b)}</span></li>`).join('')}${first.bye ? `<li class="bye"><span class="mu-a">${nameOf(first.bye)}</span><i class="mu-x"></i><span class="mu-b">Bye</span></li>` : ''}</ol>`
         : '<p class="rd-note">Matchups appear once a second player joins.</p>'}
       <p class="rd-note">A new rival every day.</p><h3 class="rd-keyh">How a day scores</h3>${scoreKey()}</div>`;
-    return `<section class="rd2">${invite}${seats}${mus}</section>`;
+    const n = v.members.length;
+    return `<section class="rd2${fds()}">${fold(v, 'invite', isHost ? 'Invite and start' : 'Invite your friends', isHost && !wait ? ['Ready to start', 'hot'] : n > 1 ? `${n} in` : 'Just you', invite)}${fold(v, 'seats', 'In the campaign', plural(n, 'player'), seats)}${fold(v, 'day1', 'Day 1 matchups', first.pairs.length ? plural(first.pairs.length, 'pair') : 'Waiting', mus)}</section>`;
   }
 
   // dev stress test (?mock=worst): the longest names and habits the forms allow, emoji, 20 players
@@ -3671,8 +3719,10 @@
         if (!st.openCat) { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); }
         break;
       }
+      case 'fold': { const k = btn.dataset.k, open = btn.getAttribute('aria-expanded') !== 'true'; setFold(ui.roomId, btn.dataset.ph, k, open); if (k === 'lounge' && open) ui.loungeStick = true; ui.noStagger = true; render(); foldGo(k, open); break; }
+      case 'fold-go': setFold(ui.roomId, 'lobby', btn.dataset.k, true); ui.noStagger = true; render(); foldGo(btn.dataset.k, true, true); break;
       case 'lounge-open': ui.loungeOpen = true; ui.loungeStick = true; render(); { const l = app.querySelector('.rd-lounge'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); } break;
-      case 'lounge-close': ui.loungeOpen = false; render(); { const l = app.querySelector('.rd-lounge'); if (l && l.getBoundingClientRect().top < 0) l.scrollIntoView({ block: 'center' }); } break;
+      case 'lounge-close': ui.loungeOpen = false; if (PHONE.matches) { ['lobby', 'live'].forEach(ph => setFold(ui.roomId, ph, 'lounge', false)); ui.noStagger = true; } render(); { const l = app.querySelector('.rd-lounge'); if (l && l.getBoundingClientRect().top < 0) l.scrollIntoView({ block: 'center' }); } break;
       case 'lb-toggle': ui.lbOpen = !ui.lbOpen; ui.noStagger = true; render(); break;
       case 'tour': startTour(btn.dataset.kind); break;
       case 'tour-next': if (tour && tour.i < tour.steps.length - 1) { tour.i++; tourStep(); } break;
