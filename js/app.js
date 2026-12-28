@@ -3577,7 +3577,7 @@
         const s3 = ui.sheet;
         if (!Camera.available()) { s3.cameraError = 'no camera'; render(); break; }
         if (!s3.camChecked) {   // v3.42: same as campaigns: check the camera before the 2 minutes start
-          navigator.mediaDevices.getUserMedia({ video: true }).then(st => { st.getTracks().forEach(x => x.stop()); s3.camChecked = true; if (ui.sheet === s3) btn.click(); })
+          navigator.mediaDevices.getUserMedia({ video: true }).then(st => { st.getTracks().forEach(x => x.stop()); s3.camChecked = true; const b = btn.isConnected ? btn : document.querySelector('[data-action="reveal-challenge"]'); if (ui.sheet === s3 && b) b.click(); })
             .catch(err => { s3.cameraError = (err && err.message) || 'permission denied'; if (ui.sheet === s3) render(); });
           break;
         }
@@ -3789,7 +3789,7 @@
         const s2 = ui.sheet;
         if (!Camera.available()) { s2.cameraError = 'no camera'; render(); break; }
         if (!s2.camChecked) {   // v3.41: ask for the camera first, so a blocked camera never burns the 2 minutes
-          navigator.mediaDevices.getUserMedia({ video: true }).then(st => { st.getTracks().forEach(t => t.stop()); s2.camChecked = true; if (ui.sheet === s2) btn.click(); })
+          navigator.mediaDevices.getUserMedia({ video: true }).then(st => { st.getTracks().forEach(t => t.stop()); s2.camChecked = true; const b = btn.isConnected ? btn : document.querySelector('[data-action="cl-reveal"]'); if (ui.sheet === s2 && b) b.click(); })
             .catch(err => { s2.cameraError = (err && err.message) || 'permission denied'; if (ui.sheet === s2) render(); });
           break;
         }
