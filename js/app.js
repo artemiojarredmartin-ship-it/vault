@@ -1723,6 +1723,7 @@
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
+    arrivePage();
     const cf = app.querySelector('form[data-form="cloud-create"]'); if (cf) updateTicket(cf);
     const xp = app.querySelector('[data-xp]');
     if (xp) {
@@ -1742,6 +1743,21 @@
       try { await Camera.start(video); }
       catch (err) { ui.sheet.cameraError = err && err.message ? err.message : 'permission denied'; Camera.stop(); render(); }
     } else if (!video) Camera.stop();
+  }
+
+  // v3.62: on Solo, Avatar, Settings and Create the big animation comes in first, then the content. Once per arrival:
+  // the page you're already on never replays it. (Home does the same in css, held until the loading screen is gone.)
+  const ARRIVALS = {
+    today: ['.sl .stg-stage, .sl .stg-frame', '.sl > .sl-away, .sl > .stg-top, .sl-read > *, .stg-side > *, .sl .stg-row > *'],
+    settings: ['.st .stg-stage, .st .stg-frame', '.st > .stg-top, .st .stg-log, .st .stg-side > *, .st .stg-sec'],
+    avatar: ['.av-stage', '.av-top, .av-left > *, .av-right > *, .av-path'],
+    create: ['.stk-stage', '.stk-top, .stk-panel'],
+  };
+  function arrivePage() {
+    const A = ARRIVALS[ui.tab], main = A ? [...app.querySelectorAll(A[0])] : [];
+    if (!main.length) { ui.arrived = null; return; }                 // still loading, or a page without one
+    if (ui.arrived === ui.tab) return;
+    ui.arrived = ui.tab; Stage.arrive(main, [...app.querySelectorAll(A[1])]);
   }
 
   // live countdowns without re-rendering

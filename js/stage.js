@@ -4,6 +4,7 @@
  *  Stage.resolve(from, sel, fn) "dissolve and resolve": the element scatters and blurs out, fn() re-renders,
  *                               then the element at `sel` travels in from where `from` was (FLIP)
  *  Stage.stagger(root)         staggered entrance for [data-stagger] children
+ *  Stage.arrive(main, items)   a page's animation fades in first, then its content, one piece at a time (done by 1.2 s)
  * Everything falls back to plain fades when the user prefers reduced motion.
  */
 (function (global) {
@@ -168,10 +169,25 @@
       el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 40 + i * 35, easing: EASE, fill: 'backwards' });
     });
   }
+  // The page's own animation gets a head start, then each piece of content follows it in. It runs on the clock, not on a
+  // signal from the animation, so a slow or missing 3D scene can never hold the content back.
+  const ARRIVE = { lead: 420, each: 420, gap: 70, total: 1200 };
+  function arriveDelays(n) { const g = Math.min(ARRIVE.gap, (ARRIVE.total - ARRIVE.lead - ARRIVE.each) / Math.max(1, n - 1)); return Array.from({ length: n }, (_, i) => Math.round(ARRIVE.lead + i * g)); }
+  function arrive(main, items) {
+    if (reduced()) return;
+    const all = [], play = (el, kf, o) => { const a = el.animate(kf, Object.assign({ fill: 'backwards' }, o)); a.pause(); all.push(a); };
+    (main || []).forEach(el => el && play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' }));
+    const list = (items || []).filter(el => el && el.getClientRects().length), at = arriveDelays(list.length);
+    // `translate`, not `transform`: a piece may already be placed with a transform of its own
+    list.forEach((el, i) => play(el, [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], { duration: ARRIVE.each, delay: at[i], easing: EASE }));
+    // building a 3D scene can hold up the first frame or two: start once that is over (or after 200 ms, whatever happens)
+    let went = false; const go = () => { if (went) return; went = true; all.forEach(a => a.play()); };
+    requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 200);
+  }
   function enter(el, delay) {
     if (!el || reduced()) return;
     el.animate([{ opacity: 0, transform: 'translateY(14px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 520, delay: delay || 0, easing: EASE, fill: 'backwards' });
   }
 
-  global.Stage = { ambient, transition, pixelSwap, resolve, glide, stagger, enter, reduced, EASE };
+  global.Stage = { ambient, transition, pixelSwap, resolve, glide, stagger, arrive, arriveDelays, enter, reduced, EASE };
 })(window);

@@ -3509,3 +3509,18 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
 .ex-end p { margin: 0; max-width: 52ch; font-size: .85rem; line-height: 1.55; color: rgba(243, 234, 210, .68); }
 @media (min-width: 761px) { .ex-end { justify-items: center; text-align: center; padding: 3.5rem 1rem 1rem; } }
 @media (prefers-reduced-motion: reduce) { .msg-typing i { animation: none; opacity: .7; } }
+
+/* ---------- v3.62 the animation first, then the content (Stage.arrive does Solo, Avatar, Settings and Create) ---------- */
+/* Home: he starts forming as the loading screen clears, then headline, mark, button, links, cue and chapter numbers follow.
+   Everything is in by about 1.2 s. */
+.halo-hero .halo-lines { animation: halo-fade .6s ease-out both; }
+.halo-hero .halo-copy { animation: none; }
+.halo-hero .halo-title { animation: rv-in .5s var(--rv-ease) .42s both; }
+.halo-hero .halo-mark { animation: rv-in .5s var(--rv-ease) .5s both; }
+.halo-hero .halo-now > .halo-btn, .halo-hero .halo-act { animation: rv-in .5s var(--rv-ease) .58s both; }
+.halo-hero .halo-alt { animation: rv-in .5s var(--rv-ease) .66s both; }
+.halo-hero .halo-frame { animation: halo-fade .5s ease-out .5s both; }
+.halo-scroll .hs-cue { animation: rv-in .5s var(--rv-ease) .7s both; }
+.hs-rail button { animation: rv-in .4s var(--rv-ease) calc(.6s + var(--k, 0) * .05s) both; }
+.stg-log li { animation: none; }   /* the log arrives as one piece */
+@media (prefers-reduced-motion: reduce) { .halo-hero :is(.halo-lines, .halo-title, .halo-mark, .halo-now > .halo-btn, .halo-act, .halo-alt, .halo-frame), .halo-scroll .hs-cue, .hs-rail button { animation: none; } }

@@ -614,7 +614,7 @@ function addBody(body, drift, rim) {
   window.__haloFigure = true;
   window.dispatchEvent(new Event('halo-figure'));
   // the figure gathers itself once the loading screen has opened
-  const go = () => { if (intro.wanted && intro.ready && stage && !reduced) startIntro(); else if (formStart == null) formStart = performance.now() + 250; };
+  const go = () => { if (intro.wanted && intro.ready && stage && !reduced) startIntro(); else if (formStart == null) formStart = performance.now(); };   // v3.62: he starts forming at once, the words follow
   if (window.__booting) window.addEventListener('boot-done', go, { once: true }); else go();
   if (reduced && !window.__booting) draw(9);
 }
