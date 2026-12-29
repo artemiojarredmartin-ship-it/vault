@@ -69,8 +69,8 @@
   async function startLeague(id) { return check(await client().rpc('start_league', { p_league: id })); }
   async function myLeagues() {
     if (!user) return [];
-    const rows = check(await client().from('members').select('league_id, leagues(id, name, code, tier, weeks, days, rules, habit_count, punish_tier, reward_tier, starts_on, tz, result, created_by, min_level)').eq('user_id', user.id));
-    return rows.map(r => r.leagues).filter(Boolean).sort((a, b) => String(b.starts_on || '9').localeCompare(String(a.starts_on || '9')));
+    const rows = check(await client().from('members').select('league_id, joined_at, leagues(id, name, code, tier, weeks, days, rules, habit_count, punish_tier, reward_tier, starts_on, tz, result, created_by, min_level)').eq('user_id', user.id));
+    return rows.filter(r => r.leagues).map(r => ({ ...r.leagues, joined_at: r.joined_at })).sort((a, b) => String(b.starts_on || '9').localeCompare(String(a.starts_on || '9')));
   }
   // v3 leagues: any length, N habits from the catalog, creator-set stakes.
   // p: 2 = picked under proof hours (League.proofWindow); tz = where this player is, so "7am" means their 7am
