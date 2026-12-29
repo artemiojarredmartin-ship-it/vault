@@ -1108,6 +1108,7 @@
   // ?mock (or ?mock=lobby) opens #/leagues/mock: a sample campaign for checking the league screen offline
   const MOCK = /[?&]mock(=lobby|=worst)?\b/.exec(location.search);
   const me = () => ((MOCK && ui.roomId === 'mock') || (ui.tab === 'room' && ui.roomId === 'example')) ? 'u1' : (Cloud.me() || {}).id;
+  const isSample = (id) => id === 'mock' || id === 'example' || Demo.isGroup(id);   // made up, only in this browser
   const GOAL_IDEAS = ['Up by 7am', 'Gym 45 min', '8k steps', 'Read 20 pages', 'Study 1 hour', 'No phone after 11pm', 'Drink 2L water', 'In bed by 11', 'Practice 30 min'];
   // Goal helper: up to 3 habits, 10 credits a day split across them.
   const habitInputs = () => {
@@ -1201,7 +1202,7 @@
   }
   function closeLeague() { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; cloud.summ = {}; cloud.summLoading = {}; Cloud.myLeagues().then(l => { cloud.leagues = l; render(); }).catch(() => {}); go('#/leagues'); }
   async function refreshLeague() {
-    const id = cloud.current; if (!id) return;
+    const id = cloud.current; if (!id || isSample(id)) return;
     try {
       const d = await Cloud.load(id);
       if (cloud.current !== id) return;
@@ -1217,7 +1218,7 @@
   // catches up: reload the open campaign when it comes back to the front, and once a minute check if the day turned
   let wakeDay = null, wakeAt = 0;
   function wakeCheck(force) {
-    if (!cloud.current || cloud.current === 'mock' || cloud.current === 'example' || !cloud.data || !cloud.data.league || document.visibilityState !== 'visible') return;
+    if (!cloud.current || isSample(cloud.current) || !cloud.data || !cloud.data.league || document.visibilityState !== 'visible') return;
     const d = Cloud.today(cloud.data.league);
     if (force || d !== wakeDay) { wakeDay = d; if (Date.now() - wakeAt > 5000) { wakeAt = Date.now(); refreshLeague(); } }
   }
@@ -1934,6 +1935,7 @@
     if (h === '/leagues/mock' && MOCK) return { tab: 'room', id: 'mock' };
     if (h === '/leagues/mock/today' && MOCK) return { tab: 'room', id: 'mock', sub: 'today' };
     if (h === '/leagues/example') return { tab: 'room', id: 'example' };
+    if ((m = /^\/leagues\/([a-z-]+)$/.exec(h)) && Demo.isGroup(m[1])) return { tab: 'room', id: m[1] };
     if (h === '/leagues') return { tab: 'leagues' };
     if (h === '' || h === '/' || h === 'league') return { tab: 'league' };
     return { tab: TABS.includes(h) ? h : 'league' };
@@ -2260,13 +2262,30 @@
   function innerCircle() {
     const d = exampleLeague(), key = d.entries.length + '|' + new Date().toDateString(); if (hubWas && hubWas.key === key) return hubWas.it;
     const day = Cloud.today(d.league), v = League.tableFromCloud(d, day, 'u1'), c = Atlas.crew(v), buzz = Atlas.buzz(c), g = v.group ? v.group.cur : 0, days = d.league.days;
-    const it = { id: EXAMPLE_ID, name: d.league.name, href: '#/leagues/' + EXAMPLE_ID, sample: true, state: 'live', k: 0, crew: c, heat: Atlas.heat(c), buzz, sparks: Math.round(6 + 26 * buzz), line: `Sample · ${c.n} players`, kick: 'Sample · made-up players', of: days, at1: Math.min(day + 1, days),
+    const it = { id: EXAMPLE_ID, name: d.league.name, href: '#/leagues/' + EXAMPLE_ID, sample: true, ties: otherGroups().filter(o => o.ties.includes(EXAMPLE_ID)).map(o => o.id), state: 'live', k: 0, crew: c, heat: Atlas.heat(c), buzz, sparks: Math.round(6 + 26 * buzz), line: `Sample · ${c.n} players`, kick: 'Sample · made-up players', of: days, at1: Math.min(day + 1, days),
       stats: [['Players', String(c.n)], ['Group streak', plural(g, 'day')], ['Today', `${c.done} of ${c.all}`]], nextLabel: 'Why it glows', next: `${Math.round(c.share * 100)}% of their habits kept so far.`, say: 'Sample campaign with made-up players.' };
     hubWas = { key, it }; return it;
   }
-  // Other people's campaigns. The server only ever shows a player their own, so there are none to draw. The made-up ones
-  // below are for looking at the design: on this computer only, with ?mapdemo in the address, and they say "Demo land".
-  const outsideLand = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]mapdemo\b/.test(location.search) ? ['demo-a', 'demo-b', 'demo-c', 'demo-d'].map(id => ({ id, name: 'Private campaign', demo: true })) : [];
+  // Other friend groups on the map: made up too (Demo.groups), and marked as samples. The server only ever shows a player their
+  // own campaigns, so real ones would need it to know who agreed to be seen. Built once a day, like The Inner Circle.
+  let groupsWas = null;
+  function groupData() {
+    const day = new Date().toDateString(); if (groupsWas && groupsWas.day === day) return groupsWas.l;
+    const l = Demo.groups(); groupsWas = { day, l }; return l;
+  }
+  // which of a group's players you know, and from where. For now that's always The Inner Circle, where the sample "You" plays
+  const youKnow = (v) => Atlas.mutual(v.members, [{ id: EXAMPLE_ID, members: exampleLeague().members.map(m => ({ id: m.user_id })) }]);
+  let otherWas = null;
+  function otherGroups() {
+    const l = groupData(); if (otherWas && otherWas.l === l) return otherWas.items;
+    const items = l.map(({ id, data }) => {
+      const day = Cloud.today(data.league), v = League.tableFromCloud(data, day, null), c = Atlas.crew(v), buzz = Atlas.buzz(c), days = data.league.days, know = youKnow(v);
+      return { id, name: data.league.name, href: '#/leagues/' + id, state: 'live', k: c.scores.reduce((x, y) => x + y, 0) / c.n, crew: c, heat: Atlas.heat(c), buzz, sparks: Math.round(2 + 9 * buzz), of: days, at1: Math.min(day + 1, days),
+        line: know.length ? `Sample · you know ${know.length}` : `Sample · ${plural(c.n, 'player')}`, kick: `Sample group · day ${day + 1} of ${days}`, stats: [['Players', String(c.n)], ['Kept', `${Math.round(c.share * 100)}%`], ['Today', `${c.done} of ${c.all}`]],
+        friends: know.map(m => ({ name: m.name, color: pcol(v, m.id), face: glyph(m.id) })), ties: [...new Set(know.flatMap(m => m.from))], say: `Another friend group, made-up players. ${know.length ? `You know ${know.map(m => m.name).join(' and ')}.` : 'No mutual friends.'}` };
+    });
+    otherWas = { l, items }; return items;
+  }
 
   function leaguesView() {
     cloudBoot();
@@ -2277,11 +2296,11 @@
     const start = `<a class="lgx-start" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a>`;
     const note = { load: '<div class="cm-note" role="status"><p class="cm-load">Finding your campaigns</p></div>',
       fail: '<div class="cm-note" role="alert"><h2>Can’t reach your campaigns</h2><p>They’re safe on the server. Check your connection, then try again.</p><button type="button" class="lgx-start" data-action="cm-retry">Try again</button></div>',
-      none: `<div class="cm-note"><h2>Your first mountain goes next to it</h2><p>The Inner Circle is a sample with made-up players. Tap it to look inside. Yours grows, and turns gold, as your group keeps its days.</p>${start}</div>` }[mode] || '';
+      none: `<div class="cm-note"><h2>Add your own mountain</h2><p>These are samples with made-up players. Tap one to look inside. Yours turns gold as your group keeps its days.</p>${start}</div>` }[mode] || '';
     return `<section class="cm cm-is-${mode}">
       <header class="cm-top"><div><h1>My campaigns</h1><p class="cm-target">${mode === 'load' ? 'Loading' : mode === 'fail' ? 'Not connected' : count || 'No campaigns yet'}</p></div>
         ${mode === 'ok' ? `<div class="cm-view" role="group" aria-label="Show as">${tab(!list, 'map', 'Map')}${tab(list, 'list', 'List')}</div>` : ''}</header>
-      ${list ? campaignList(items) : `<div class="cm-box"><div class="cm-map" id="cm-map" data-keep role="group" aria-label="Map of your campaigns"></div>${mode === 'none' ? '' : note}</div>${mode === 'none' ? note : ''}`}
+      ${list ? `<div class="cm-lists">${campaignList(items)}</div>` : `<div class="cm-box"><div class="cm-map" id="cm-map" data-keep role="group" aria-label="Map of your campaigns"></div>${mode === 'none' ? '' : note}</div>${mode === 'none' ? note : ''}`}
       ${mode === 'ok' && !list ? CM_KEY : ''}
       ${!list && items.length > Atlas.CAP ? `<p class="cm-more">The map shows ${Atlas.CAP} of your ${items.length} campaigns. The list has them all.</p>` : ''}
       ${ui.cmCode ? `<form class="cm-acts cm-code" data-form="cloud-code"><label for="join-code">Invite code or link</label>
@@ -2292,18 +2311,21 @@
     </section>`;
   }
   const CM_KEY = `<ul class="cm-key" aria-label="How to read the map">
-      <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M1 20 9 6l4 6 3-4 7 12"/></svg>Higher ground: more days kept</li>
-      <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M2 17Q9 2 22 7" stroke-width="2.4" stroke-linecap="round" stroke-dasharray=".1 4.6"/></svg>Trail: the order you joined</li>
+      <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M1 20 9 6l4 6 3-4 7 12"/></svg>Higher: more days kept</li>
+      <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M2 17Q9 2 22 7" stroke-width="2.4" stroke-linecap="round" stroke-dasharray=".1 4.6"/></svg>Trail: order you joined</li>
       <li><svg viewBox="0 0 24 22" class="gold" aria-hidden="true"><path d="M1 20 9 8l4 5 3-3 7 10M9 1v3M3.6 3.4l1.8 2.4M14.4 3.4l-1.8 2.4"/></svg>Gold: everyone shows up</li>
-      <li><svg viewBox="0 0 24 22" class="hot" aria-hidden="true"><path d="M3 4l6 5-2 4 7 3 1 4M9 9l8-3 4 3"/></svg>Red: slipping these last days</li></ul>`;
+      <li><svg viewBox="0 0 24 22" class="hot" aria-hidden="true"><path d="M3 4l6 5-2 4 7 3 1 4M9 9l8-3 4 3"/></svg>Red: slipping lately</li>
+      <li><svg viewBox="0 0 24 22" class="blue" aria-hidden="true"><path d="M1 20 9 8l4 5 3-3 7 10"/><circle cx="9" cy="3.6" r="2.4"/></svg>Blue: other groups</li></ul>`;
   function campaignList(items) {
-    return `<ol class="cm-list">${items.slice().sort(Atlas.byTime).reverse().concat({ ...innerCircle(), line: 'Sample campaign · made-up players', next: '' }).map(i => `<li class="s-${i.state}${i.sample ? ' sample' : ''}${i.slip > 0.34 ? ' slip' : ''}"><a href="${esc(i.href)}"><b>${esc(i.name)}</b><span>${esc([i.state === 'lobby' ? 'Lobby' : '', i.line, i.state === 'live' && i.stats[0] ? i.stats[0][1] : ''].filter(Boolean).join(' · '))}</span>${i.next ? `<span class="cm-l-next">${esc(i.say)}</span>` : ''}${i.of ? `<i class="cm-bar"><i style="width:${(100 * i.at1 / i.of).toFixed(1)}%"></i></i>` : ''}</a>${i.leave ? `<button type="button" class="cm-leave" data-action="lobby-leave" data-id="${esc(i.id)}" data-host="${i.leave.host ? 1 : ''}" data-n="${i.leave.n}" aria-label="Leave ${esc(i.name)}">Leave</button>` : ''}</li>`).join('')}</ol>`;
+    return `<ol class="cm-list">${items.slice().sort(Atlas.byTime).reverse().concat({ ...innerCircle(), line: 'Sample campaign · made-up players', next: '' }).map(i => `<li class="s-${i.state}${i.sample ? ' sample' : ''}${i.slip > 0.34 ? ' slip' : ''}"><a href="${esc(i.href)}"><b>${esc(i.name)}</b><span>${esc([i.state === 'lobby' ? 'Lobby' : '', i.line, i.state === 'live' && i.stats[0] ? i.stats[0][1] : ''].filter(Boolean).join(' · '))}</span>${i.next ? `<span class="cm-l-next">${esc(i.say)}</span>` : ''}${i.of ? `<i class="cm-bar"><i style="width:${(100 * i.at1 / i.of).toFixed(1)}%"></i></i>` : ''}</a>${i.leave ? `<button type="button" class="cm-leave" data-action="lobby-leave" data-id="${esc(i.id)}" data-host="${i.leave.host ? 1 : ''}" data-n="${i.leave.n}" aria-label="Leave ${esc(i.name)}">Leave</button>` : ''}</li>`).join('')}</ol>
+      <h2 class="cm-l-h">Other friend groups</h2><ol class="cm-list">${otherGroups().map(i => `<li class="other"><a href="${esc(i.href)}"><b>${esc(i.name)}</b><span>${esc(`Sample · ${plural(i.crew.n, 'player')} · ${i.stats[1][1]} kept`)}</span><span class="cm-l-next">${esc(i.friends.length ? `You know ${i.friends.map(f => f.name).join(' and ')}` : 'No mutual friends')}</span></a></li>`).join('')}</ol>`;
   }
   function attachMap() {
     const el = ui.tab === 'leagues' ? app.querySelector('#cm-map') : null; if (!el) { window.VaultMap.attach(null); return; }
     const ls = (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues) || [];
     // the sample waits until we know what you have, so the map arrives once and in order
-    window.VaultMap.attach(el, { items: Atlas.shown(mapItems(ls)), hub: app.querySelector('.cm-is-ok, .cm-is-none') ? innerCircle() : null, outside: outsideLand() });
+    const known = !!app.querySelector('.cm-is-ok, .cm-is-none');
+    window.VaultMap.attach(el, { items: Atlas.shown(mapItems(ls)), hub: known ? innerCircle() : null, others: known ? otherGroups() : [] });
   }
   // the invite code box takes the place of the buttons. On a phone the keyboard waits for a tap on it
   function cmCode(on, byKey) {
@@ -2692,6 +2714,7 @@
     const back = `<a class="back-link" href="#/leagues">${ICON.back}<span>My campaigns</span></a>`;
     const loading = `${back}<div class="room-skeleton"><div class="skeleton h1"></div><div class="skeleton block"></div><div class="skeleton block"></div></div>`;
     if (ui.roomId === EXAMPLE_ID) { cloud.data = exampleLeague(); cloud.current = EXAMPLE_ID; return leagueScreen(cloud.data); }
+    if (Demo.isGroup(ui.roomId)) { cloud.data = groupData().find(g => g.id === ui.roomId).data; cloud.current = ui.roomId; return guestView(cloud.data); }
     if (MOCK && ui.roomId === 'mock') { if (!cloud.data || cloud.data.league.id !== 'mock') cloud.data = MOCK[1] === '=worst' ? mockWorst() : mockLeague(MOCK[1] === '=lobby'); cloud.current = 'mock'; return leagueScreen(cloud.data); }
     if (!cloud.ready) return loading;
     if (!Cloud.available()) return back + `<div class="panel empty-state"><h2 class="display">The room is dark.</h2><p class="muted">Can't reach the campaign server.</p></div>`;
@@ -3052,7 +3075,8 @@
   }
   function rankOf(v, id) { const c = v.chips[id]; return v.rows.findIndex(x => x.chips === c) + 1; }
 
-  function posterView(v, d, nameOf) {
+  // guest: { strip, know: [ids] } when you're looking at a group you're not in
+  function posterView(v, d, nameOf, guest) {
     const myId = me(), n = v.members.length;
     const rows = v.started ? v.rows : v.members.map(m => ({ id: m.id, chips: v.startChips }));
     const vals = rows.map(r => r.chips), lo = Math.min(...vals), hi = Math.max(...vals);
@@ -3073,7 +3097,7 @@
     const hOf = (id) => !v.started ? 0.12 : allTied ? 0.5 : Math.max(0.04, Math.min(1, (v.chips[id] - floor) / (top - floor)));
     ui.rd = Object.assign(ui.rd || {}, {
       peaks: v.members.map(m => ({ id: m.id, color: pcol(v, m.id), h: hOf(m.id), you: m.id === myId, lead: !allTied && rankOf(v, m.id) === 1,
-        name: m.id === myId ? 'You' : esc(m.name), sub: v.started ? fmtCredits(v.chips[m.id]) : 'ready' }))
+        name: m.id === myId ? 'You' : esc(m.name), sub: guest && guest.know.includes(m.id) ? 'You know them' : v.started ? fmtCredits(v.chips[m.id]) : 'ready' }))
     });
     const myRank = v.started ? rankOf(v, myId) : 0, dl = v.started ? lastDelta(v, myId) : null;
     const sign = (x) => x > 0 ? `+${x}` : `${x}`;
@@ -3095,26 +3119,26 @@
       <div class="rd-tags" data-keep></div>
       <div class="rd-in">
         <header class="rd-meta">
-          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
+          <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a>${guest ? '' : `<button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button>`}</div>
           <h1 class="rd-title">${esc(v.name)}</h1>
-          ${v.id === EXAMPLE_ID ? '<p class="ex-tag">Sample campaign. Made-up players.</p>' : ''}
-          ${statusStrip(v, myRank, nameOf)}
+          ${v.id === EXAMPLE_ID ? '<p class="ex-tag">Sample campaign. Made-up players.</p>' : guest ? '<p class="ex-tag">Another friend group. Sample, made-up players.</p>' : ''}
+          ${guest ? guest.strip : statusStrip(v, myRank, nameOf)}
           ${groupFlame(v, true)}
-          ${dropCard(v, nameOf, true)}
-          <dl class="rd-kv">
+          ${guest ? '' : dropCard(v, nameOf, true)}
+          ${guest ? '' : `<dl class="rd-kv">
             <div><dt>Day</dt><dd class="num">${status}</dd></div>
             <div><dt>Players</dt><dd class="num">${pad2(n)}</dd></div>
             <div><dt>Min level</dt><dd>${Content.LEVEL_NAMES[v.minLevel || 1]}+</dd></div>
             <div title="Credits both players lost on a day nobody cleared"><dt>Lost to vault</dt><dd class="num">${fmtCredits(v.vault)}</dd></div>
             <div><dt>Code</dt><dd class="num">${esc(v.code || '')}</dd></div>
-          </dl>
+          </dl>`}
           <div class="rd-stakes">${stakesSummary(v.punishTier, v.punishText, v.rewardTier, v.rewardText)}</div>
         </header>
         <div class="rd-axis" aria-hidden="true"><b>Credits ↑</b></div>
         <section class="rd-lb ${ui.lbOpen ? 'open' : ''}" aria-label="Leaderboard">
           <button class="rd-lbt" data-action="lb-toggle" aria-expanded="${!!ui.lbOpen}" aria-controls="rd-board">
             <span class="k">Leaderboard</span>
-            <span class="r num">${v.started ? `You ${pad2(myRank)}<i>/${pad2(n)}</i>` : `${pad2(n)} in`}</span>
+            <span class="r num">${guest ? `1st ${nameOf(v.rows[0].id)}` : v.started ? `You ${pad2(myRank)}<i>/${pad2(n)}</i>` : `${pad2(n)} in`}</span>
             ${v.started && dl != null ? `<span class="d num ${dl > 0 ? 'pos' : dl < 0 ? 'neg' : ''}">${dl === 0 ? '±0' : sign(dl)}</span>` : ''}
             <span class="ch" aria-hidden="true"></span></button>
           <div class="rd-board" id="rd-board" ${ui.lbOpen ? '' : 'hidden'}>
@@ -3125,6 +3149,32 @@
         </section>
       </div>
     </section>`;
+  }
+
+  // ---------- someone else's group, from the outside ----------
+  // What a visitor gets to see: who's in it, who they know there, what got proved and how the groups compare. Never the photos,
+  // the chat or the invite code: those stay in the group.
+  function guestView(d) {
+    const day = Cloud.today(d.league), v = League.tableFromCloud(d, day, null), c = Atlas.crew(v); v.members.forEach(m => { m.color = pcol(v, m.id); });
+    const nameOf = (id) => esc((v.members.find(m => m.id === id) || {}).name || 'Player'), know = youKnow(v), known = (id) => know.some(k => k.id === id), pct = (x) => Math.round(x * 100) + '%';
+    const strip = `<p class="rd-strip num"><span>Day ${v.day + 1}/${v.days}</span><span>${plural(c.n, 'player')}</span><span>${pct(c.share)} kept</span></p>${know.length ? `<p class="gv-line"><span class="gv-faces">${know.map(k => gava(v.members.find(m => m.id === k.id))).join('')}</span>You know ${know.map(k => esc(k.name)).join(' and ')}</p>` : ''}`;
+    // people you know: how they do here, next to how they do in the campaign you share
+    const ed = exampleLeague(), ev = League.tableFromCloud(ed, Cloud.today(ed.league), 'u1'), run = (n) => n ? `${n}-day streak` : 'No streak right now';
+    const friends = `<div class="gv-know"><div class="rd-hrow"><h2 class="rd-h">People you know</h2><span class="rd-sub num">${pad2(know.length)}</span></div>
+      ${know.length ? `<ul>${know.map(k => `<li><button type="button" data-action="pf-open" data-id="${esc(k.id)}">${gava(v.members.find(m => m.id === k.id), 'lg')}<span><b>${esc(k.name)}</b><em>${nthOf(rankOf(v, k.id))} of ${c.n} here, ${nthOf(rankOf(ev, k.id))} of ${ev.members.length} in ${esc(ev.name)}</em><em>${run(v.streak[k.id].cur)}</em></span></button></li>`).join('')}</ul>`
+        : '<p class="rd-lede">No mutual friends here. Nobody from your campaigns is in this group.</p>'}</div>`;
+    const today = `<div class="gv-today"><div class="rd-hrow"><h2 class="rd-h">Today’s habits</h2><span class="rd-sub num">${c.done} of ${c.all} proved</span></div>
+      <ul>${v.rows.map(r => { const m = v.members.find(x => x.id === r.id), ok = v.provedToday(m.id, v.day); return `<li><button type="button" class="gv-p" data-action="pf-open" data-id="${esc(m.id)}">${gava(m)}<b>${esc(m.name)}</b>${known(m.id) ? '<i>You know them</i>' : ''}</button><ul>${m.habits.map(h => `<li class="${ok.includes(h.id) ? 'ok' : ''}">${ok.includes(h.id) ? ICON.check : '<s></s>'}<span>${esc(h.title)}</span><span class="sr-only">${ok.includes(h.id) ? 'proved' : 'not yet'}</span></li>`).join('')}</ul></li>`; }).join('')}</ul></div>`;
+    const since = (t) => { const m = Math.max(1, Math.round((now() - t) / 60000)), h = Math.round(m / 60); return m < 60 ? `${m} min ago` : h < 24 ? `${h} h ago` : 'Yesterday'; };
+    const latest = `<div class="gv-latest"><div class="rd-hrow"><h2 class="rd-h">Latest</h2></div>
+      <ol>${v.feed.filter(e => e.kind === 'proof').slice(-7).reverse().map(e => `<li>${gava(v.members.find(m => m.id === e.member))}<span><b>${nameOf(e.member)}</b> ${esc(e.habit)}</span><time>${since(e.t)}</time></li>`).join('')}</ol>
+      <p class="rd-note">Photos and chat stay inside the group.</p></div>`;
+    // every running group on the map, by the share of their habits they have kept: fair whatever the size or length
+    const own = (cloud.leagues || []).map(g => ({ g, s: cloud.summ[g.id] })).filter(({ s }) => s && s.crew && s.mine && s.mine.state === 'live' && s.mine.played > 0).map(({ g, s }) => ({ id: g.id, name: g.name, share: s.crew.share, tag: 'Yours' }));
+    const rank = own.concat({ id: EXAMPLE_ID, name: ev.name, share: Atlas.crew(ev).share, tag: 'Sample' }, otherGroups().map(o => ({ id: o.id, name: o.name, share: o.crew.share, tag: 'Sample' }))).sort((a, b) => b.share - a.share);
+    const table = `<div class="gv-rank"><div class="rd-hrow"><h2 class="rd-h">Who keeps the most</h2><span class="rd-sub">Habits kept so far</span></div>
+      <ol>${rank.map((g, i) => { const row = `<span class="num">${i + 1}</span><b>${esc(g.name)}</b><small>${g.id === v.id ? 'This group' : g.tag}</small><i style="--w:${(g.share * 100).toFixed(1)}%"></i><em class="num">${pct(g.share)}</em>`; return `<li class="${g.id === v.id ? 'here' : ''}${g.tag === 'Yours' ? ' yours' : ''}">${g.id === v.id ? `<span class="gv-r">${row}</span>` : `<a class="gv-r" href="#/leagues/${esc(g.id)}">${row}</a>`}</li>`; }).join('')}</ol></div>`;
+    return `<div class="rdp gvp">${posterView(v, d, nameOf, { strip, know: know.map(k => k.id) })}<section class="gv">${friends}${today}${latest}${table}</section></div>`;
   }
 
   function trendData(v, nameOf) {
