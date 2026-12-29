@@ -3000,7 +3000,7 @@ body[data-tab="join"] .site-header { background: #000; }
 .hs-row dt { color: #9a9a9a; }
 .hs-rail button { color: #8a8a8a; }
 .halo-title { text-wrap: balance; }
-@media (max-width: 700px) { .hs-cue { display: none; } }
+@media (max-width: 760px) { .hs-cue { display: none; } }   /* phones use .sd-cue on every screen (js/cue.js) */
 .lgx-why { margin: .6rem 0 0; color: var(--tx-2, #9a968e); max-width: 46ch; }
 .inv-more summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--tx-2, #9a968e); }
 .sb-line { margin: .6rem 0 .3rem; color: #fff; }
@@ -3524,3 +3524,16 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
 .hs-rail button { animation: rv-in .4s var(--rv-ease) calc(.6s + var(--k, 0) * .05s) both; }
 .stg-log li { animation: none; }   /* the log arrives as one piece */
 @media (prefers-reduced-motion: reduce) { .halo-hero :is(.halo-lines, .halo-title, .halo-mark, .halo-now > .halo-btn, .halo-act, .halo-alt, .halo-frame), .halo-scroll .hs-cue, .hs-rail button { animation: none; } }
+
+/* ---------- v3.62 the Scroll cue on phones (js/cue.js): desktop home's word and dripping line ---------- */
+.sd-cue { position: fixed; z-index: 14; display: grid; justify-items: center; align-content: end; gap: .5rem; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .3s var(--ease), visibility 0s .3s;
+  font: 400 .75rem/1 var(--display); letter-spacing: .1em; text-indent: .1em; text-transform: uppercase; color: #b4b4b4; text-shadow: 0 0 10px #000, 0 0 4px #000; }
+.sd-cue.on { opacity: 1; visibility: visible; transition: opacity .6s var(--ease), visibility 0s; }
+.sd-cue::before { content: ""; position: absolute; z-index: -1; inset: -14px -18px; background: radial-gradient(closest-side, rgba(0, 0, 0, .72), transparent); }
+.sd-cue i { position: relative; width: 1px; height: 44px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.sd-cue i::after { content: ""; position: absolute; left: 0; top: 0; width: 1px; height: 40%; background: #fff; animation: hs-drip 2.2s cubic-bezier(.6, 0, .3, 1) infinite; }
+.sd-cue.line span, .sd-cue.line::before { display: none; }
+.sd-cue.line i, .sd-cue.line i::after { width: 2px; }
+body:has(.sheet) .sd-cue { z-index: 120; }
+@media (min-width: 761px) { .sd-cue { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sd-cue i::after { animation: none; transform: translateY(75%); } .sd-cue, .sd-cue.on { transition: none; } }

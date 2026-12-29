@@ -1724,6 +1724,7 @@
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
     arrivePage();
+    VaultCue.update([ui.tab, ui.roomId, ui.roomSub, ui.tab === 'create' && ui.cf ? ui.cf.step : ''].join('|'), needsSetup());
     const cf = app.querySelector('form[data-form="cloud-create"]'); if (cf) updateTicket(cf);
     const xp = app.querySelector('[data-xp]');
     if (xp) {
