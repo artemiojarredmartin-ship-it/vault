@@ -1,7 +1,7 @@
 /* Vault: the lines of light behind My campaigns, drawn live.
- * Same field as the film (blender/flow_scene.py: a stream bending around rings), traced for the rings this screen
- * really has. Phones use it instead of the film: sharp at any density, no 4.8 MB download, and it keeps moving in Low
- * Power Mode, where iPhones refuse to play video. Laptops use it only if the browser blocks the film.
+ * A stream bending around the ring this screen really has (the field comes from blender/flow_scene.py, which used to
+ * render it as a film). Sharp at any density, nothing to download, and it keeps moving in Low Power Mode, where
+ * iPhones refuse to play video.
  * VaultFlow.attach(el, { rings: [{ x, y, r }] })   px inside el; call again whenever the layout moves
  * VaultFlow.boost(v)   push the light along faster for a moment (the wheel does this while it spins) */
 (function (root, make) {

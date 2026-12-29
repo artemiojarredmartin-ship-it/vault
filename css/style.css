@@ -2146,7 +2146,6 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
 .lgx::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .14; mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 
-.lgx-col { position: relative; max-width: 560px; margin: 0 auto; display: grid; justify-items: center; text-align: center; }
 .lgx-title { margin: 0 0 1.6rem; font: 400 clamp(1.15rem, 1.7vw, 1.45rem)/1 var(--display); letter-spacing: .14em; color: var(--tx); }
 .lgx-target { display: flex; align-items: center; gap: 1.1rem; margin: 0 0 2.6rem; color: var(--tx); }
 .lgx-err { margin: -1.4rem 0 2rem; color: #ff8a80; font-size: max(.62rem, var(--fs-min)); }
@@ -2154,28 +2153,17 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
 /* the chain: each box hangs off a hairline that steps across like the reference */
 /* "start a league": the stacked double box, the next step in the chain */
 
-.lgx-code { display: flex; align-items: center; gap: .9rem; margin: 3.4rem 0 0; color: var(--tx-2); font-size: max(.62rem, var(--fs-min)); }
-.lgx-code label { font: 400 max(.62rem, var(--fs-min))/1.4 var(--display); letter-spacing: .14em; color: var(--tx-2); margin: 0; }
-.lgx-code input { width: 8.5rem; min-height: 0; padding: .35rem .2rem; border: 0; border-bottom: 1px solid var(--hair-lo); border-radius: 0; background: none; box-shadow: none;
-  font: 400 .78rem/1 var(--display); letter-spacing: .32em; text-align: center; text-transform: uppercase; color: var(--tx); }
-.lgx-code input:focus { outline: none; border-bottom-color: #fff; }
-.lgx-code input::placeholder { color: rgba(255, 255, 255, .25); }
-.lgx-code button { min-height: 0; padding: .45rem .75rem; border: 1px solid var(--hair-lo); border-radius: 0; background: none; color: var(--tx); font: 400 max(.6rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; text-transform: uppercase; box-shadow: none; }
-@media (hover: hover) and (pointer: fine) { .lgx-code button:hover { border-color: #fff; } }
 .lgx-foot { margin: 1.6rem 0 0; font-size: max(.58rem, var(--fs-min)); letter-spacing: .12em; color: rgba(255, 255, 255, .38); }
 
 /* entrance: title, status line, then the chain one link at a time */
-.lgx-title, .lgx-target, .lgx-start, .lgx-view, .lgx-code, .lgx-foot { animation: rv-in var(--rv, 1.2s) var(--rv-ease, ease) both; }
+.lgx-foot { animation: rv-in var(--rv, 1.2s) var(--rv-ease, ease) 1s both; }
 .lgx-target { animation-delay: .12s; }
-.lgx-code { animation-delay: .9s; } .lgx-foot { animation-delay: 1s; }
 @keyframes lgx-draw { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .lgx * { animation: none !important; } }
 
 @media (max-width: 600px) {
   .lgx { padding-top: 3.2rem; }
   .lgx-target { gap: .7rem; font-size: max(.62rem, var(--fs-min)); }
-  .lgx-code { flex-wrap: wrap; justify-content: center; }
-  .lgx-code label { flex-basis: 100%; }
 }
 .rd-axis b { font: 400 max(.56rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); opacity: .8; margin-bottom: -.4rem; }
 
@@ -2294,28 +2282,16 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
 .lgx { background: #111113; }
 .lgx-bg, .lgx-streaks { display: none; }
 .lgx-flow { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
-.lgx-vid { width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; opacity: .78; display: block; }
 .lgx::before { background:
     radial-gradient(30% 44% at 50% 40%, rgba(17, 17, 19, .55), transparent 80%),
     radial-gradient(130% 100% at 50% 50%, transparent 60%, rgba(0, 0, 0, .5)); }
 .lgx::after { opacity: .22; mix-blend-mode: overlay; }
-@media (max-width: 760px) { .lgx-vid { object-position: 38% 50%; } }
-.lgx-vid { opacity: .62; transform: translateY(-7%) scale(1.16); transform-origin: 50% 40%; }
-@media (max-width: 760px) { .lgx-vid { transform: none; opacity: .55; } }
 
 /* v3.18 leave a lobby: small text button on lobby cards + a clear one on the lobby page */
 .rd-leave-lobby { all: unset; cursor: pointer; margin-top: 1rem; align-self: flex-start; padding: .65rem 1rem; font: 400 max(.66rem, var(--fs-min))/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--cream, #eee); border: 1px solid var(--hair); }
 @media (hover: hover) and (pointer: fine) { .rd-leave-lobby:hover { border-color: #fff; background: rgba(255, 255, 255, .05); } }
 .rd-leave-lobby:focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
 
-/* v3.19 invite code row in the nav's active gold, with a soft glow */
-.lgx-code label { color: var(--metal-hi); text-shadow: 0 0 12px rgba(232, 204, 122, .45); }
-.lgx-code input { color: var(--metal-hi); border-bottom-color: rgba(232, 204, 122, .55); box-shadow: 0 6px 10px -8px rgba(232, 204, 122, .5); }
-.lgx-code input::placeholder { color: rgba(232, 204, 122, .4); }
-.lgx-code input:focus { border-bottom-color: var(--metal-hi); box-shadow: 0 8px 14px -8px rgba(232, 204, 122, .8); }
-.lgx-code button { color: var(--metal-hi); border-color: rgba(232, 204, 122, .6); box-shadow: 0 0 14px rgba(232, 204, 122, .18), inset 0 0 10px rgba(232, 204, 122, .08); }
-@media (hover: hover) and (pointer: fine) { .lgx-code button:hover { border-color: var(--metal-hi); background: rgba(232, 204, 122, .1); box-shadow: 0 0 20px rgba(232, 204, 122, .35); } }
-.lgx-code label { font-size: max(.7rem, var(--fs-min)); letter-spacing: .16em; }
 
 /* v3.20 Today's tasks page */
 .tk { max-width: 640px; margin: 0 auto; padding: 1.6rem 0 4rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.8rem; }
@@ -2364,15 +2340,8 @@ body[data-tab="leagues"] .site-header { background: rgba(0, 0, 0, .72); border-c
 a.rt-go { text-decoration: none; display: inline-flex; align-items: center; gap: .6rem; }
 a.rt-go .num { opacity: .65; }
 
-/* v3.20 the ring is placed by fitFlow() around the list; the invite row is compact and centred inside it */
 .lgx { overflow: hidden; }
 .lgx-flow { overflow: hidden; }
-.lgx-vid, .lgx .lgx-vid { position: absolute; transform: none; object-fit: fill; width: 100%; height: 100%; opacity: .62; }
-@media (max-width: 760px) { .lgx .lgx-vid { transform: none; opacity: .55; } }
-.lgx-code { flex-wrap: wrap; justify-content: center; gap: .55rem .6rem; margin: 2.2rem 0 0; }
-.lgx-code label { flex-basis: 100%; text-align: center; font-size: max(.58rem, var(--fs-min)); letter-spacing: .16em; }
-.lgx-code input { width: 6.2rem; padding: .3rem .2rem; font-size: .8rem; text-align: center; }
-.lgx-code button { padding: .4rem .65rem; font-size: max(.54rem, var(--fs-min)); }
 @media (max-width: 560px) {
   .tk-i { grid-template-columns: auto 1fr; row-gap: .75rem; }
   .tk-go, .tk-done { grid-column: 2; justify-self: start; }
@@ -2381,14 +2350,6 @@ a.rt-go .num { opacity: .65; }
 /* v3.20.3 walkthrough dims less, so the demo league stays readable behind it */
 .tour-spot { box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 30px rgba(243, 234, 210, .12) inset; }
 
-/* v3.21 invite code sits inside the small ring (placed by fitFlow); inline under the list when that ring is off screen */
-.lgx-code.in-ring { position: absolute; margin: 0; transform: translate(-50%, -50%); z-index: 2; flex-wrap: wrap; justify-content: center; animation: none; }
-.lgx-code.in-ring label { flex-basis: 100%; font-size: max(.52rem, var(--fs-min)); line-height: 1.5; }
-.lgx-code.in-ring input { width: 5.4rem; }
-/* lots of leagues: two columns of squares that scroll inside the ring */
-/* v3.22 desktop: the video can be narrower than the screen so both rings fit; fade its edges into the black */
-.lgx .lgx-vid.lgx-vid-fit { -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 6%, #000 94%, transparent);
-  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 6%, #000 94%, transparent); mask-composite: intersect; }
 
 /* v3.24 Settings = data poster around the exploded lock (js/lock.js) */
 body[data-tab="settings"] { background: #000; }
@@ -2774,11 +2735,11 @@ body[data-tab="join"] .site-header { background: rgba(0, 0, 0, .72); border-colo
 
 /* v3.33 tap targets: small text controls keep their thin look but get a real hit area
    (at least 32px on desktop, 44px on touch screens) */
-:is(.lgx-code input, .lgx-code button, .halo-link, .back-link, .rd-back, .rd-help, .stg-link, .code-inline input, .code-inline button) { min-height: 32px; }
+:is(.halo-link, .back-link, .rd-back, .rd-help, .stg-link, .code-inline input, .code-inline button) { min-height: 32px; }
 :is(.halo-link, .back-link, .rd-back, .stg-link) { display: inline-flex; align-items: center; }
 @media (pointer: coarse) {
-  :is(.lgx-code input, .lgx-code button, .halo-link, .back-link, .rd-back, .rd-help, .stg-link, .code-inline input, .code-inline button, .av-owner button) { min-height: 44px; }
-  .lgx-code button, .code-inline button { min-width: 64px; }
+  :is(.halo-link, .back-link, .rd-back, .rd-help, .stg-link, .code-inline input, .code-inline button, .av-owner button) { min-height: 44px; }
+  .code-inline button { min-width: 64px; }
 }
 .invite .code-inline { display: flex; align-items: center; gap: .9rem; }
 .invite .code-inline input { width: 9rem; padding: .35rem .2rem; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .3); border-radius: 0; background: none; box-shadow: none; color: #fff; font: 400 .9rem/1 var(--display); letter-spacing: .2em; }
@@ -2889,12 +2850,6 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
 /* ---- v3.37 Campaigns list review fixes ---- */
 /* the sample campaign reads as a sample: dashed, quieter, no rank or credits */
 /* a wrong invite code is answered right under the box, and what you typed stays */
-.lgx-code { flex-wrap: wrap; }
-.lgx-code-err { flex-basis: 100%; margin: .2rem 0 0; font: 400 max(.62rem, var(--fs-min))/1.5 var(--display); letter-spacing: .1em; color: #ff8a80; }
-.lgx-code-err:empty { display: none; }
-.lgx-code.bad input { border-bottom-color: #ff5a45; }
-.lgx-code button:disabled { opacity: .5; }
-@media (max-width: 760px) { .lgx-code-err { text-align: center; } }
 
 /* ---- v3.38 Join page review fixes ---- */
 /* name first, then picks; once all are picked, Join sits right under them */
@@ -3257,7 +3212,6 @@ button, [role="button"], summary, .tabs a, .seg button, .chip, .hp-tile, .tk-go,
 /* iPhone zooms the page into any text box under 16px and stays zoomed, so no text box is smaller than that on touch */
 @media (pointer: coarse) {
   input:not([type="range"], [type="checkbox"], [type="radio"], .cf-input), select, textarea { font-size: 16px !important; }
-  .lgx-code input, .lgx-code.in-ring input { width: 7.6rem; }
   .halo-code input, .halo-alt .halo-code input { width: 11rem; letter-spacing: .06em; }
   .lounge-form input { letter-spacing: .02em; }
   /* chat reactions, reply and close */
@@ -3358,13 +3312,21 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
 /* phones: the question, the figure, both choices and Continue all fit on one screen */
 @media (max-width: 760px) { .ob:has(.bp) .ob-top { margin-bottom: 1rem; } .ob .bp-fig { height: clamp(170px, calc(100svh - 530px), 380px); } }
 
-/* ---------- v3.60 My campaigns: two faces in one ring ---------- */
-/* Front: title, count, Start, View. Back: the campaign wheel (js/wheel.js), sized to the ring by fitFlow() in app.js. */
-.lgx-front { display: grid; justify-items: center; align-content: center; width: min(100%, 400px); transition: opacity .34s var(--ease), transform .5s var(--ease), visibility 0s; }
+/* ---------- v3.61 My campaigns: one ring, three faces ---------- */
+/* Front (title, Start, two quiet buttons), the campaign wheel (js/wheel.js), the invite code. showFace() in app.js moves .is-on.
+   The ring is as big as fits whole between the header and the tab bar; fitFlow() bends the light around it. */
+.lgx { --bar: 0px; --ring: max(300px, min(100vw - 32px, 580px, 100svh - var(--hdr) - var(--bar) - 6.5rem)); padding: 1rem var(--edge); min-height: calc(100svh - var(--hdr)); box-sizing: border-box; display: grid; justify-items: center; align-content: center; text-align: center; }
+.lgx-ring { position: relative; width: var(--ring); height: var(--ring); }
+/* the fade: the old face is all but gone when the new one starts to show, so words never cross. Opacity only, so it runs off the main thread */
+.lgx-face { position: absolute; inset: 0; margin: 0; opacity: 0; visibility: hidden; pointer-events: none; will-change: opacity; transition: opacity .26s cubic-bezier(.4, 0, .7, 1), visibility 0s .26s; }
+.lgx-face.is-on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .52s cubic-bezier(.3, 0, .3, 1) .2s, visibility 0s; }
+.lgx-front, .lgx-code { display: grid; justify-items: center; align-content: center; }
+.lgx-front > * { animation: rv-in var(--rv, 1.2s) var(--rv-ease, ease) both; }
 .lgx-title { margin-bottom: 1.1rem; }
 .lgx-target { margin-bottom: 2.2rem; color: var(--tx-2); }
 .lgx-start { display: flex; justify-content: center; align-items: center; gap: .7rem; min-height: 52px; padding: .95rem 1.6rem; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, .8); background: rgba(8, 8, 9, .6); color: var(--tx); text-decoration: none; font-size: .8rem; letter-spacing: .14em; animation-delay: .26s; }
 .lgx-start svg { width: 13px; height: 13px; transition: transform .6s var(--ease); }
+.lgx-front .lgx-view + .lgx-view { margin-top: 0; animation-delay: .5s; }
 .lgx-view { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: .7rem; padding: 0 1rem; box-sizing: border-box; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--tx-2); text-decoration: none; font: 400 max(.68rem, var(--fs-min))/1 var(--display); letter-spacing: .14em; text-transform: uppercase; animation-delay: .4s; }
 .lgx-view::after { content: ""; width: 5px; height: 5px; margin-left: .7em; border: solid currentColor; border-width: 1px 1px 0 0; transform: rotate(45deg); }
 :is(.lgx-start, .lgx-view, .cw-back, .cw-leave):focus-visible { outline: 1px solid #fff; outline-offset: 3px; }
@@ -3372,12 +3334,24 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
   .lgx-start:hover { background: #fff; border-color: #fff; color: #000; } .lgx-start:hover svg { transform: rotate(90deg); }
   .lgx-view:hover, .cw-back:hover { background: none; color: #fff; }
 }
-.is-wheel .lgx-front { opacity: 0; visibility: hidden; transform: scale(.94); transition-delay: 0s, 0s, .34s; }
 
 .lgx-flow .fl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .8; }
 
-.lgx-wheel { container-type: size; position: absolute; z-index: 2; opacity: 0; visibility: hidden; transform: scale(1.05); pointer-events: none; transition: opacity .3s var(--ease), transform .5s var(--ease), visibility 0s .3s; }
-.lgx-wheel.is-open { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .6s var(--ease) .22s, transform .8s var(--ease) .16s, visibility 0s; }
+.lgx-wheel { container-type: size; }
+/* the invite code */
+.lgx-code { padding-bottom: 1.6rem; box-sizing: border-box; }
+.lgx-code .lgx-title { margin: 0; cursor: text; }
+.lgx-code .lgx-target { margin: 0; }
+.lgx-code input { width: min(66%, 15rem); min-height: 52px; margin: 0 0 1.2rem; padding: 0 0 0 .3em; box-sizing: border-box; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .45); border-radius: 0; background: none; box-shadow: none; color: #fff; text-align: center; text-transform: uppercase; font: 400 1.25rem/1 var(--display); letter-spacing: .3em; transition: border-color .2s; }
+.lgx-code input:focus { outline: none; border-bottom-color: #fff; box-shadow: 0 10px 14px -12px rgba(255, 255, 255, .7); }
+.lgx-code input::placeholder { color: rgba(255, 255, 255, .28); }
+.lgx-code .lgx-start { min-width: min(66%, 15rem); min-height: 48px; border-radius: 0; box-shadow: none; font: 400 .8rem/1 var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.lgx-code button:disabled { opacity: .5; }
+/* a wrong code is answered in the hint's place, what you typed stays, and nothing moves */
+.lgx-hint { display: grid; place-content: center; justify-items: center; width: 76%; min-height: 3.5rem; }
+.lgx-code-err { margin: 0; font: 400 max(.62rem, var(--fs-min))/1.5 var(--display); letter-spacing: .08em; color: #ff8a80; text-wrap: balance; }
+.lgx-code-err:empty, .lgx-code.bad .lgx-target { display: none; }
+.lgx-code.bad input { border-bottom-color: #ff5a45; }
 /* the dial just inside the ring turns with the drum; the red mark stays put */
 .cw-dial { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; will-change: transform; }
 .cw-dial path { stroke: rgba(255, 255, 255, .26); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -3423,19 +3397,13 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
 .cw-num { font-weight: 400; color: #fff; }
 .at-sample .cw-n { opacity: 0; }
 .cw-back { position: absolute; left: 50%; bottom: 5%; min-height: 44px; min-width: 76px; padding: 0 .8rem; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--tx-2); font: 400 max(.68rem, var(--fs-min))/1 var(--display); letter-spacing: .14em; transform: translateX(-50%); }
-@media (min-width: 700px) {
-  .lgx-code, .lgx-foot { transition: opacity .34s var(--ease), visibility 0s; }
-  .is-wheel :is(.lgx-code:not(.in-ring), .lgx-foot) { opacity: 0; visibility: hidden; animation: none; }
-}
-/* phones: the big ring is the front itself, screen width minus margins, always whole; the invite code gets a small ring under it */
-@media (max-width: 699px) {
-  .lgx { padding-top: 16px; padding-bottom: 6rem; }
-  .lgx-front { width: min(calc(100vw - 32px), 440px); aspect-ratio: 1; }
+.lgx-ring ~ :is(.lgx-err, .lgx-why, .lgx-foot) { margin: 1rem 0 0; padding: .2rem .7rem; max-width: 46ch; line-height: 1.5; background: rgba(17, 17, 19, .8); box-shadow: 0 0 10px 6px rgba(17, 17, 19, .8); }
+.lgx-foot { color: #8f8a82; }
+@media (max-width: 720px) {   /* the tab bar is at the bottom of the screen here */
+  body[data-tab="leagues"] { padding-bottom: 0; }   /* .lgx leaves its own room for the tab bar, so the page has nothing to scroll */
+  .lgx { --bar: calc(66px + env(safe-area-inset-bottom)); padding: 1rem var(--edge) calc(1rem + var(--bar)); }
   .lgx-title { font-size: clamp(1.15rem, 5.6vw, 1.5rem); margin-bottom: .9rem; }
   .lgx-target { margin-bottom: 1.5rem; }
-  .lgx-col > .lgx-err, .lgx-col > .lgx-why { margin: 1.4rem 0 .3rem; background: rgba(17, 17, 19, .86); box-shadow: 0 0 14px 12px rgba(17, 17, 19, .86); }
-  .lgx .lgx-code { width: 220px; height: 220px; margin: 1.1rem 0 0; align-content: center; box-sizing: border-box; padding: 0 12px; }
-  .lgx-foot { margin-top: 1rem; }
   .cw-more { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .lgx-front, .lgx-wheel, .lgx-wheel.is-open { transform: none; transition-duration: .2s; transition-delay: 0s; } .cw-slot.hit::after { content: none; } }
+@media (prefers-reduced-motion: reduce) { .lgx-face, .lgx-face.is-on { transition-duration: .15s; transition-delay: 0s; } .cw-slot.hit::after { content: none; } }

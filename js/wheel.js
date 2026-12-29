@@ -2,7 +2,7 @@
  * The list really scrolls (so phones give it their own momentum, and it snaps), and every frame each row is bent onto
  * the drum by where it sits. The dial around it turns with the drum. Markup: campaignWheel() in app.js.
  * VaultWheel.attach(el, { at, onSettle(id) })   after every render
- * VaultWheel.roll()   the drum spins in, like a counter landing on its number */
+ * VaultWheel.roll(ms)   after ms, the drum spins in, like a counter landing on its number */
 (function (root, make) {
   const api = make(root);
   if (typeof module === 'object' && module.exports) module.exports = api; else root.VaultWheel = api;
@@ -47,14 +47,14 @@
     const i = near(); W.moving = false; paint();
     if (i === W.at && !force) return;
     W.at = i; W.onSettle(W.rows[i].dataset.id);
-    if (!W.el.classList.contains('is-open')) return;
+    if (!W.el.classList.contains('is-on')) return;
     W.slot.classList.remove('hit'); void W.slot.offsetWidth; W.slot.classList.add('hit');
   }
   function onScroll() {
     if (!W) return;
     const now = performance.now(), p = pos(), v = Math.abs(p - W.lastP) / Math.max(1, now - W.lastT) * 1000; W.lastP = p; W.lastT = now;
     if (Math.abs(p - Math.round(p)) > 0.04) W.moving = true;
-    if (root.VaultFlow && W.el.classList.contains('is-open')) root.VaultFlow.boost(v / 9);
+    if (root.VaultFlow && W.el.classList.contains('is-on')) root.VaultFlow.boost(v / 9);
     if (!W.raf) W.raf = requestAnimationFrame(() => { if (W) { W.raf = 0; paint(); } });
     clearTimeout(W.rest); W.rest = setTimeout(() => settle(), 130);
   }
@@ -108,13 +108,14 @@
     if (fresh || ids !== W.ids) { W.ids = ids; const i = Math.max(0, rows.findIndex(r => r.dataset.id === opts.at)); list.scrollTop = i * ROW; W.at = i; }
     paint();
   }
-  function roll() {
+  function roll(wait) {
     if (!W) return;
     if (reduced) { settle(true); return; }
     W.spin = { x: 5, v: 0 }; W.moving = true;
-    let last = performance.now(); const me = W;
+    let last = performance.now() + (wait || 0); const me = W, run = me.run = (me.run || 0) + 1;   // waits for the fade to get going, so the spin is seen
     const go = (now) => {
-      if (W !== me) return;
+      if (W !== me || me.run !== run) return;
+      if (now < last) { requestAnimationFrame(go); return; }
       let dt = Math.min(0.05, (now - last) / 1000); last = now;
       for (; dt > 0; dt -= 0.008) W.spin = spring(W.spin, Math.min(0.008, dt));
       if (root.VaultFlow) root.VaultFlow.boost(Math.min(0.8, Math.abs(W.spin.v) / 12));
