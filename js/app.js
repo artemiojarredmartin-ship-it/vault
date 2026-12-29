@@ -2231,7 +2231,8 @@
     return ls.map(g => {
       const s = cloud.summ[g.id], m = s && s.mine, days = g.days || g.weeks * 7, day = Cloud.today(g), host = g.created_by === me();
       const state = day < 0 ? 'lobby' : day >= days ? 'done' : 'live', left = days - day - 1, place = s && s.rank ? `${nthOf(s.rank)} of ${s.n}` : '';
-      const it = { id: g.id, name: g.name, href: '#/leagues/' + g.id, joined_at: g.joined_at, starts_on: g.starts_on, state, over: state === 'done', k: m ? Atlas.score(m) : 0, slip: m ? m.slip : 0, faded: state === 'done' && day - days > LOOK_BACK, of: state === 'lobby' ? 0 : days, at1: state === 'lobby' ? 0 : Math.min(day + 1, days), stats: [] };
+      const c = s && s.crew, buzz = Atlas.buzz(c);
+      const it = { id: g.id, name: g.name, href: '#/leagues/' + g.id, heat: Atlas.heat(c), buzz, sparks: c && c.done ? Math.round(3 + 11 * buzz) : 0, joined_at: g.joined_at, starts_on: g.starts_on, state, over: state === 'done', k: m ? Atlas.score(m) : 0, slip: m ? m.slip : 0, faded: state === 'done' && day - days > LOOK_BACK, of: state === 'lobby' ? 0 : days, at1: state === 'lobby' ? 0 : Math.min(day + 1, days), stats: [] };
       const soon = !s ? 'Loading your days' : s.failed ? 'Your days didn’t load' : '';
       if (state === 'lobby') {
         it.line = g.starts_on ? 'Starts soon' : host ? 'You start it' : 'Waiting for host'; it.kick = 'Lobby'; it.stats = [['Length', plural(days, 'day')], ['Players', s && s.n ? String(s.n) : '–']];
@@ -2243,7 +2244,7 @@
       } else {
         it.line = `Day ${day + 1} of ${days}`; it.kick = `Day ${day + 1} of ${days}${left ? ` · ${left} to go` : ' · last day'}`;
         if (m) {
-          const due = m.all - m.done;
+          const due = it.due = m.all - m.done;
           it.stats = [['Place', place || '–'], ['Streak', plural(m.streak, 'day')], ['Today', `${m.done} of ${m.all}`]];
           it.next = due > 0 ? `Prove ${due}${m.done ? ' more' : ''} ${due === 1 ? 'habit' : 'habits'} today.` : 'Today is done. Back tomorrow.';
           if (m.slip > 0.34) it.warn = `Slipping: ${Math.round(m.slip * 100)}% of your last ${plural(Math.min(3, m.played), 'day')} was missed.`;
@@ -2252,6 +2253,16 @@
       it.say = [it.next, it.warn].filter(Boolean).join(' ');
       return it;
     });
+  }
+  // The Inner Circle, the sample campaign, is land on everyone's map. Its size, heat and sparks come from its made-up players
+  // by the same rules as yours. It's worked out again only when one of them posts.
+  let hubWas = null;
+  function innerCircle() {
+    const d = exampleLeague(), key = d.entries.length + '|' + new Date().toDateString(); if (hubWas && hubWas.key === key) return hubWas.it;
+    const day = Cloud.today(d.league), v = League.tableFromCloud(d, day, 'u1'), c = Atlas.crew(v), buzz = Atlas.buzz(c), g = v.group ? v.group.cur : 0, days = d.league.days;
+    const it = { id: EXAMPLE_ID, name: d.league.name, href: '#/leagues/' + EXAMPLE_ID, sample: true, state: 'live', k: 0, crew: c, heat: Atlas.heat(c), buzz, sparks: Math.round(6 + 26 * buzz), line: `Sample · ${c.n} players`, kick: 'Sample · made-up players', of: days, at1: Math.min(day + 1, days),
+      stats: [['Players', String(c.n)], ['Group streak', plural(g, 'day')], ['Today', `${c.done} of ${c.all}`]], nextLabel: 'Why it glows', next: `${Math.round(c.share * 100)}% of their habits kept so far.`, say: 'Sample campaign with made-up players.' };
+    hubWas = { key, it }; return it;
   }
   // Other people's campaigns. The server only ever shows a player their own, so there are none to draw. The made-up ones
   // below are for looking at the design: on this computer only, with ?mapdemo in the address, and they say "Demo land".
@@ -2266,31 +2277,33 @@
     const start = `<a class="lgx-start" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a>`;
     const note = { load: '<div class="cm-note" role="status"><p class="cm-load">Finding your campaigns</p></div>',
       fail: '<div class="cm-note" role="alert"><h2>Can’t reach your campaigns</h2><p>They’re safe on the server. Check your connection, then try again.</p><button type="button" class="lgx-start" data-action="cm-retry">Try again</button></div>',
-      none: `<div class="cm-note"><h2>Your map is empty</h2><p>Every campaign you join becomes a mountain here. It grows as you keep your days.</p>${start}</div>` }[mode] || '';
+      none: `<div class="cm-note"><h2>Your first mountain goes next to it</h2><p>The Inner Circle is a sample with made-up players. Tap it to look inside. Yours grows, and turns gold, as your group keeps its days.</p>${start}</div>` }[mode] || '';
     return `<section class="cm cm-is-${mode}">
       <header class="cm-top"><div><h1>My campaigns</h1><p class="cm-target">${mode === 'load' ? 'Loading' : mode === 'fail' ? 'Not connected' : count || 'No campaigns yet'}</p></div>
         ${mode === 'ok' ? `<div class="cm-view" role="group" aria-label="Show as">${tab(!list, 'map', 'Map')}${tab(list, 'list', 'List')}</div>` : ''}</header>
-      ${list ? campaignList(items) : `<div class="cm-box"><div class="cm-map" id="cm-map" data-keep role="group" aria-label="Map of your campaigns"></div>${note}</div>`}
+      ${list ? campaignList(items) : `<div class="cm-box"><div class="cm-map" id="cm-map" data-keep role="group" aria-label="Map of your campaigns"></div>${mode === 'none' ? '' : note}</div>${mode === 'none' ? note : ''}`}
       ${mode === 'ok' && !list ? CM_KEY : ''}
       ${!list && items.length > Atlas.CAP ? `<p class="cm-more">The map shows ${Atlas.CAP} of your ${items.length} campaigns. The list has them all.</p>` : ''}
       ${ui.cmCode ? `<form class="cm-acts cm-code" data-form="cloud-code"><label for="join-code">Invite code or link</label>
           <div class="cm-code-row"><input id="join-code" name="code" maxlength="60" placeholder="______" enterkeyhint="go" aria-describedby="join-code-err" autocapitalize="characters" autocomplete="off" spellcheck="false" required><button type="submit" class="lgx-start">Join</button></div>
           <button type="button" class="cm-link" data-action="cm-code">Cancel</button><p class="lgx-code-err" id="join-code-err" role="alert"></p></form>`
-        : `<div class="cm-acts">${mode === 'none' ? '' : start}<div class="cm-links"><button type="button" class="cm-link" data-action="cm-code">Have an invite code?</button><a class="cm-link" href="#/leagues/${EXAMPLE_ID}">See a sample campaign</a></div></div>`}
+        : `<div class="cm-acts">${mode === 'none' ? '' : start}<div class="cm-links"><button type="button" class="cm-link" data-action="cm-code">Have an invite code?</button></div></div>`}
       ${signed ? `<p class="cm-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
     </section>`;
   }
   const CM_KEY = `<ul class="cm-key" aria-label="How to read the map">
       <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M1 20 9 6l4 6 3-4 7 12"/></svg>Higher ground: more days kept</li>
       <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M2 17Q9 2 22 7" stroke-width="2.4" stroke-linecap="round" stroke-dasharray=".1 4.6"/></svg>Trail: the order you joined</li>
+      <li><svg viewBox="0 0 24 22" class="gold" aria-hidden="true"><path d="M1 20 9 8l4 5 3-3 7 10M9 1v3M3.6 3.4l1.8 2.4M14.4 3.4l-1.8 2.4"/></svg>Gold: everyone shows up</li>
       <li><svg viewBox="0 0 24 22" class="hot" aria-hidden="true"><path d="M3 4l6 5-2 4 7 3 1 4M9 9l8-3 4 3"/></svg>Red: slipping these last days</li></ul>`;
   function campaignList(items) {
-    return `<ol class="cm-list">${items.slice().sort(Atlas.byTime).reverse().map(i => `<li class="s-${i.state}${i.slip > 0.34 ? ' slip' : ''}"><a href="${esc(i.href)}"><b>${esc(i.name)}</b><span>${esc([i.state === 'lobby' ? 'Lobby' : '', i.line, i.state === 'live' && i.stats[0] ? i.stats[0][1] : ''].filter(Boolean).join(' · '))}</span>${i.next ? `<span class="cm-l-next">${esc(i.say)}</span>` : ''}${i.of ? `<i class="cm-bar"><i style="width:${(100 * i.at1 / i.of).toFixed(1)}%"></i></i>` : ''}</a>${i.leave ? `<button type="button" class="cm-leave" data-action="lobby-leave" data-id="${esc(i.id)}" data-host="${i.leave.host ? 1 : ''}" data-n="${i.leave.n}" aria-label="Leave ${esc(i.name)}">Leave</button>` : ''}</li>`).join('')}</ol>`;
+    return `<ol class="cm-list">${items.slice().sort(Atlas.byTime).reverse().concat({ ...innerCircle(), line: 'Sample campaign · made-up players', next: '' }).map(i => `<li class="s-${i.state}${i.sample ? ' sample' : ''}${i.slip > 0.34 ? ' slip' : ''}"><a href="${esc(i.href)}"><b>${esc(i.name)}</b><span>${esc([i.state === 'lobby' ? 'Lobby' : '', i.line, i.state === 'live' && i.stats[0] ? i.stats[0][1] : ''].filter(Boolean).join(' · '))}</span>${i.next ? `<span class="cm-l-next">${esc(i.say)}</span>` : ''}${i.of ? `<i class="cm-bar"><i style="width:${(100 * i.at1 / i.of).toFixed(1)}%"></i></i>` : ''}</a>${i.leave ? `<button type="button" class="cm-leave" data-action="lobby-leave" data-id="${esc(i.id)}" data-host="${i.leave.host ? 1 : ''}" data-n="${i.leave.n}" aria-label="Leave ${esc(i.name)}">Leave</button>` : ''}</li>`).join('')}</ol>`;
   }
   function attachMap() {
     const el = ui.tab === 'leagues' ? app.querySelector('#cm-map') : null; if (!el) { window.VaultMap.attach(null); return; }
     const ls = (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues) || [];
-    window.VaultMap.attach(el, { items: Atlas.shown(mapItems(ls)), outside: outsideLand() });
+    // the sample waits until we know what you have, so the map arrives once and in order
+    window.VaultMap.attach(el, { items: Atlas.shown(mapItems(ls)), hub: app.querySelector('.cm-is-ok, .cm-is-none') ? innerCircle() : null, outside: outsideLand() });
   }
   // the invite code box takes the place of the buttons. On a phone the keyboard waits for a tap on it
   function cmCode(on, byKey) {
@@ -2303,7 +2316,7 @@
   function summaryOf(d) {
     const myId = me(), day = Cloud.today(d.league), v = League.tableFromCloud(d, day, myId); let rank = null;
     if (d.league.starts_on) rank = (d.league.rules === 2 ? v.rows : League.standings(League.fromCloud(d, day, myId))).findIndex(r => r.id === myId) + 1;
-    return { day, n: d.members.length, rank, mine: Atlas.standing(v, myId) };
+    return { day, n: d.members.length, rank, mine: Atlas.standing(v, myId), crew: Atlas.crew(v) };
   }
   async function loadSummaries() {
     const need = (cloud.leagues || []).filter(g => (!cloud.summ[g.id] || cloud.summ[g.id].day !== Cloud.today(g)) && !cloud.summLoading[g.id]);
