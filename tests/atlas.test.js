@@ -69,3 +69,10 @@ test('standing: read from a real campaign, day by day', () => {
   const lobby = A.standing(League.tableFromCloud({ ...data, league: { ...data.league, starts_on: null } }, -1, 'me'), 'me'); assert.equal(lobby.state, 'lobby'); assert.equal(A.score(lobby), 0);
   const end = A.standing(League.tableFromCloud(data, 12, 'me'), 'me'); assert.equal(end.state, 'done'); assert.equal(end.played, 10); assert.equal(end.slip, 0);
 });
+
+test('the map draws with the same dot as the figure on the home page', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), halo = read('halo.js');
+  const size = /^\s*size: ([\d.]+),/m.exec(halo)[1], soft = /smoothstep\(([\d.]+), ([\d.]+), d\)/.exec(halo.slice(halo.indexOf('const dotFrag')));
+  const map = read('terrain.js');
+  assert.ok(map.includes(`DOT = ${size}`), 'dot size ' + size); assert.ok(map.includes(`smoothstep(${soft[1]}, ${soft[2]}, `), 'dot edge');
+});
