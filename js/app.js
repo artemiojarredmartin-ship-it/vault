@@ -1151,9 +1151,9 @@
 
   async function cloudBoot() {
     if (cloud.ready || cloud.booting) return;
-    cloud.booting = true;
+    cloud.booting = true; cloud.failed = false;
     try { if (Cloud.available()) { await Cloud.restore(); if (Cloud.profile()) cloud.leagues = await Cloud.myLeagues(); } }
-    catch (err) { toast(err.message, 'lock'); }
+    catch (err) { cloud.failed = true; if (ui.tab !== 'leagues') toast(plainErr(err), 'lock'); }   // My campaigns says it on the map
     cloud.ready = true; cloud.booting = false;
     if (cloud.joinCode) loadPreview();
     render();
@@ -1205,7 +1205,7 @@
     try {
       const d = await Cloud.load(id);
       if (cloud.current !== id) return;
-      cloud.data = d; cloud.loadErr = null;
+      cloud.data = d; cloud.loadErr = null; cloud.summ[id] = summaryOf(d);   // so the map is up to date when you go back to it
       notifyNew(d);
       const need = d.entries.map(e => e.photo_path).filter(p => p && !cloud.photos[p]);
       if (need.length) Object.assign(cloud.photos, await Cloud.photoUrls(need));
@@ -1721,9 +1721,7 @@
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
     exampleTick();
-    if (ui.tab === 'leagues') { fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
-    else window.VaultFlow.detach();
-    fitWheel();
+    attachMap();
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
@@ -1966,7 +1964,7 @@
       else if (!ui.cf || ui.cf.edit !== r.edit) { history.replaceState(null, '', '#/leagues/' + r.edit); applyRoute(); return; }   // opened cold: the lobby loads first
     } else if (r.tab === 'create' && (!ui.cf || ui.cf.edit)) { ui.cf = ui.cfDraft || cf0(); ui.cfDraft = null; }
     if (r.tab !== 'settings') ui.stgOpen = null;   // every visit to Settings starts with the sections closed
-    if (r.tab !== 'leagues' && ui.lgFace === 'code') ui.lgFace = 'front';   // done with the code: start fresh next time
+    if (r.tab !== 'leagues') { ui.cmCode = false; for (const id in cloud.summ) if (cloud.summ[id].failed) delete cloud.summ[id]; }   // done with the code; what didn't load gets another try next time
     if (r.tab !== 'room' && cloud.current) { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; }
     document.body.dataset.tab = ui.tab;
     const lit = ui.tab === 'bets' || ui.tab === 'prove' ? 'today' : ['leagues', 'create', 'room', 'join'].includes(ui.tab) ? 'leagues' : ui.tab;
@@ -2224,109 +2222,99 @@
   window.addEventListener('avatar-ready', () => { if (app.querySelector('.bp-fig')) attachPick(); else if (ui.tab === 'avatar') attachAvatar(); });
 
   // ---------- My Leagues ----------
-  // One ring, three faces: the front, the campaign wheel, the invite code. The lines of light around it are drawn live (js/flow.js).
-  const LGX_FLOW = '<div class="lgx-flow" data-keep aria-hidden="true"></div>';
+  // A map of your campaigns (v3.63). Rules: js/atlas.js, ground: js/terrain.js, moving around and the card: js/map.js.
+  // Everything on it comes from what Cloud.load already returns. Nothing is stored and nothing new is asked of the server.
+  const Atlas = window.VaultAtlas;
+  const nthOf = (x) => x + (x % 10 === 1 && x % 100 !== 11 ? 'st' : x % 10 === 2 && x % 100 !== 12 ? 'nd' : x % 10 === 3 && x % 100 !== 13 ? 'rd' : 'th');
+  const LOOK_BACK = 30;   // days after the end when a finished campaign's land goes grey
+  function mapItems(ls) {
+    return ls.map(g => {
+      const s = cloud.summ[g.id], m = s && s.mine, days = g.days || g.weeks * 7, day = Cloud.today(g), host = g.created_by === me();
+      const state = day < 0 ? 'lobby' : day >= days ? 'done' : 'live', left = days - day - 1, place = s && s.rank ? `${nthOf(s.rank)} of ${s.n}` : '';
+      const it = { id: g.id, name: g.name, href: '#/leagues/' + g.id, joined_at: g.joined_at, starts_on: g.starts_on, state, over: state === 'done', k: m ? Atlas.score(m) : 0, slip: m ? m.slip : 0, faded: state === 'done' && day - days > LOOK_BACK, of: state === 'lobby' ? 0 : days, at1: state === 'lobby' ? 0 : Math.min(day + 1, days), stats: [] };
+      const soon = !s ? 'Loading your days' : s.failed ? 'Your days didn’t load' : '';
+      if (state === 'lobby') {
+        it.line = g.starts_on ? 'Starts soon' : host ? 'You start it' : 'Waiting for host'; it.kick = 'Lobby'; it.stats = [['Length', plural(days, 'day')], ['Players', s && s.n ? String(s.n) : '–']];
+        it.next = g.starts_on ? 'It starts on its own.' : host ? 'Start it when everyone is in.' : 'The host starts it.';
+        if (!g.starts_on) it.leave = { host, n: s ? s.n : '' };
+      } else if (state === 'done') {
+        it.line = place ? `Finished ${place}` : 'Finished'; it.kick = `Finished · ${plural(days, 'day')}`; it.next = soon || 'See how it ended.';
+        if (m) it.stats = [['Place', place || '–'], ['Best streak', plural(m.best, 'day')], ['Days kept', `${Math.round(m.past)} of ${days}`]];
+      } else {
+        it.line = `Day ${day + 1} of ${days}`; it.kick = `Day ${day + 1} of ${days}${left ? ` · ${left} to go` : ' · last day'}`;
+        if (m) {
+          const due = m.all - m.done;
+          it.stats = [['Place', place || '–'], ['Streak', plural(m.streak, 'day')], ['Today', `${m.done} of ${m.all}`]];
+          it.next = due > 0 ? `Prove ${due}${m.done ? ' more' : ''} ${due === 1 ? 'habit' : 'habits'} today.` : 'Today is done. Back tomorrow.';
+          if (m.slip > 0.34) it.warn = `Slipping: ${Math.round(m.slip * 100)}% of your last ${plural(Math.min(3, m.played), 'day')} was missed.`;
+        } else it.next = soon;
+      }
+      it.say = [it.next, it.warn].filter(Boolean).join(' ');
+      return it;
+    });
+  }
+  // Other people's campaigns. The server only ever shows a player their own, so there are none to draw. The made-up ones
+  // below are for looking at the design: on this computer only, with ?mapdemo in the address, and they say "Demo land".
+  const outsideLand = () => /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]mapdemo\b/.test(location.search) ? ['demo-a', 'demo-b', 'demo-c', 'demo-d'].map(id => ({ id, name: 'Private campaign', demo: true })) : [];
+
   function leaguesView() {
     cloudBoot();
-    const signed = cloud.ready && Cloud.available() && Cloud.profile();
-    const ls = (signed && cloud.leagues) || [];
-    const live = ls.filter(g => g.starts_on).length, lobby = ls.length - live;
-    const target = !cloud.ready ? 'Loading campaigns' : [live ? `${live} active` : lobby ? '' : 'No campaigns yet', lobby ? `${lobby} in lobby` : ''].filter(Boolean).join(' · ');
-    if (!ls.length && ui.lgFace === 'wheel') ui.lgFace = 'front';
-    const face = ui.lgFace || 'front', at = (f) => `data-face="${f}"${f === face ? '' : ' inert'}`, on = (f) => f === face ? ' is-on' : '';
-    const why = cloud.ready && !ls.length ? `<p class="lgx-why">How it works: friends each pick habits, prove them daily with a live photo, and last place does the forfeit.</p>` : '';
-    const err = (cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the campaign server. Check your connection and reload.</p>` : '') + why;
-    const view = !cloud.ready ? '<span class="lgx-view" style="visibility:hidden">View campaigns</span>'
-      : ls.length ? '<button type="button" class="lgx-view" data-action="lgx-view">View campaigns</button>'
-      : `<a class="lgx-view" href="#/leagues/${EXAMPLE_ID}">See a sample campaign</a>`;
-    return `<section class="lgx">
-      ${LGX_FLOW}
-      <div class="lgx-ring">
-        <div class="lgx-face lgx-front${on('front')}" ${at('front')}>
-          <h1 class="lgx-title">My campaigns</h1>
-          <p class="lgx-target"><span>${target}</span></p>
-          <a class="lgx-start" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a>
-          ${view}
-          <button type="button" class="lgx-view" data-action="lgx-code">Have an invite code?</button>
-        </div>
-        ${ls.length ? `<div class="lgx-face lgx-wheel${on('wheel')}" ${at('wheel')} role="group" aria-label="Your campaigns">${campaignWheel(ls)}</div>` : ''}
-        <form class="lgx-face lgx-code${on('code')}" data-form="cloud-code" ${at('code')}>
-          <label class="lgx-title" for="join-code">Invite code</label>
-          <div class="lgx-hint"><p class="lgx-target">Type it or paste the link</p><p class="lgx-code-err" id="join-code-err" role="alert"></p></div>
-          <input id="join-code" name="code" maxlength="60" placeholder="______" enterkeyhint="go" aria-describedby="join-code-err" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
-          <button type="submit" class="lgx-start">Join</button>
-          ${LGX_BACK}
-        </form>
-      </div>${err}
-      ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
+    const signed = cloud.ready && Cloud.available() && Cloud.profile(), ls = (signed && cloud.leagues) || [];
+    const mode = !cloud.ready ? 'load' : !Cloud.available() || (!cloud.leagues && (signed || cloud.failed)) ? 'fail' : ls.length ? 'ok' : 'none', items = mode === 'ok' ? mapItems(ls) : [];
+    const n = (k) => items.filter(i => i.state === k).length, count = [n('live') && `${n('live')} running`, n('lobby') && `${n('lobby')} in lobby`, n('done') && `${n('done')} finished`].filter(Boolean).join(' · ');
+    const list = mode === 'ok' && ui.cmList, tab = (on, k, label) => `<button type="button" data-action="cm-view" data-to="${k}" aria-pressed="${!!on}">${label}</button>`;
+    const start = `<a class="lgx-start" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a>`;
+    const note = { load: '<div class="cm-note" role="status"><p class="cm-load">Finding your campaigns</p></div>',
+      fail: '<div class="cm-note" role="alert"><h2>Can’t reach your campaigns</h2><p>They’re safe on the server. Check your connection, then try again.</p><button type="button" class="lgx-start" data-action="cm-retry">Try again</button></div>',
+      none: `<div class="cm-note"><h2>Your map is empty</h2><p>Every campaign you join becomes a mountain here. It grows as you keep your days.</p>${start}</div>` }[mode] || '';
+    return `<section class="cm cm-is-${mode}">
+      <header class="cm-top"><div><h1>My campaigns</h1><p class="cm-target">${mode === 'load' ? 'Loading' : mode === 'fail' ? 'Not connected' : count || 'No campaigns yet'}</p></div>
+        ${mode === 'ok' ? `<div class="cm-view" role="group" aria-label="Show as">${tab(!list, 'map', 'Map')}${tab(list, 'list', 'List')}</div>` : ''}</header>
+      ${list ? campaignList(items) : `<div class="cm-box"><div class="cm-map" id="cm-map" data-keep role="group" aria-label="Map of your campaigns"></div>${note}</div>`}
+      ${mode === 'ok' && !list ? CM_KEY : ''}
+      ${!list && items.length > Atlas.CAP ? `<p class="cm-more">The map shows ${Atlas.CAP} of your ${items.length} campaigns. The list has them all.</p>` : ''}
+      ${ui.cmCode ? `<form class="cm-acts cm-code" data-form="cloud-code"><label for="join-code">Invite code or link</label>
+          <div class="cm-code-row"><input id="join-code" name="code" maxlength="60" placeholder="______" enterkeyhint="go" aria-describedby="join-code-err" autocapitalize="characters" autocomplete="off" spellcheck="false" required><button type="submit" class="lgx-start">Join</button></div>
+          <button type="button" class="cm-link" data-action="cm-code">Cancel</button><p class="lgx-code-err" id="join-code-err" role="alert"></p></form>`
+        : `<div class="cm-acts">${mode === 'none' ? '' : start}<div class="cm-links"><button type="button" class="cm-link" data-action="cm-code">Have an invite code?</button><a class="cm-link" href="#/leagues/${EXAMPLE_ID}">See a sample campaign</a></div></div>`}
+      ${signed ? `<p class="cm-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
     </section>`;
   }
-  // The wheel (js/wheel.js): your campaigns on a drum inside the ring, with a dial that turns with it. The sample is last.
-  const CW_DIAL = (() => {
-    let t = ''; for (let i = 0; i < 120; i++) { const big = i % 10 === 0, a = i * 3 * Math.PI / 180, r0 = big ? 91.5 : 94.5, c = Math.cos(a), s = Math.sin(a); t += `<path${big ? ' class="b"' : ''} d="M${(100 + c * r0).toFixed(2)} ${(100 + s * r0).toFixed(2)}L${(100 + c * 96.5).toFixed(2)} ${(100 + s * 96.5).toFixed(2)}"/>`; }
-    return `<svg class="cw-dial" data-keep viewBox="0 0 200 200" aria-hidden="true">${t}</svg>`;
-  })();
-  const LGX_BACK = '<button type="button" class="cw-back" data-action="lgx-back"><span aria-hidden="true">‹</span> Back</button>';
-  function campaignWheel(ls) {
-    const at = Math.max(0, ls.findIndex(g => g.id === ui.lgAt));
-    return `${CW_DIAL}<i class="cw-mark" aria-hidden="true"></i>
-      <p class="cw-n" aria-hidden="true"><b class="cw-num" data-keep>${String(at + 1).padStart(2, '0')}</b><span> / ${String(ls.length).padStart(2, '0')}</span></p>
-      <div class="cw-slot" data-keep aria-hidden="true"><i></i><i></i><i></i><i></i><span class="cw-hex">${BRAND_MARK}${'<em></em>'.repeat(6)}</span></div>
-      <div class="cw-ribs" data-keep aria-hidden="true">${'<i></i>'.repeat(7)}</div>
-      <ol class="cw-list">${ls.map(wheelRow).join('')}${sampleRow()}</ol>
-      ${LGX_BACK}`;
+  const CM_KEY = `<ul class="cm-key" aria-label="How to read the map">
+      <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M1 20 9 6l4 6 3-4 7 12"/></svg>Higher ground: more days kept</li>
+      <li><svg viewBox="0 0 24 22" aria-hidden="true"><path d="M2 17Q9 2 22 7" stroke-width="2.4" stroke-linecap="round" stroke-dasharray=".1 4.6"/></svg>Trail: the order you joined</li>
+      <li><svg viewBox="0 0 24 22" class="hot" aria-hidden="true"><path d="M3 4l6 5-2 4 7 3 1 4M9 9l8-3 4 3"/></svg>Red: slipping these last days</li></ul>`;
+  function campaignList(items) {
+    return `<ol class="cm-list">${items.slice().sort(Atlas.byTime).reverse().map(i => `<li class="s-${i.state}${i.slip > 0.34 ? ' slip' : ''}"><a href="${esc(i.href)}"><b>${esc(i.name)}</b><span>${esc([i.state === 'lobby' ? 'Lobby' : '', i.line, i.state === 'live' && i.stats[0] ? i.stats[0][1] : ''].filter(Boolean).join(' · '))}</span>${i.next ? `<span class="cm-l-next">${esc(i.say)}</span>` : ''}${i.of ? `<i class="cm-bar"><i style="width:${(100 * i.at1 / i.of).toFixed(1)}%"></i></i>` : ''}</a>${i.leave ? `<button type="button" class="cm-leave" data-action="lobby-leave" data-id="${esc(i.id)}" data-host="${i.leave.host ? 1 : ''}" data-n="${i.leave.n}" aria-label="Leave ${esc(i.name)}">Leave</button>` : ''}</li>`).join('')}</ol>`;
   }
-  // Fade from one face to another. Only classes change, no render: the phone has nothing else to do while it fades.
-  function showFace(face, byKey) {
-    const was = ui.lgFace || 'front'; ui.lgFace = face;
-    app.querySelectorAll('.lgx-face').forEach(f => { const on = f.dataset.face === face; f.classList.toggle('is-on', on); f.inert = !on; });
-    if (face === 'wheel') { window.VaultWheel.roll(180); if (byKey) window.VaultWheel.focus(); }
-    // on a phone the keyboard waits for a tap on the box, so it never slides up in the middle of the fade
-    else if (face === 'code') { if (byKey || matchMedia('(hover: hover) and (pointer: fine)').matches) app.querySelector('#join-code').focus({ preventScroll: true }); }
-    else if (byKey) { const b = app.querySelector(`.lgx-view[data-action="lgx-${was === 'code' ? 'code' : 'view'}"]`); if (b) b.focus({ preventScroll: true }); }
+  function attachMap() {
+    const el = ui.tab === 'leagues' ? app.querySelector('#cm-map') : null; if (!el) { window.VaultMap.attach(null); return; }
+    const ls = (cloud.ready && Cloud.available() && Cloud.profile() && cloud.leagues) || [];
+    window.VaultMap.attach(el, { items: Atlas.shown(mapItems(ls)), outside: outsideLand() });
   }
-  // the light bends around the ring wherever the css put it. From the layout, not the drawn box, so nothing that is fading moves it
-  function fitFlow() {
-    const box = app.querySelector('.lgx'), ring = app.querySelector('.lgx-ring'); if (!ring) return;
-    const c = { x: ring.offsetWidth / 2, y: ring.offsetHeight / 2, r: ring.offsetWidth / 2 };
-    for (let n = ring; n && n !== box; n = n.offsetParent) { c.x += n.offsetLeft; c.y += n.offsetTop; }
-    window.VaultFlow.attach(app.querySelector('.lgx-flow'), { rings: [c] });
+  // the invite code box takes the place of the buttons. On a phone the keyboard waits for a tap on it
+  function cmCode(on, byKey) {
+    ui.cmCode = on; ui.noStagger = true; if (window.VaultMap) window.VaultMap.clear(); render();
+    const f = on ? app.querySelector('#join-code') : app.querySelector('.cm-links .cm-link');
+    if (f && (byKey || (on && matchMedia('(hover: hover) and (pointer: fine)').matches))) f.focus({ preventScroll: true });
+    if (f && on) f.closest('form').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
-  const fitWheel = () => window.VaultWheel.attach(ui.tab === 'leagues' && app.querySelector('.lgx-wheel'), { at: ui.lgAt, onSettle: (id) => { ui.lgAt = id; } });
-  addEventListener('resize', () => { if (ui.tab === 'leagues') { fitFlow(); fitWheel(); } });
-  function wheelRow(g) {
-    const s = cloud.summ[g.id], days = g.days || g.weeks * 7, day = Cloud.today(g);
-    const line = !g.starts_on ? (g.created_by === me() ? 'Lobby · you start it' : 'Waiting for host') : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}${s && s.rank ? ` · #${s.rank} of ${s.n}` : ''}`;
-    const tail = !s ? '' : s.chips != null ? `${fmtCredits(s.chips)} credits${s.streak > 1 ? `<span class="cw-more"> · ${s.streak}-day group streak</span>` : ''}` : s.n ? plural(s.n, 'player') : '';
-    const leave = !g.starts_on ? `<button type="button" class="cw-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
-    return wheelItem(g.id, g.name, line, tail, leave);
-  }
-  function wheelItem(id, name, line, tail, after, sample) {
-    return `<li class="cw-i" data-id="${esc(id)}"${sample ? ' data-sample' : ''}><div class="cw-b" data-keep-style><a class="cw-a" href="#/leagues/${esc(id)}" draggable="false"><span class="cw-name${name.length > 15 ? ' long' : ''}">${esc(name)}</span><span class="cw-line">${line}</span><span class="cw-line cw-tail">${tail}</span></a>${after || ''}</div></li>`;
+  // what My campaigns needs to know about one campaign, from what Cloud.load returned
+  function summaryOf(d) {
+    const myId = me(), day = Cloud.today(d.league), v = League.tableFromCloud(d, day, myId); let rank = null;
+    if (d.league.starts_on) rank = (d.league.rules === 2 ? v.rows : League.standings(League.fromCloud(d, day, myId))).findIndex(r => r.id === myId) + 1;
+    return { day, n: d.members.length, rank, mine: Atlas.standing(v, myId) };
   }
   async function loadSummaries() {
-    const ls = cloud.leagues || [];
-    const need = ls.filter(g => !cloud.summ[g.id] && !cloud.summLoading[g.id]);
+    const need = (cloud.leagues || []).filter(g => (!cloud.summ[g.id] || cloud.summ[g.id].day !== Cloud.today(g)) && !cloud.summLoading[g.id]);
     if (!need.length) return;
-    need.forEach(g => { cloud.summLoading[g.id] = true; });
     await Promise.all(need.map(async g => {
-      try {
-        const d = await Cloud.load(g.id), myId = me();
-        const members = d.members.map(m => ({ id: m.user_id, name: (m.profile && m.profile.name) || 'Player', color: (m.profile && m.profile.color) || '#888' }));
-        let chips = null, rank = null, streak = 0;
-        if (d.league.starts_on) {
-          if (d.league.rules === 2) {
-            const v = League.tableFromCloud(d, Cloud.today(d.league), myId);
-            chips = v.chips[myId]; rank = v.rows.findIndex(r => r.id === myId) + 1; streak = v.group ? v.group.cur : 0;
-          } else {
-            const v = League.fromCloud(d, Cloud.today(d.league), myId);
-            chips = League.chipsLeft(v, myId); rank = League.standings(v).findIndex(r => r.id === myId) + 1;
-          }
-        }
-        cloud.summ[g.id] = { members, chips, rank, streak, n: members.length };
-      } catch (e) { cloud.summ[g.id] = { members: [], chips: null, rank: null, n: 0 }; }
+      cloud.summLoading[g.id] = true;
+      try { cloud.summ[g.id] = summaryOf(await Cloud.load(g.id)); }
+      catch (e) { console.warn(e); cloud.summ[g.id] = { day: Cloud.today(g), n: 0, rank: null, mine: null, failed: true }; }
+      cloud.summLoading[g.id] = false;
     }));
-    if (ui.tab === 'leagues') render();
+    if (ui.tab === 'leagues') { ui.noStagger = true; render(); }
   }
 
   // ---------- create flow ----------
@@ -3324,7 +3312,6 @@
     }
     ui.noStagger = true; render();
   }
-  const sampleRow = () => wheelItem(EXAMPLE_ID, exampleLeague().league.name, 'Sample campaign', 'Tap to look around', '', true);
 
 
   function lobbyView(v, d, nameOf) {
@@ -3819,9 +3806,9 @@
       case 'cl-copy': navigator.clipboard.writeText(btn.dataset.url).then(() => toast('Link copied', 'win'), () => toast(btn.dataset.url)); break;
       case 'cl-start': cloudDo(() => Cloud.startLeague(cloud.current), 'Season on! Day 1 starts now.').then(r => { if (r) { Sfx.stake(); refreshLeague(); } }); break;
       case 'lobby-repick': { const m = cloud.data && cloud.data.members.find(x => x.user_id === me()); ui.jp = null; ui.jpSeed = { code: btn.dataset.code, habits: pickedFrom(m ? m.habits : []) }; go('#/join/' + btn.dataset.code); break; }
-      case 'lgx-view': showFace('wheel', !e.detail); break;
-      case 'lgx-code': showFace('code', !e.detail); break;
-      case 'lgx-back': showFace('front', !e.detail); break;
+      case 'cm-view': ui.cmList = btn.dataset.to === 'list'; ui.noStagger = true; render(); break;
+      case 'cm-code': cmCode(!ui.cmCode, !e.detail); break;
+      case 'cm-retry': if (!Cloud.available()) { location.reload(); break; } cloud.ready = false; ui.noStagger = true; render(); break;
       case 'lobby-leave': {
         const id = btn.dataset.id, host = !!btn.dataset.host, n = Number(btn.dataset.n) || 0;
         const msg = n === 1 ? 'Leave this lobby? You are the only one in it, so it will be removed.'
@@ -4005,7 +3992,8 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && ui.tab === 'leagues' && (ui.lgFace || 'front') !== 'front' && !ui.sheet) { showFace('front', true); return; }
+    if (e.key === 'Escape' && ui.tab === 'leagues' && !ui.sheet && window.VaultMap.clear()) return;
+    if (e.key === 'Escape' && ui.tab === 'leagues' && ui.cmCode && !ui.sheet) { cmCode(false, true); return; }
     if (e.key === 'Escape' && ui.sheet) { ui.sheet = null; Camera.stop(); render(); return; }
     if (e.key === 'Escape' && ui.cf && ui.cf.confirmNone) { ui.cf.confirmNone = false; ui.cf.pick.none = false; render(); return; }
     if (e.key === 'Escape') { const st = ui.tab === 'join' ? ui.jp : ui.tab === 'create' ? ui.cf : null; if (st && st.openCat) { st.openCat = null; render(); } }
