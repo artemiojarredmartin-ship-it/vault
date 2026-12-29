@@ -70,6 +70,32 @@ test('standing: read from a real campaign, day by day', () => {
   const end = A.standing(League.tableFromCloud(data, 12, 'me'), 'me'); assert.equal(end.state, 'done'); assert.equal(end.played, 10); assert.equal(end.slip, 0);
 });
 
+// n players, d finished days, each keeping this share of 2 habits; today: how many of them have proved both
+const group = (n, d, share, today, days = 28) => {
+  const habits = [{ id: 'a', title: 'Gym' }, { id: 'b', title: 'Read' }], start = '2026-03-01', u = (i) => 'p' + i;
+  const entries = []; const put = (i, h, day) => entries.push({ id: [i, h, day].join('-'), kind: 'proof', user_id: u(i), habit_id: h, day, created_at: new Date(Date.parse(start) + day * 864e5 + 5e7).toISOString() });
+  for (let i = 0; i < n; i++) { for (let k = 0; k < d; k++) for (const h of ['a', 'b']) if ((k * 7 + i * 3 + (h === 'b' ? 5 : 0)) % 10 < share * 10) put(i, h, k); if (i < today) { put(i, 'a', d); put(i, 'b', d); } }
+  return A.crew(League.tableFromCloud({ league: { id: id(1), name: 'x', days, starts_on: start, rules: 2, habit_count: 2 }, votes: [], reactions: [], entries, members: Array.from({ length: n }, (_, i) => ({ user_id: u(i), joined_at: '2026-02-01', habits })) }, d, 'p0'));
+};
+test('heat: more people, more days and fewer misses make land hotter', () => {
+  const h = (...a) => A.heat(group(...a));
+  assert.equal(A.heat(null), 0); assert.equal(h(6, 0, 1, 0), 0);
+  assert.ok(h(8, 13, 1, 0) > h(4, 13, 1, 0)); assert.ok(h(6, 13, 1, 0) > h(6, 5, 1, 0)); assert.ok(h(6, 13, 1, 0) > h(6, 13, 0.5, 0) * 1.5); assert.ok(h(20, 27, 1, 0) <= 1);
+  assert.ok(h(6, 10, 1, 0, 10) < h(6, 10, 1, 0) / 2);   // over: it cools
+});
+test('buzz: the share of the group\'s habits proved today', () => {
+  assert.equal(A.buzz(group(4, 3, 1, 0)), 0); assert.equal(A.buzz(group(4, 3, 1, 1)), 0.25); assert.equal(A.buzz(group(4, 3, 1, 4)), 1); assert.equal(A.buzz(group(4, 10, 1, 0, 10)), 0);
+});
+test('the Inner Circle: a summit per player, never touching yours, always in the same place', () => {
+  const D = require('../js/demo.js'), d = D.build().data, c = A.crew(League.tableFromCloud(d, D.TODAY, 'u1')), h = A.hub(D.ID, c);
+  assert.equal(h.parts.length, 2 + d.members.length); assert.deepEqual(A.hub(D.ID, c), h);
+  assert.ok(A.heat(c) > 0.6, String(A.heat(c))); assert.ok(A.buzz(c) > 0.4);
+  assert.ok(Math.abs(h.parts[0].h + h.parts[1].h - 1) < 1e-9);
+  for (const p of h.parts) { assert.ok(Math.hypot(p.x, p.y) + p.r <= A.HUB, 'inside its own ground'); assert.ok(p.r >= 12); }
+  for (const n of [1, 5, 24]) for (const m of A.layout(many(n))) assert.ok(Math.hypot(m.x - h.x, m.y - h.y) > A.HUB + A.R1 + 3, n + ' ' + m.id);
+  const low = A.hub(D.ID, { ...c, scores: c.scores.map(() => 0.1) }); assert.ok(h.parts[2].h > low.parts[2].h);
+});
+
 test('the map draws with the same dot as the figure on the home page', () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), halo = read('halo.js');
   const size = /^\s*size: ([\d.]+),/m.exec(halo)[1], soft = /smoothstep\(([\d.]+), ([\d.]+), d\)/.exec(halo.slice(halo.indexOf('const dotFrag')));

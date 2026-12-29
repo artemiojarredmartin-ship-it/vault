@@ -51,6 +51,30 @@
   const contours = (k) => height(k) * LINES;                  // lines from the shore to the peak
   const density = (k) => contours(k) / radius(k);             // lines per unit of distance
 
+  // ---------- everyone in it, not just you ----------
+  // heat 0..1: days' worth of habits the whole group has kept (120 = full), times the share of what was due that they kept.
+  // buzz 0..1: share of the group's habits already proved today. Heat colors the land, buzz moves it.
+  const CREW = 120;
+  function crew(v) {
+    const l = v.members.map(m => standing(v, m.id)), sum = (k) => l.reduce((a, s) => a + s[k], 0), over = l.length && l[0].state === 'done', open = l.length && l[0].state === 'live';
+    const past = sum('past'), due = sum('played'), kept = sum('kept'), done = sum('done'), all = sum('all');
+    return { n: l.length, kept, done: open ? done : 0, all: open ? all : 0, over: !!over, share: due ? clamp(past / due, 0, 1) : kept > 0 ? 1 : 0, scores: l.map(score) };
+  }
+  const heat = (c) => c ? clamp(Math.pow(c.kept / CREW, 0.8) * c.share, 0, 1) * (c.over ? 0.4 : 1) : 0;   // it cools once the campaign is over
+  const buzz = (c) => c && c.all ? clamp(c.done / c.all, 0, 1) : 0;
+
+  // The Inner Circle, the sample campaign, has a fixed place before your first campaign and off your trail. One summit in
+  // the middle on wide low ground, and one around it for each player, as high as that player's own score.
+  const HUB = 38, HUB_AT = { x: -(HUB + R1 + GAP), y: 50 };
+  function hub(id, c) {
+    const n = Math.max(1, c.scores.length), turn = hash(id, 1) * Math.PI * 2;
+    return { ...HUB_AT, r: HUB, h: 0.85 + 0.45 * heat(c), seed: Math.round(hash(id, 3) * 1000) / 10,
+      parts: [{ x: 0, y: 0, r: 16, h: 0.76, seed: 11.3 }, { x: 0, y: 0, r: 37, h: 0.24, seed: 4.7 }].concat(c.scores.map((k, i) => {
+        const a = turn + (i + 0.3 * (hash(id, 20 + i) - 0.5)) / n * Math.PI * 2, d = 20.5 + 1.5 * hash(id, 40 + i);
+        return { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 12.5, h: 0.24 + 0.46 * k, seed: Math.round(hash(id, 60 + i) * 1000) / 10 };
+      })) };   // h of a part is a share of the whole; the first two add up to it
+  }
+
   // ---------- where each one sits ----------
   // Up and down comes from the id. Along the map it goes by when you joined, just far enough on that two campaigns at
   // full size could never touch. So growing never moves anything, and a new campaign never moves an old one.
@@ -94,5 +118,5 @@
     return m <= 0 ? null : m === l ? 'left' : m === r ? 'right' : m === t ? 'up' : 'down';
   }
 
-  return { H, R0, R1, P0, P1, LINES, CAP, LEAN, LIFT, hash, standing, score, radius, height, contours, density, layout, shown, outskirts, bounds, byTime, unit, project, ground, offside, clamp };
+  return { H, R0, R1, P0, P1, LINES, CAP, LEAN, LIFT, hash, standing, score, crew, heat, buzz, hub, HUB, radius, height, contours, density, layout, shown, outskirts, bounds, byTime, unit, project, ground, offside, clamp };
 });
