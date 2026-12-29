@@ -551,8 +551,12 @@
     const w = habit && Number(habit.p) >= PROOF_V ? proofWindow(habit.title) : null;
     return !w ? 'open' : minute < w.open ? 'early' : minute > w.close ? 'late' : 'open';
   }
+  // making one of these is slow and a campaign needs it once per proof, so each time zone's is kept
+  const clocks = {};
+  const clock = (tz) => new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, hourCycle: 'h23', hour: 'numeric', minute: 'numeric' });
+  const clockIn = (tz) => tz ? clocks[tz] || (clocks[tz] = clock(tz)) : clock();   // the phone's own zone can change on a trip, so that one is never kept
   function minuteOfDay(ms, tz) {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || undefined, hourCycle: 'h23', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(ms)).map(x => [x.type, Number(x.value)]));
+    const p = Object.fromEntries(clockIn(tz).formatToParts(new Date(ms)).map(x => [x.type, Number(x.value)]));
     return (p.hour % 24) * 60 + p.minute;
   }
   // The habit's own time zone (where the player picked it), then the campaign's.
