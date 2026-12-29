@@ -1692,14 +1692,9 @@
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
-    if (ui.tab === 'leagues') { fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
-    const fv = app.querySelector('.lgx-vid');
-    if (fv && fv.play) {
-      // Low Power Mode (or reduced motion) means no film: show its still picture, or iPhone draws a play button on it
-      const still = () => { if (!fv.isConnected) return; const im = new Image(); im.className = fv.className; im.style.cssText = fv.style.cssText; im.alt = ''; im.src = fv.poster; fv.replaceWith(im); requestAnimationFrame(() => { if (ui.tab === 'leagues') fitFlow(); }); };
-      fv.muted = true;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) still(); else if (fv.paused) fv.play().catch(e => { if (e && e.name === 'NotAllowedError') still(); });
-    }
+    if (ui.tab === 'leagues') { mountFlow(); fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
+    else window.VaultFlow.detach();
+    window.VaultWheel.attach(ui.tab === 'leagues' && app.querySelector('.lgx-wheel'), { at: ui.lgAt, onSettle: (id) => { ui.lgAt = id; } });
     if (ui.tab === 'leagues' && cloud.ready) loadSummaries();
     Stage.ambient({ league: 'room', leagues: 'chips', create: 'felt', join: 'felt', room: 'lounge' }[ui.tab] || 'room');
     if (!ui.noStagger) Stage.stagger(app); ui.noStagger = false;
@@ -2183,31 +2178,74 @@
   // ---------- My Leagues ----------
   // red light streaks behind My leagues (drift slowly; light travels along the main ones)
   // My leagues background: a seamless 8 s Blender render (blender/flow_scene.py) of flow lines around two rings
-  const LGX_FLOW = `<div class="lgx-flow" data-keep aria-hidden="true"><video class="lgx-vid" muted loop playsinline autoplay preload="auto" poster="assets/bg/flow-poster.jpg?v=4" disablepictureinpicture>
-    <source src="assets/bg/flow.mp4?v=4" type="video/mp4"></video></div>`;
-  const BRK = '<svg class="brk" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 9v6M9 12h6"/></svg>';
+  // Phones draw those lines live instead (js/flow.js): iPhones refuse to play film in Low Power Mode, and it is sharper.
+  const LGX_FLOW = '<div class="lgx-flow" data-keep aria-hidden="true"></div>';
+  const flowLive = () => innerWidth < 700 || Math.min(screen.width, screen.height) < 700 || ui.noFilm;
+  function mountFlow() {
+    const el = app.querySelector('.lgx-flow'); if (!el) return;
+    let v = el.querySelector('.lgx-vid');
+    if (flowLive()) { if (v) v.remove(); return; }
+    window.VaultFlow.detach();
+    if (!v) {
+      if (reducedMotion()) { v = new Image(); v.alt = ''; v.src = 'assets/bg/flow-poster.jpg?v=4'; }
+      else {
+        v = document.createElement('video');
+        Object.assign(v, { muted: true, loop: true, playsInline: true, autoplay: true, preload: 'auto', poster: 'assets/bg/flow-poster.jpg?v=4', disablePictureInPicture: true, src: 'assets/bg/flow.mp4?v=4' });
+      }
+      v.className = 'lgx-vid'; el.appendChild(v);
+    }
+    // the browser won't play it (Low Power Mode on a laptop): draw the lines live there too
+    if (v.play && v.paused) v.play().catch(e => { if (e && e.name === 'NotAllowedError' && v.isConnected) { ui.noFilm = true; mountFlow(); fitFlow(); } });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.tab === 'leagues') mountFlow(); });   // phones and laptops pause film in the background
   function leaguesView() {
     cloudBoot();
     const signed = cloud.ready && Cloud.available() && Cloud.profile();
     const ls = (signed && cloud.leagues) || [];
     const live = ls.filter(g => g.starts_on).length, lobby = ls.length - live;
     const target = !cloud.ready ? 'Loading campaigns' : [live ? `${live} active` : lobby ? '' : 'No campaigns yet', lobby ? `${lobby} in lobby` : ''].filter(Boolean).join(' · ');
-    const nodes = (cloud.ready ? ls.map(leagueCard).join('') : '<li class="lgx-n"><span class="lgx-box skeleton"></span></li>') + exampleCard();
-    const many = ls.length + 1 >= 5;   // lots of leagues: two columns of squares that scroll inside the ring, so the ring never grows
+    if (!ls.length) ui.lgWheel = false;
+    const open = !!ui.lgWheel;
     const why = cloud.ready && !ls.length ? `<p class="lgx-why">How it works: friends each pick habits, prove them daily with a live photo, and last place does the forfeit.</p>` : '';
     const err = (cloud.ready && !Cloud.available() ? `<p class="lgx-err">Can't reach the campaign server. Check your connection and reload.</p>` : '') + why;
-    return `<section class="lgx">
+    const view = !cloud.ready ? '<span class="lgx-view" style="visibility:hidden">View campaigns</span>'
+      : ls.length ? '<button type="button" class="lgx-view" data-action="lgx-view">View campaigns</button>'
+      : `<a class="lgx-view" href="#/leagues/${EXAMPLE_ID}">See a sample campaign</a>`;
+    return `<section class="lgx${open ? ' is-wheel' : ''}">
       ${LGX_FLOW}
-      <span class="lgx-tag" aria-hidden="true">LG-${String(ls.length + 1).padStart(2, '0')}</span>
+      ${ls.length ? campaignWheel(ls, open) : ''}
       <div class="lgx-col">
-        <h1 class="lgx-title">My campaigns</h1>
-        <p class="lgx-target"><span>${target}</span></p>${err}
-        ${many ? `<ol class="lgx-chain lgx-grid">${nodes}</ol><ol class="lgx-chain lgx-tail">` : `<ol class="lgx-chain">${nodes}`}
-          <li class="lgx-n lgx-new"><a class="lgx-box" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a></li>
-        </ol>
+        <div class="lgx-front"${open ? ' inert' : ''}>
+          <h1 class="lgx-title">My campaigns</h1>
+          <p class="lgx-target"><span>${target}</span></p>
+          <a class="lgx-start" href="#/leagues/new">${ICON.plus}<span>Start a campaign</span></a>
+          ${view}
+        </div>${err}
         <form data-form="cloud-code" class="lgx-code"><label for="join-code">Have an invite code?</label><input id="join-code" name="code" maxlength="60" placeholder="______" enterkeyhint="go" aria-describedby="join-code-err" autocapitalize="characters" autocomplete="off" required><button type="submit">Join</button><p class="lgx-code-err" id="join-code-err" role="alert"></p></form>
         ${signed ? `<p class="lgx-foot">Playing as ${esc(Cloud.profile().name)}</p>` : ''}
       </div></section>`;
+  }
+  // The wheel (js/wheel.js): your campaigns on a drum inside the ring, with a dial that turns with it. The sample is last.
+  const CW_DIAL = (() => {
+    let t = ''; for (let i = 0; i < 120; i++) { const big = i % 10 === 0, a = i * 3 * Math.PI / 180, r0 = big ? 91.5 : 94.5, c = Math.cos(a), s = Math.sin(a); t += `<path${big ? ' class="b"' : ''} d="M${(100 + c * r0).toFixed(2)} ${(100 + s * r0).toFixed(2)}L${(100 + c * 96.5).toFixed(2)} ${(100 + s * 96.5).toFixed(2)}"/>`; }
+    return `<svg class="cw-dial" data-keep viewBox="0 0 200 200" aria-hidden="true">${t}</svg>`;
+  })();
+  function campaignWheel(ls, open) {
+    const at = Math.max(0, ls.findIndex(g => g.id === ui.lgAt));
+    return `<div class="lgx-wheel${open ? ' is-open' : ''}" data-keep-style role="group" aria-label="Your campaigns"${open ? '' : ' inert'}>
+      ${CW_DIAL}<i class="cw-mark" aria-hidden="true"></i>
+      <p class="cw-n" aria-hidden="true"><b class="cw-num" data-keep>${String(at + 1).padStart(2, '0')}</b><span> / ${String(ls.length).padStart(2, '0')}</span></p>
+      <div class="cw-slot" data-keep aria-hidden="true"><i></i><i></i><i></i><i></i><span class="cw-hex">${BRAND_MARK}${'<em></em>'.repeat(6)}</span></div>
+      <div class="cw-ribs" data-keep aria-hidden="true">${'<i></i>'.repeat(7)}</div>
+      <ol class="cw-list">${ls.map(wheelRow).join('')}${sampleRow()}</ol>
+      <button type="button" class="cw-back" data-action="lgx-back"><span aria-hidden="true">‹</span> Back</button>
+    </div>`;
+  }
+  // open or close the wheel: the two faces of the ring fade across each other (css .is-wheel)
+  function showWheel(on, byKey) {
+    ui.lgWheel = on; ui.noStagger = true; render();
+    if (on) { window.VaultWheel.roll(); if (byKey) window.VaultWheel.focus(); }
+    else if (byKey) { const b = app.querySelector('.lgx-view'); if (b) b.focus({ preventScroll: true }); }
   }
   // Line the rendered ring up with the list: the video is placed so the big ring is centred on the content
   // and wide enough to hold it, while still covering the whole section. Ring in the render: centre (50%, 45.5%), radius 3.3/16 of the width.
@@ -2218,19 +2256,19 @@
   function fitFlow() {
     if (innerWidth < 700) return fitFlowPhone();
     const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
-    if (!box || !vid || !col) return;
+    if (!box || !col) return;
     const { fx, fy, r, ar, sx, sy, sr } = FLOW_RING;
     const K = r + (sy - fy) * ar + sr;             // big-ring top → small-ring bottom, in video widths
     col.style.paddingTop = ''; col.style.translate = ''; col.style.zoom = '';
-    vid.classList.add('lgx-vid-fit');
+    if (vid) vid.classList.add('lgx-vid-fit');
     const measure = () => {
       const B = box.getBoundingClientRect();
-      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-chain, .lgx-tail, .lgx-err, .lgx-foot')].map(e => e.getBoundingClientRect()).filter(q => q.width);
+      const rs = [...col.querySelectorAll('.lgx-title, .lgx-target, .lgx-start, .lgx-view, .lgx-err, .lgx-why, .lgx-foot')].map(e => e.getBoundingClientRect()).filter(q => q.width);
       if (code && !code.classList.contains('in-ring')) rs.push(code.getBoundingClientRect());
       const T = Math.min(...rs.map(q => q.top)) - B.top, Bo = Math.max(...rs.map(q => q.bottom)) - B.top;
       const cx = B.width / 2, cy = (T + Bo) / 2;
       const need = Math.max(...rs.flatMap(q => [[q.left, q.top], [q.right, q.top], [q.left, q.bottom], [q.right, q.bottom]]
-        .map(([x, y]) => Math.hypot(x - B.left - cx, y - B.top - cy)))) + 22;
+        .map(([x, y]) => Math.hypot(x - B.left - cx, y - B.top - cy))), 168) + 22;   // never too small for the wheel
       const halfW = Math.max(...rs.map(q => Math.max(cx - (q.left - B.left), q.right - B.left - cx)));
       return { B, cx, cy, need, halfW };
     };
@@ -2252,42 +2290,48 @@
       const z = parseFloat(col.style.zoom) || 1;
       if (Math.abs(cy - m.cy) > .5) col.style.translate = `0 ${((cy - m.cy) / z).toFixed(1)}px`;
       const left = m.cx - fx * w, top = cy - fy * h;
-      Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
+      if (vid) Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: left + 'px', top: top + 'px' });
       const X = left + sx * w, Y = top + sy * h, R = sr * w;
-      return { m, X, Y, R, ok: R >= 70 && X - R * .8 > 0 && X + R < m.cx - m.halfW - 16 };
+      return { m, X, Y, R, big: { x: m.cx, y: cy, r: r * w }, ok: R >= 70 && X - R * .8 > 0 && X + R < m.cx - m.halfW - 16 };
     };
     let g = code ? tryFit(true) : tryFit(false);
     if (!g) return;
-    if (code && !g.ok) { tryFit(false); return; }
+    if (code && !g.ok) g = tryFit(false) || g;
+    fitWheel(g.big); if (!vid) window.VaultFlow.attach(app.querySelector('.lgx-flow'), { rings: [g.big, { x: g.X, y: g.Y, r: g.R }] });
+    if (code && !code.classList.contains('in-ring')) return;
     if (code) {
       const C = col.getBoundingClientRect(), B = g.m.B, z = parseFloat(col.style.zoom) || 1;
       Object.assign(code.style, { left: (g.X - (C.left - B.left)) + 'px', top: (g.Y - (C.top - B.top)) + 'px', width: Math.min(g.R * 1.6, 220) + 'px', zoom: (1 / z).toFixed(3) });   // code's own zoom cancels the list's, so plain px
     }
   }
-  // Phones: the ring has its own place at the top (css: .lgx-col::before, screen width minus margins) and holds the
-  // title, the count and Start; the list runs below it. So the ring is always whole, whatever the list's length.
+  // Phones: the big ring is .lgx-front (css: screen width minus margins), the small one goes around the invite code.
   function fitFlowPhone() {
-    const box = app.querySelector('.lgx'), vid = app.querySelector('.lgx-vid'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
-    if (!box || !vid || !col) return;
-    col.style.paddingTop = col.style.translate = col.style.zoom = '';
-    if (code) { code.classList.remove('in-ring'); code.style.cssText = ''; }
-    const ring = parseFloat(getComputedStyle(col, '::before').height); if (!ring) return;
-    const { fx, fy, r, ar } = FLOW_RING, B = box.getBoundingClientRect(), w = ring / 2 / r, h = w * ar;
-    const cy = col.getBoundingClientRect().top - B.top + ring / 2;
-    vid.classList.remove('lgx-vid-fit');
-    Object.assign(vid.style, { width: w + 'px', height: h + 'px', left: (B.width / 2 - fx * w) + 'px', top: (cy - fy * h) + 'px' });
+    const box = app.querySelector('.lgx'), front = app.querySelector('.lgx-front'), col = app.querySelector('.lgx-col'), code = app.querySelector('.lgx-code');
+    if (!box || !front) return;
+    col.style.translate = col.style.zoom = '';
+    code.classList.remove('in-ring'); code.style.cssText = '';
+    // from the layout, not the drawn box: both slide or scale while they fade, and the rings must not follow that
+    const ring = (e) => { const r = e.offsetWidth / 2; let x = r, y = e.offsetHeight / 2; for (let n = e; n && n !== box; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return { x, y, r }; };
+    const big = ring(front);
+    fitWheel(big); window.VaultFlow.attach(app.querySelector('.lgx-flow'), { rings: [big, ring(code)] });
   }
-  addEventListener('resize', () => { if (ui.tab === 'leagues') { const c = app.querySelector('.lgx-col'); if (c) { c.style.paddingTop = ''; c.style.translate = ''; c.style.zoom = ''; } const v = app.querySelector('.lgx-vid'); if (v) v.classList.remove('lgx-vid-fit'); fitFlow(); } });
-  function lgNode(href, name, line, extra, after) {
-    return `<li class="lgx-n"><a class="lgx-box" href="${href}"><span class="lgx-name">${esc(name)}</span><span class="lgx-line">${line}</span>${extra || ''}</a>${after || ''}</li>`;
+  // the wheel fills the big ring exactly
+  function fitWheel(c) {
+    const w = app.querySelector('.lgx-wheel'); if (!w) return;
+    const d = Math.round(c.r * 2) + 'px'; if (w.style.width === d && w.style.left === (c.x - c.r) + 'px' && w.style.top === (c.y - c.r) + 'px') return;
+    Object.assign(w.style, { width: d, height: d, left: (c.x - c.r) + 'px', top: (c.y - c.r) + 'px' });
+    window.VaultWheel.attach(w, { at: ui.lgAt, onSettle: (id) => { ui.lgAt = id; } });
   }
-  function leagueCard(g) {
-    const s = cloud.summ[g.id];
-    const days = g.days || g.weeks * 7, day = Cloud.today(g);
-    const status = !g.starts_on ? (g.created_by === me() ? 'Lobby · you start it' : 'Lobby · waiting for host') : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}`;
-    const tail = (s && s.chips != null ? ` · ${s.rank ? `#${s.rank} of ${s.n}` : ''} · ${fmtCredits(s.chips)} credits` : s ? ` · ${plural(s.n, 'player')}` : '') + (s && s.streak > 1 ? ` · ${s.streak}-day group streak` : '');
-    const leave = !g.starts_on ? `<button class="lgx-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
-    return lgNode(`#/leagues/${g.id}`, g.name, status + tail, '', leave);
+  addEventListener('resize', () => { if (ui.tab === 'leagues') { mountFlow(); fitFlow(); } });
+  function wheelRow(g) {
+    const s = cloud.summ[g.id], days = g.days || g.weeks * 7, day = Cloud.today(g);
+    const line = !g.starts_on ? (g.created_by === me() ? 'Lobby · you start it' : 'Waiting for host') : day >= days ? `Final · day ${days} / ${days}` : `Day ${day + 1} / ${days}${s && s.rank ? ` · #${s.rank} of ${s.n}` : ''}`;
+    const tail = !s ? '' : s.chips != null ? `${fmtCredits(s.chips)} credits${s.streak > 1 ? `<span class="cw-more"> · ${s.streak}-day group streak</span>` : ''}` : s.n ? plural(s.n, 'player') : '';
+    const leave = !g.starts_on ? `<button type="button" class="cw-leave" data-action="lobby-leave" data-id="${esc(g.id)}" data-host="${g.created_by === me() ? 1 : ''}" data-n="${s ? s.n : ''}" aria-label="Leave ${esc(g.name)}">Leave</button>` : '';
+    return wheelItem(g.id, g.name, line, tail, leave);
+  }
+  function wheelItem(id, name, line, tail, after, sample) {
+    return `<li class="cw-i" data-id="${esc(id)}"${sample ? ' data-sample' : ''}><div class="cw-b" data-keep-style><a class="cw-a" href="#/leagues/${esc(id)}" draggable="false"><span class="cw-name${name.length > 15 ? ' long' : ''}">${esc(name)}</span><span class="cw-line">${line}</span><span class="cw-line cw-tail">${tail}</span></a>${after || ''}</div></li>`;
   }
   async function loadSummaries() {
     const ls = cloud.leagues || [];
@@ -3324,12 +3368,7 @@
     exampleCache = { day: new Date().toDateString(), d };
     return d;
   }
-  function exampleCard() {
-    const d = exampleLeague(), v = League.tableFromCloud(d, Cloud.today(d.league), 'u1');
-    const rank = v.rows.findIndex(x => x.id === 'u1') + 1;
-    void rank;   // the sample shows no rank or credits, so nobody mistakes it for their own campaign (v3.37)
-    return lgNode(`#/leagues/${EXAMPLE_ID}`, d.league.name, 'Sample campaign · tap to look around').replace('class="lgx-n"', 'class="lgx-n lgx-sample"');
-  }
+  const sampleRow = () => wheelItem(EXAMPLE_ID, exampleLeague().league.name, 'Sample campaign', 'Tap to look around', '', true);
 
 
   function lobbyView(v, d, nameOf) {
@@ -3818,6 +3857,8 @@
       case 'cl-copy': navigator.clipboard.writeText(btn.dataset.url).then(() => toast('Link copied', 'win'), () => toast(btn.dataset.url)); break;
       case 'cl-start': cloudDo(() => Cloud.startLeague(cloud.current), 'Season on! Day 1 starts now.').then(r => { if (r) { Sfx.stake(); refreshLeague(); } }); break;
       case 'lobby-repick': { const m = cloud.data && cloud.data.members.find(x => x.user_id === me()); ui.jp = null; ui.jpSeed = { code: btn.dataset.code, habits: pickedFrom(m ? m.habits : []) }; go('#/join/' + btn.dataset.code); break; }
+      case 'lgx-view': showWheel(true, !e.detail); break;
+      case 'lgx-back': showWheel(false, !e.detail); break;
       case 'lobby-leave': {
         const id = btn.dataset.id, host = !!btn.dataset.host, n = Number(btn.dataset.n) || 0;
         const msg = n === 1 ? 'Leave this lobby? You are the only one in it, so it will be removed.'
@@ -3995,6 +4036,7 @@
   });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ui.tab === 'leagues' && ui.lgWheel && !ui.sheet) { showWheel(false, true); return; }
     if (e.key === 'Escape' && ui.sheet) { ui.sheet = null; Camera.stop(); render(); return; }
     if (e.key === 'Escape' && ui.cf && ui.cf.confirmNone) { ui.cf.confirmNone = false; ui.cf.pick.none = false; render(); return; }
     if (e.key === 'Escape') { const st = ui.tab === 'join' ? ui.jp : ui.tab === 'create' ? ui.cf : null; if (st && st.openCat) { st.openCat = null; render(); } }
