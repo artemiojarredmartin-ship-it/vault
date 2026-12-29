@@ -429,6 +429,7 @@
   function setHeaderHeight() {
     const h = document.querySelector('.site-header'); if (!h) return;
     const hdr = h.getBoundingClientRect().height;
+    if (!hdr) return;   // the create screen hides it on short phones: keep the real height for the next screen
     const hero = app.querySelector('.hstill');
     const heroTop = hero ? hero.getBoundingClientRect().top + window.scrollY : 0; // where the hero box starts on the page
     document.documentElement.style.setProperty('--hdr', Math.max(0, Math.round(hdr - heroTop)) + 'px');
@@ -2395,7 +2396,7 @@
     const pad = (i) => String(i).padStart(2, '0');
     const stakes = c.pick.none && !c.pick.p && !c.pick.r ? 'For pride' : [c.pick.p && League.PUNISH_TIERS[c.punish.tier].label, c.pick.r && League.REWARD_TIERS[c.reward.tier].label].filter(Boolean).join(' · ');
     const reached = Math.max(c.step, c.reached || 0), filled = (i) => i < reached;
-    const val = [filled(0) && esc(c.name), filled(1) && durLabel(c.n, c.unit), filled(2) && `${plural(c.count, 'habit')} · ${Content.LEVEL_NAMES[c.minLevel]}+`, filled(3) && stakes, c.habits.length ? `${c.habits.length} / ${c.count}` : ''];
+    const val = [filled(0) && esc(c.name), filled(1) && durLabel(c.n, c.unit), filled(2) && `${plural(c.count, 'habit')}<span class="q-l"> · ${Content.LEVEL_NAMES[c.minLevel]}+</span>`, filled(3) && stakes, c.habits.length ? `${c.habits.length} / ${c.count}` : ''];
     const labs = CF_STEPS.map(([k, key], i) => {
       const st = i === c.step ? 'on' : i <= reached ? 'done' : '';
       const inner = `<span class="stk-n">${pad(i + 1)}</span><span class="stk-k">${k}</span>${val[i] ? `<span class="stk-v">${val[i]}</span>` : ''}`;
@@ -2440,18 +2441,19 @@
     return out.join('');
   }
   const SAVE_BTN = (c) => c.edit ? '<button class="cf-back cf-save" type="submit" data-save="1">Save changes</button>' : '';
+  const Q = (long, short) => `<span class="q-l">${long}</span><span class="q-s">${short}</span>`;   // phones ask the short version (css)
   function cfStep(c) {
     const dots = '';
     if (c.step === 0) return `<form data-form="cf-name" class="cf-step">${dots}
         <label class="cf-q display" for="cf-name">Title your campaign</label>
         <input id="cf-name" name="name" class="cf-input display" maxlength="40" required autocomplete="off" spellcheck="false" placeholder="The Fellas" value="${esc(c.name)}">
-        ${c.edit ? `<div class="cf-nav"><button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div>` : `<button class="primary gilt cf-go" type="submit">Next</button>
+        <div class="cf-nav"><button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div>${c.edit ? '' : `
         <div class="cf-or"><span>or skip the setup</span></div>
         <button type="button" class="cf-preset-open" data-action="cf-presets"><span class="t">Use a ready-made campaign</span><span class="s">7 focuses, Light to Elite. Everything filled in.</span></button>`}</form>`;
     if (c.step === 1) {
       const [lo, hi] = DUR[c.unit];
       return `<form data-form="cf-dur" class="cf-step">${dots}
-        <h2 class="cf-q display">How long is the campaign?</h2>
+        <h2 class="cf-q display">${Q('How long is the campaign?', 'How long?')}</h2>
         <div class="seg" role="radiogroup" aria-label="Unit">${['days', 'weeks', 'months'].map(u => `<button type="button" role="radio" aria-checked="${c.unit === u}" class="${c.unit === u ? 'on' : ''}" data-action="cf-unit" data-u="${u}">${u[0].toUpperCase() + u.slice(1)}</button>`).join('')}</div>
         <output class="cf-read display" id="cf-dur-read" for="cf-dur-n">${durLabel(c.n, c.unit)}</output>
         <input type="range" class="gold-range" id="cf-dur-n" name="n" min="${lo}" max="${hi}" step="1" value="${c.n}" style="--p:${(c.n - lo) / (hi - lo || 1) * 100}%" aria-label="Season length in ${c.unit}">
@@ -2459,13 +2461,13 @@
         <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div></form>`;
     }
     if (c.step === 2) return `<form data-form="cf-count" class="cf-step">${dots}
-        <h2 class="cf-q display">How many habits does everyone commit to?</h2>
+        <h2 class="cf-q display">${Q('How many habits does everyone commit to?', 'Habits each, every day')}</h2>
         <div class="stepper"><button type="button" class="step-btn" data-action="cf-count" data-d="-1" aria-label="One fewer" ${c.count <= 1 ? 'disabled' : ''}>${ICON.minus}</button>
           <output class="cf-read display" id="cf-count-read" for="cf-count-n">${plural(c.count, 'habit')}</output>
           <button type="button" class="step-btn" data-action="cf-count" data-d="1" aria-label="One more" ${c.count >= 15 ? 'disabled' : ''}>${ICON.plus}</button></div>
         <input type="range" class="gold-range" id="cf-count-n" name="count" min="1" max="15" step="1" value="${c.count}" style="--p:${(c.count - 1) / 14 * 100}%" aria-label="Habits per player">
         <p class="cf-note">Every player proves all of them, every day, to win their matchup.</p>
-        <h3 class="cf-q2 display">Minimum difficulty for every habit</h3>
+        <h3 class="cf-q2 display">${Q('Minimum difficulty for every habit', 'Nobody goes easier than')}</h3>
         <div class="cf-min" role="radiogroup" aria-label="Minimum difficulty">${[1, 2, 3, 4].map(l => `<button type="button" role="radio" aria-checked="${c.minLevel === l}" class="${c.minLevel === l ? 'on' : ''}" data-action="cf-min" data-l="${l}">${PIPS(l)}<strong class="display">${Content.LEVEL_NAMES[l]}</strong><small>${LV_SUB[l]}</small></button>`).join('')}</div>
         <p class="cf-note">Nobody can pick a habit easier than this, so every matchup is fair. Each player puts at least <b class="num" id="cf-minload">${c.count * League.LEVEL_CREDITS[c.minLevel]}</b> credits on the line a day (<span id="cf-minwhy">${plural(c.count, 'habit')}</span> × ${Content.LEVEL_NAMES[c.minLevel]}).</p>
         <div class="cf-nav">${c.step ? `<button type="button" class="cf-back" data-action="cf-edit" data-to="${c.step - 1}">Back</button>` : ''}<button class="primary gilt cf-go" type="submit">Next</button>${SAVE_BTN(c)}</div></form>`;
@@ -2484,7 +2486,7 @@
         if (sd[k]) return `<button type="button" class="stake-sum" data-action="cf-stake-edit" data-k="${k}" title="Change">
             <span class="ss-k">${PLAIN[o.tier][0]}</span><span class="ss-v">${esc(o.text)}</span><span class="ss-e">Edit</span></button>
             <input type="hidden" name="${name}" value="${esc(o.text)}">`;
-        return `<fieldset class="stake-detail"><legend class="sd-step"><span>1</span>${p ? 'Who pays up?' : 'Who wins it?'}</legend>${tierRow(k, tiers, o.tier)}
+        return `<fieldset class="stake-detail"><legend class="sd-step"><span>1</span>${p ? 'Who pays up?' : 'Who wins it?'}</legend>${tierRow(k, tiers, o.tier)}<p class="sd-who">${PLAIN[o.tier][1]}</p>
             <label class="sd-step" for="cf-${name}"><span>2</span>${p ? 'What do they have to do?' : 'What do they get?'}</label>
             <input id="cf-${name}" class="sd-input" name="${name}" maxlength="120" autocomplete="off" placeholder="Type anything" value="${esc(o.text)}">
             <div class="sd-ideas" aria-label="Ideas">${IDEAS[k].map(t => `<button type="button" class="sd-idea" data-action="cf-idea" data-k="${k}" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>
@@ -3734,7 +3736,8 @@
         const sc = app.querySelector('.hp-panel'), top = sc ? sc.scrollTop : 0;
         ui.noStagger = true; render(); Sfx.chip();
         const sc2 = app.querySelector('.hp-panel'); if (sc2) sc2.scrollTop = top;
-        if (!st.openCat) { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); }
+        if (!st.openCat && ui.tab === 'create' && PHONE.matches) scrollTo({ top: 0, behavior: Stage.reduced() ? 'auto' : 'smooth' });   // up to the stack: watch the layer rise
+        else if (!st.openCat) { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); }
         break;
       }
       case 'fold': { const k = btn.dataset.k, open = btn.getAttribute('aria-expanded') !== 'true'; setFold(ui.roomId, btn.dataset.ph, k, open); if (k === 'lounge' && open) ui.loungeStick = true; ui.noStagger = true; render(); foldGo(k, open); break; }
@@ -3772,7 +3775,8 @@
         if (lv < (st.minLevel || 1)) { toast(`This campaign needs ${Content.LEVEL_NAMES[st.minLevel]} or harder.`); break; }
         st.habits.push({ cat: 'custom', hab: -1 - st.habits.length, level: lv, title: title.slice(0, 60) });
         st.customText = ''; st.customLevel = 0; st.openCat = null; ui.noStagger = true; render(); Sfx.chip();
-        { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); } break;
+        if (ui.tab === 'create' && PHONE.matches) scrollTo({ top: 0, behavior: Stage.reduced() ? 'auto' : 'smooth' });
+        else { const ch = app.querySelector('.hp-chosen'); if (ch) ch.scrollIntoView({ block: 'center', behavior: Stage.reduced() ? 'auto' : 'smooth' }); } break;
       }
       case 'hp-remove': { const st = pickerState(btn.dataset.ctx); st.habits.splice(Number(btn.dataset.i), 1); ui.noStagger = true; render(); break; }
       case 'mu-replay': {

@@ -2793,11 +2793,6 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   /* the scale's vertical rule only makes sense beside the scale, which phones hide */
   .rd-rules { background: repeating-linear-gradient(to bottom, transparent 0 calc(12.5% - 1px), rgba(243, 234, 210, .04) calc(12.5% - 1px) 12.5%); }
 }
-@media (max-width: 760px) and (max-height: 720px) {
-  /* short phones (iPhone SE/mini): a smaller box so the question and its Next button show without scrolling */
-  .stk { padding-top: calc(38svh + .25rem); }
-  .stk-stage, .stk-labs { height: 38svh; }
-}
 
 /* ---- v3.35.3 proof sheet: the screen friends use every day, brought into the dark/cream look (was the old gold card room) ---- */
 .sheet:not(.pfx):not(.pre-sheet) { background: #070707; border: 1px solid rgba(243, 234, 210, .16); border-bottom: 0; border-radius: 2px 2px 0 0; box-shadow: 0 -24px 60px rgba(0, 0, 0, .6);
@@ -2889,13 +2884,6 @@ a, [role=button], label, summary { -webkit-tap-highlight-color: transparent; }
   /* a sheet covers the whole screen, so the tab bar steps aside instead of sitting on its Done button */
   body:has(.sheet-backdrop) .tabs { display: none; }
   .stk .sheet.hp-panel { padding-bottom: env(safe-area-inset-bottom); }
-  /* after the first step the 3D box shrinks so each question and Next fit on screen */
-  .stk:not([data-step="0"]) { padding-top: calc(30svh + .25rem); }
-  .stk:not([data-step="0"]) :is(.stk-stage, .stk-labs) { height: 30svh; }
-}
-@media (max-width: 760px) and (max-height: 720px) {
-  .stk:not([data-step="0"]) { padding-top: calc(26svh + .25rem); }
-  .stk:not([data-step="0"]) :is(.stk-stage, .stk-labs) { height: 26svh; }
 }
 @media (max-width: 480px) { .stk .hp-panel-top h2 { font-size: .95rem; letter-spacing: .03em; } .stk .hp-panel-top { padding: 1rem; gap: .55rem; } }
 
@@ -3407,3 +3395,104 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
   .cw-more { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .lgx-face, .lgx-face.is-on { transition-duration: .15s; transition-delay: 0s; } .cw-slot.hit::after { content: none; } }
+
+/* ---------- v3.62 create campaign on phones: the stack is the screen ---------- */
+/* The 3D stack takes --stage of the height on every step; the controls sit under it as a compact strip, and Back / Next
+   are docked right above the tab bar. Nothing is laid over anything else. */
+.q-s, .sd-who { display: none; }
+@media (max-width: 760px) {
+  .stk { --stage: 56svh; box-sizing: border-box; padding: var(--stage) 0 var(--tabs, 69px); min-height: calc(100svh - var(--hdr)); overflow: clip; }
+  .stk-stage, .stk-labs { height: var(--stage); }
+  .stk::before { display: none; }
+  .stk-top { top: .8rem; }
+  .q-l { display: none; } .q-s { display: inline; }
+  /* the labels: number over name, and what you answered stays on the layer */
+  .stk-lab > button, .stk-lab-in { grid-template-columns: auto; row-gap: .28rem; }
+  .stk-lab :is(.stk-n, .stk-k) { grid-column: 1; grid-row: auto; }
+  .stk-lab .stk-n { grid-row: 1; }
+  .stk-lab.done .stk-v { display: block; max-width: min(6.2rem, 25vw); font-size: max(.62rem, var(--fs-min)); }
+  .stk-lab.on .stk-v { display: none; }
+  .stk-lab.on .stk-k { font-size: max(.66rem, var(--fs-min)); letter-spacing: .08em; }
+  .stk-lab.done { opacity: var(--in, 1); }
+  /* the strip */
+  .stk-panel, .stk[data-step] .stk-panel { position: relative; display: flex; flex-direction: column; overflow: visible; max-height: none; min-height: calc(100svh - var(--hdr) - var(--stage) - var(--tabs, 69px)); padding: .8rem 1rem 0; box-sizing: border-box; border: 0; border-top: 1px solid rgba(255, 255, 255, .16); background: rgba(5, 5, 6, .82); }
+  .stk-panel::before, .stk-panel::after { display: none; }
+  .stk-kick { position: absolute; z-index: 1; right: 1rem; top: .95rem; margin: 0; padding: 0; border: 0; }
+  .stk .cf-stage { flex: 1; display: flex; align-items: stretch; padding: 0; }
+  .stk .cf-step, .stk .cf-step.wide { flex: 1; min-width: 0; gap: .5rem; align-content: start; grid-template-rows: auto; }
+  .stk .cf-q { padding-right: 4rem; font-size: .95rem; line-height: 1.3; }
+  .stk-kick:has(.cf-cancel) + .cf-stage .cf-q { padding-right: 8.5rem; }
+  .stk .cf-note, .stk .hint { font-size: max(.7rem, var(--fs-min)); line-height: 1.5; }
+  .stk .cf-q2 { margin: .15rem 0 -.15rem; font-size: max(.62rem, var(--fs-min)); letter-spacing: .08em; color: rgba(255, 255, 255, .62); }
+  /* Back and Next: always on screen, on their own ground */
+  .stk .cf-step { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .stk .cf-nav { order: 9; position: sticky; bottom: var(--tabs, 69px); z-index: 6; flex-wrap: nowrap; gap: .5rem; margin: auto -1rem 0; padding: .5rem 1rem; background: #08080a; box-shadow: 0 -1px 0 rgba(255, 255, 255, .1); }
+  .stk .cf-nav > * { min-height: 46px; margin: 0; }
+  .stk .cf-nav .cf-go { flex: 1; justify-content: center; text-align: center; }
+  .stk .cf-nav .cf-back { flex: none; padding-inline: 1rem; }
+  /* 1: title */
+  .stk .cf-input { min-height: 48px; padding: .3rem 0; font-size: 1.35rem; }
+  .cf-or { display: none; }
+  .cf-preset-open { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: .4rem .8rem; }
+  .cf-preset-open .s { display: none; }
+  .cf-preset-open::after { content: ""; width: 7px; height: 7px; border: solid rgba(255, 255, 255, .7); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+  /* 2: length. The number sits beside the unit */
+  .stk form[data-form="cf-dur"] { display: grid; grid-template-columns: auto 1fr; align-items: center; grid-template-rows: auto auto auto auto 1fr; }
+  .stk form[data-form="cf-dur"] > :not(.seg, .cf-read) { grid-column: 1 / -1; }
+  .stk form[data-form="cf-dur"] .cf-nav { grid-row: 5; }
+  .stk form[data-form="cf-dur"] .cf-read { justify-self: end; font-size: 1.25rem; min-width: 0; }
+  .stk form[data-form="cf-dur"] .seg { align-self: center; }
+  .stk form[data-form="cf-dur"] .seg button { padding-inline: .7rem; }
+  .stk .gold-range { height: 44px; margin: 0; }
+  .stk .range-ends { margin: -.9rem 0 .2rem; }
+  .stk :is(form[data-form="cf-dur"], form[data-form="cf-count"]) .cf-nav { align-self: end; }
+  /* 3: habits each. Minus, the slider with its number above it, plus: one row */
+  .stk form[data-form="cf-count"] { display: grid; grid-template-columns: 46px 1fr 46px; column-gap: .9rem; grid-template-rows: auto auto auto auto auto auto 1fr; align-items: center; }
+  .stk form[data-form="cf-count"] > * { grid-column: 1 / -1; }
+  .stk form[data-form="cf-count"] .stepper { display: contents; }
+  .stk form[data-form="cf-count"] .step-btn { grid-row: 2; width: 46px; height: 46px; min-height: 0; }
+  .stk form[data-form="cf-count"] .step-btn:last-child { grid-column: 3; }
+  .stk form[data-form="cf-count"] .cf-read { grid-row: 2; grid-column: 2; align-self: start; justify-self: center; min-width: 0; font-size: .95rem; pointer-events: none; }
+  .stk form[data-form="cf-count"] .gold-range { grid-row: 2; grid-column: 2; align-self: end; height: 48px; padding-top: 18px; box-sizing: border-box; }
+  .stk form[data-form="cf-count"] .cf-q2 { grid-row: 3; }
+  .stk .cf-min { grid-row: 4; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .stk .cf-min button { min-height: 46px; box-sizing: border-box; padding: .4rem .3rem; gap: .35rem; place-content: center; justify-items: center; }
+  .stk .cf-min strong { letter-spacing: .04em; }
+  .stk .cf-min small { display: none; }
+  .stk form[data-form="cf-count"] .cf-nav { grid-row: 7; }
+  /* 4: stakes. Three choices in a row, who it lands on right under them */
+  .stk form[data-form="cf-stakes"] > .cf-note { display: none; }
+  .stk .stake-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .stk .stake-row, .stk .stake-row.set { display: contents; }
+  .stk .stake-row .stake-opt, .stk .stake-row.open .stake-opt { order: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; min-height: 54px; padding: .4rem .2rem; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .025); text-align: center; }
+  .stk .stake-row .stake-opt.on { border-color: var(--hot); background: rgba(255, 59, 47, .1); }
+  .stk .stake-opt .tier-ico .ico { width: 17px; height: 17px; }
+  .stk .stake-opt strong { font-size: max(.62rem, var(--fs-min)); letter-spacing: .05em; }
+  .stk .stake-opt small, .stk .stake-tick { display: none; }
+  .stk .stake-row :is(.stake-detail, .stake-sum) { order: 1; grid-column: 1 / -1; }
+  .stk .stake-detail { margin: 0; padding: 0 0 .8rem; border: 0; gap: .5rem; min-width: 0; }
+  .stk .sd-step { padding-top: .35rem; }
+  .stk .stake-row .tier-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .stk .stake-row .tier-card { display: grid; grid-template-columns: 1fr; place-content: center; justify-items: center; text-align: center; min-height: 46px; padding: .4rem .3rem; }
+  .stk .stake-row .tier-card strong { white-space: normal; text-align: center; letter-spacing: .03em; }
+  .stk .stake-row .tier-card small { display: none; }
+  .sd-who { display: block; margin: 0; font-size: max(.68rem, var(--fs-min)); line-height: 1.4; color: rgba(255, 255, 255, .62); }
+  .stk .stake-ok { min-height: 44px; }
+  .stk .cf-terms { padding-bottom: .6rem; }
+  /* 5: habits */
+  .stk .hp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stk .hp-tile { min-height: 50px; padding: .4rem .5rem; gap: .25rem; align-content: center; }
+  .stk .hp-count .hp-load { margin-top: .3rem; }
+}
+/* small phones keep the stack above half the screen; big ones give it a little more */
+@media (max-width: 760px) { body[data-tab="create"] { --tabs: calc(69px + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; } }
+@media (max-width: 760px) and (max-height: 720px) {
+  /* iPhone SE, or Safari with its bars showing: the logo bar gives its room to the stack, so every control still fits */
+  body[data-tab="create"] .site-header { position: fixed; left: 0; right: 0; padding: 0; border: 0; background: none; }   /* fixed, not gone: the tab bar lives in it */
+  body[data-tab="create"] .header-inner { min-height: 0; height: 0; padding-block: 0; }
+  body[data-tab="create"] .site-header :is(.brand, .wallet-pill) { display: none; }
+  .stk { --hdr: 0px; --stage: 54svh; }
+  .stk-top { top: calc(.8rem + env(safe-area-inset-top, 0px)); }
+  .stk .range-ends { display: none; }
+}
+@media (max-width: 760px) and (min-height: 880px) { .stk { --stage: 58svh; } }

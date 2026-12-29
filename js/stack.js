@@ -233,11 +233,12 @@ function frame() {
   view = { w, h, mobile: w < 760 };
   renderer.setSize(w, h, false); composer.setSize(w, h);
   camera.aspect = w / h;
-  // fit the box's height into a share of the stage, then slide it to its spot on screen
-  const fit = view.mobile ? 0.86 : 0.74;
-  const dist = (H * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / fit;
+  // fit the box's height into a share of the stage, then slide it to its spot on screen. On a phone the stage is most
+  // of the screen: as tall as fits under the title, but never so wide that the labels on its left run out of room
+  const wide = view.mobile ? Math.min(0.9, w * 0.72 / h * 1.62) : 0.74;
+  const dist = (H * 0.62) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / wide;
   camera.userData.dist = dist;
-  const sx = view.mobile ? 0.53 : (w > 1100 ? 0.33 : 0.3), sy = view.mobile ? 0.53 : 0.53;
+  const sx = view.mobile ? 0.6 : (w > 1100 ? 0.33 : 0.3), sy = view.mobile ? 0.525 : 0.53;
   camera.setViewOffset(w, h, (0.5 - sx) * w, (0.5 - sy) * h, w, h);
   camera.updateProjectionMatrix();
 }
@@ -361,7 +362,8 @@ function step(n) {
 }
 function severity(x) { sevGoal = Math.max(0, Math.min(1, Number(x) || 0)); if (reduced && running) draw(0); }
 // how intense each layer's answer is, 0 … 1 (longer campaign, more habits, harsher stakes, harder habits)
-function levels(arr) { (arr || []).forEach((v, i) => { if (i < N) lsGoal[i] = Math.max(0, Math.min(1, Number(v) || 0)); }); if (reduced && running) draw(0); }
+function levels(arr) { (arr || []).forEach((v, i) => { if (i >= N) return; const g = Math.max(0, Math.min(1, Number(v) || 0)); if (Math.abs(g - lsGoal[i]) > 0.01 && planes[i]) planes[i].kick = 1; lsGoal[i] = g; });   // a changed answer also makes its peaks breathe once
+  if (reduced && running) draw(0); }
 // spikes for plane i from that step's answer. Where they stand is fixed per plane (so every layer has its own
 // skyline and typing doesn't shuffle it); each 3 characters raise one more peak, and their heights come from the
 // characters themselves, so different words make different mountains.
