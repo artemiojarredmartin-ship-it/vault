@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
-const A = require('../js/atlas.js'), League = require('../js/league.js');
+const A = require('../js/atlas.js'), League = require('../js/league.js'), Demo = require('../js/demo.js');
 
 const id = (i) => `${String(i * 7919).padStart(8, '0')}-0000-4000-8000-${String(i).padStart(12, '0')}`;
 const many = (n) => Array.from({ length: n }, (_, i) => ({ id: id(i + 1), joined_at: new Date(Date.UTC(2026, 0, 1 + i * 9)).toISOString() }));
@@ -33,13 +33,35 @@ test('layout: progress never moves a campaign, and a new one never moves an old 
   assert.deepEqual(A.layout(a.map(g => ({ ...g, k: 1, starts_on: '2026-05-05' }))), before);
   assert.deepEqual(A.layout(many(9)).slice(0, 8), before);
 });
-test('layout: at full size no two campaigns touch, with 1 to 60 of them', () => {
-  for (const n of [1, 2, 5, 24, 60]) { const p = A.layout(many(n)); assert.equal(p.length, n);
-    for (let i = 0; i < n; i++) { assert.ok(p[i].y >= 31 && p[i].y <= 69); if (i) assert.ok(p[i].x > p[i - 1].x); for (let j = 0; j < i; j++) assert.ok(Math.hypot(p[i].x - p[j].x, p[i].y - p[j].y) > 2 * A.R1 + 3, `${n}: ${i} ${j}`); } }
+// what's on the map before you are: The Inner Circle and the other groups
+const HUB = A.hub(Demo.ID, { scores: [0.5], kept: 0, share: 0 }), there = [{ id: Demo.ID, x: HUB.x, y: HUB.y, r: HUB.r }].concat(A.spread(Demo.GROUPS));
+test('layout: at full size nobody\'s land touches, with 0 to 60 of yours', () => {
+  for (const n of [0, 1, 2, 5, 24, 60]) { const p = A.layout(many(n), there), l = there.concat(p.map(q => ({ ...q, r: A.R1 }))); assert.equal(p.length, n);
+    for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(l[i].x - l[j].x, l[i].y - l[j].y) > l[i].r + l[j].r + 3.9, `${n}: ${l[i].id} ${l[j].id}`); }
 });
-test('layout: other people\'s campaigns stay clear of yours', () => {
-  for (const n of [0, 1, 5, 24]) { const mine = A.layout(many(n)), out = A.outskirts(Array.from({ length: 6 }, (_, i) => ({ id: 'f' + i })), A.bounds(mine));
-    for (const f of out) for (const m of mine) assert.ok(Math.hypot(f.x - m.x, f.y - m.y) > f.r + A.R1, `${n}: ${f.id}`); }
+test('layout: scattered. The next one can be on any side of the last, and near enough to walk to', () => {
+  const side = [0, 0, 0, 0]; let n = 0, far = 0;
+  for (let p = 0; p < 60; p++) { const l = A.layout(many(8).map(g => ({ ...g, id: p + '-' + g.id })), there);
+    for (let i = 1; i < 8; i++) { const dx = l[i].x - l[i - 1].x, dy = l[i].y - l[i - 1].y; side[Math.floor((Math.atan2(dy, dx) / Math.PI + 1) * 2) % 4]++; far = Math.max(far, Math.hypot(dx, dy)); n++; } }
+  for (const k of side) assert.ok(k / n > 0.15 && k / n < 0.35, side.join());
+  assert.ok(far < 320, String(far));
+});
+test('layout: your first one is next to The Inner Circle, and the trail bends round other people\'s land', () => {
+  let legs = 0, over = 0;
+  for (let p = 0; p < 60; p++) { const l = A.layout(many(6).map(g => ({ ...g, id: p + '-' + g.id })), there);
+    assert.ok(Math.hypot(l[0].x - HUB.x, l[0].y - HUB.y) < HUB.r + A.R1 + 45, p + ': ' + l[0].x + ',' + l[0].y); assert.equal(l[0].bend, null);
+    for (const q of l.slice(1)) { legs++; if (q.bend.over > 0.05) over++; } }
+  assert.ok(over / legs < 0.12, `${over} of ${legs}`);
+});
+test('other groups: spread out, clear of The Inner Circle and of the place for your first one', () => {
+  const g = there.slice(1); assert.equal(g.length, Demo.GROUPS.length); assert.deepEqual(A.spread(Demo.GROUPS), A.spread(Demo.GROUPS));
+  for (let i = 0; i < g.length; i++) { assert.ok(Math.hypot(g[i].x, g[i].y - 50) > g[i].r + A.R1); for (let j = 0; j < i; j++) assert.ok(Math.hypot(g[i].x - g[j].x, g[i].y - g[j].y) > 2 * A.THEIRS + 12, g[i].id + ' ' + g[j].id); }
+  assert.ok(g.some(p => p.x < HUB.x) && g.some(p => p.x > 40) && g.some(p => p.y < 0) && g.some(p => p.y > 100), 'on every side');
+});
+test('mutual friends: the people you share, and where from', () => {
+  const mine = [{ id: 'a', members: [{ id: 'kai' }, { id: 'me' }] }, { id: 'b', members: [{ id: 'kai' }, { id: 'theo' }] }];
+  assert.deepEqual(A.mutual([{ id: 'nina' }, { id: 'kai', name: 'Kai' }, { id: 'theo' }], mine), [{ id: 'kai', name: 'Kai', from: ['a', 'b'] }, { id: 'theo', from: ['b'] }]);
+  assert.deepEqual(A.mutual([{ id: 'nina' }], mine), []); assert.deepEqual(A.mutual([{ id: 'kai' }], []), []);
 });
 test('many: the map keeps the running ones and the newest', () => {
   const a = many(40).map((g, i) => ({ ...g, over: i > 2 })), k = A.shown(a); assert.equal(k.length, A.CAP);
@@ -86,13 +108,13 @@ test('heat: more people, more days and fewer misses make land hotter', () => {
 test('buzz: the share of the group\'s habits proved today', () => {
   assert.equal(A.buzz(group(4, 3, 1, 0)), 0); assert.equal(A.buzz(group(4, 3, 1, 1)), 0.25); assert.equal(A.buzz(group(4, 3, 1, 4)), 1); assert.equal(A.buzz(group(4, 10, 1, 0, 10)), 0);
 });
-test('the Inner Circle: a summit per player, never touching yours, always in the same place', () => {
-  const D = require('../js/demo.js'), d = D.build().data, c = A.crew(League.tableFromCloud(d, D.TODAY, 'u1')), h = A.hub(D.ID, c);
+test('the Inner Circle: a summit per player, always in the same place', () => {
+  const D = Demo, d = D.build().data, c = A.crew(League.tableFromCloud(d, D.TODAY, 'u1')), h = A.hub(D.ID, c);
   assert.equal(h.parts.length, 2 + d.members.length); assert.deepEqual(A.hub(D.ID, c), h);
   assert.ok(A.heat(c) > 0.6, String(A.heat(c))); assert.ok(A.buzz(c) > 0.4);
   assert.ok(Math.abs(h.parts[0].h + h.parts[1].h - 1) < 1e-9);
   for (const p of h.parts) { assert.ok(Math.hypot(p.x, p.y) + p.r <= A.HUB, 'inside its own ground'); assert.ok(p.r >= 12); }
-  for (const n of [1, 5, 24]) for (const m of A.layout(many(n))) assert.ok(Math.hypot(m.x - h.x, m.y - h.y) > A.HUB + A.R1 + 3, n + ' ' + m.id);
+  assert.deepEqual([h.x, h.y, h.r], [HUB.x, HUB.y, HUB.r]);   // whoever is in it and however they do
   const low = A.hub(D.ID, { ...c, scores: c.scores.map(() => 0.1) }); assert.ok(h.parts[2].h > low.parts[2].h);
 });
 
@@ -101,4 +123,10 @@ test('the map draws with the same dot as the figure on the home page', () => {
   const size = /^\s*size: ([\d.]+),/m.exec(halo)[1], soft = /smoothstep\(([\d.]+), ([\d.]+), d\)/.exec(halo.slice(halo.indexOf('const dotFrag')));
   const map = read('terrain.js');
   assert.ok(map.includes(`DOT = ${size}`), 'dot size ' + size); assert.ok(map.includes(`smoothstep(${soft[1]}, ${soft[2]}, `), 'dot edge');
+});
+test('pointing and tapping light the ground, they never change its shape', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'terrain.js'), 'utf8'), LAND = src.slice(src.indexOf('float base(vec2 p)'), src.indexOf('gl_FragColor'));
+  const touch = /u_cursor|u_ring|u_tail|ripple|lamp/;
+  assert.ok(!touch.test(LAND.slice(0, LAND.indexOf('void main()'))), 'how high the ground is');
+  for (const line of LAND.slice(LAND.indexOf('void main()')).split('\n')) if (/(^|[^\w.])(s|p|cam|h0|up|grad|h|flat0)\s*[-+*]?=[^=]/.test(line.replace(/vec2 q[^;]*;/g, ''))) assert.ok(!touch.test(line), line.trim());
 });

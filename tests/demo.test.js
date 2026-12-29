@@ -59,3 +59,37 @@ test('every photo exists and is one of the demo’s own', () => {
   assert.ok(used.size >= 6);
   for (const p of used) { assert.match(p, /^demo\//); assert.ok(fs.existsSync(path.join(__dirname, '../assets', p)), p); }
 });
+
+// ---------- the other friend groups on the map ----------
+const win = {}; require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../js/content.js'), 'utf8'), { window: win });
+const LEVEL = Object.fromEntries(win.Content.CATALOG.flatMap(c => c.habits.flatMap(h => h.levels.map(([level, title]) => [title, { level, cat: c.id }]))));
+
+test('other groups: the same standings all day, nothing from the future, and every group is different', () => {
+  let last = null;
+  for (const [h, m] of TIMES) {
+    const now = clock(h, m), when = `${h}:${m}`, seen = Demo.groups(now).map(({ id, data }) => {
+      const g = Demo.GROUPS.find(x => x.id === id), v = League.tableFromCloud(data, g.today, null);
+      assert.equal(v.day, g.today, id + ' ' + when); assert.ok(!v.finished && v.started, id);
+      assert.ok(data.entries.every(e => Date.parse(e.created_at) <= now), id + ': from the future at ' + when);
+      assert.equal(v.feed.filter(e => e.offHours).length, 0, id + ': every proof is inside its hours');
+      return id + ' ' + v.rows.map(r => r.id + ':' + r.chips).join(' ');
+    });
+    if (last) assert.deepEqual(seen, last, when); last = seen;
+  }
+  assert.equal(new Set(Demo.groups().map(g => g.data.league.name)).size, Demo.GROUPS.length);
+  assert.ok(Demo.isGroup('rival-dawn')); assert.ok(!Demo.isGroup('example')); assert.ok(!Demo.isGroup('constructor'));
+});
+
+test('other groups: people you know are really in The Inner Circle, and one group has nobody you know', () => {
+  const inner = new Map(Demo.build().data.members.map(m => [m.user_id, m.profile.name])), known = Demo.groups().map(g => g.data.members.filter(m => inner.has(m.user_id)));
+  for (const l of known) for (const m of l) { assert.equal(m.profile.name, inner.get(m.user_id)); assert.notEqual(m.user_id, 'u1', 'you are not in someone else’s group'); }
+  assert.ok(known.filter(l => l.length).length >= 3); assert.ok(known.some(l => !l.length));
+  for (const g of Demo.groups()) assert.equal(new Set(g.data.members.map(m => m.user_id)).size, g.data.members.length, g.id);
+});
+
+test('other groups: every habit is from the catalog, at its own level, and a known stake', () => {
+  for (const g of Demo.GROUPS) {
+    for (const [who, , , hs] of g.cast) { assert.equal(hs.length, 3, who); for (const [title, cat, level] of hs) { assert.ok(LEVEL[title], `${g.name}, ${who}: ${title}`); assert.deepEqual({ level, cat }, { ...LEVEL[title] }, `${g.name}, ${who}: ${title}`); assert.ok(level >= g.level, title); } }
+    assert.ok(League.PUNISH_TIERS[g.stakes[0]], g.name); if (g.stakes[2]) assert.ok(League.REWARD_TIERS[g.stakes[2]], g.name);
+  }
+});

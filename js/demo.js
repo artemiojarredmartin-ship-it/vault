@@ -1,6 +1,7 @@
 /* Vault — The Inner Circle, the sample campaign (#/leagues/example).
  * Pure data, no DOM and nothing saved: eight made-up players on day 14 of 28, built fresh from the clock each visit.
  * It lives only in memory. It never touches the server, localStorage or a real campaign.
+ * Also here: the other friend groups on the map of My campaigns (Demo.groups), made up the same way.
  * Every number on the page (credits, places, streaks) is worked out by League from these proofs, the same as a real one.
  * Works in the browser (window.Demo) and in node (module.exports). */
 (function (root, factory) {
@@ -26,21 +27,26 @@
   ];
   const uid = (name) => 'u' + (CAST.findIndex(c => c[0] === name) + 1);
 
-  function build(nowMs) {
-    const now = nowMs || Date.now(), n0 = new Date(now), pad = (x) => String(x).padStart(2, '0');
+  const iso = (ms) => new Date(ms).toISOString();
+  // the days of a group whose day number `today` is now
+  function clock(now, today) {
+    const n0 = new Date(now), pad = (x) => String(x).padStart(2, '0');
     // everything is in the visitor's own time zone, so "today" is really today, late in the evening too
-    const at = (d, h) => new Date(n0.getFullYear(), n0.getMonth(), n0.getDate() - TODAY + d, 0, Math.round(h * 60)).getTime();
-    const midnight = at(TODAY, 0), day1 = new Date(at(0, 12));
-    const starts = `${day1.getFullYear()}-${pad(day1.getMonth() + 1)}-${pad(day1.getDate())}`;
+    const at = (d, h) => new Date(n0.getFullYear(), n0.getMonth(), n0.getDate() - today + d, 0, Math.round(h * 60)).getTime();
+    const midnight = at(today, 0), day1 = new Date(at(0, 12));
     // today's posts are "minutes ago", squeezed so an early-morning visitor never sees one from tomorrow or yesterday
-    const ago = (min) => now - min * 60000 * Math.min(1, (now - midnight) / (640 * 60000));
-    const iso = (ms) => new Date(ms).toISOString();
-    const r = League.seeded('inner-circle'), entries = [], votes = [], reactions = [];
+    return { at, midnight, starts: `${day1.getFullYear()}-${pad(day1.getMonth() + 1)}-${pad(day1.getDate())}`, ago: (min) => now - min * 60000 * Math.min(1, (now - midnight) / (640 * 60000)) };
+  }
+  // some habits only count inside their own hours (Up by 6am, In bed by 11), so their proofs land there
+  const hours = (r) => (h, i, j) => { const w = League.proofWindow(h.title); return w ? (w.open + (w.close - w.open) * (.55 + r() * .25)) / 60 : 7.2 + (i * 1.3 + j * 4.1) % 13 + r(); };
+  const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return undefined; } };   // League falls back to the phone's clock
+
+  function build(nowMs) {
+    const now = nowMs || Date.now(), { at, midnight, starts, ago } = clock(now, TODAY);
+    const r = League.seeded('inner-circle'), entries = [], votes = [], reactions = [], hourOf = hours(r);
     const members = CAST.map(([name, , , hs], i) => ({ user_id: 'u' + (i + 1), joined_at: iso(at(-2, 9 + i)), profile: { name },
       habits: hs.map(([title, cat, level], j) => ({ id: `x${i}${j}`, title, cat, level })) }));
 
-    // some habits only count inside their own hours (Up by 6am, In bed by 11), so their proofs land there
-    const hourOf = (h, i, j) => { const w = League.proofWindow(h.title); return w ? (w.open + (w.close - w.open) * (.55 + r() * .25)) / 60 : 7.2 + (i * 1.3 + j * 4.1) % 13 + r(); };
     for (let d = 0; d < TODAY; d++) members.forEach((m, i) => {
       const clean = CAST[i][1][d] === '1', slip = Math.floor(r() * 3), worse = r() < .4 ? (slip + 1) % 3 : -1;
       m.habits.forEach((h, j) => { if (clean || (j !== slip && j !== worse)) entries.push({ id: `p${d}_${i}_${j}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day: d, created_at: iso(at(d, hourOf(h, i, j))) }); });
@@ -94,9 +100,65 @@
     const dropAt = Math.floor((now - Math.min(25 * 60000, (now - midnight) / 2)) / 60000) * 60000;
     [['Marcus', 'plate', 31e3], ['Priya', 'pages', 58e3], ['Kai', 'shoes', 95e3], ['Dev', 'coffee', 9 * 60e3]].forEach(([n, pic, dt], k) => { if (dropAt + dt <= now) entries.push({ id: `drop${k}`, kind: 'drop', user_id: uid(n), day: TODAY, photo_path: photo(pic), challenge: CHALLENGE, created_at: iso(dropAt + dt) }); });
 
-    let tz; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* League falls back to the phone's clock */ }
-    return { dropAt, sus: run2.id, data: { league: { id: ID, code: 'INNER', name: 'The Inner Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: starts, tz,
+    return { dropAt, sus: run2.id, data: { league: { id: ID, code: 'INNER', name: 'The Inner Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: starts, tz: zone(),
       punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone', reward_tier: 'sovereign', reward_text: 'Picks the next restaurant', created_by: 'u2', rules: 2 }, members, entries, votes, reactions } };
+  }
+
+  // ---------- the other groups on the map ----------
+  // "=" is someone from The Inner Circle: the same person with the same id, so they show up as a mutual friend.
+  // name, how often they clear a day, today's proofs so far, habits [title, category, level]
+  const GROUPS = [
+    { id: 'rival-dawn', name: 'Dawn Patrol', days: 30, today: 19, level: 2, stakes: ['mark', 'Buys coffee for everyone', 'sovereign', 'Picks the next sunrise run'], cast: [
+      ['=Marcus', .97, 3, [['Up by 6am', 'morning', 3], ['Run 5 km', 'move', 3], ['Read 20 pages', 'read', 2]]],
+      ['Nina', .98, 3, [['Up by 5am', 'morning', 4], ['Run 5 km', 'move', 3], ['15 min yoga', 'move', 2]]],
+      ['Omar', .9, 2, [['Up by 6am', 'morning', 3], ['30 min walk', 'move', 2], ['Cook 2 meals', 'eat', 2]]],
+      ['=Kai', .9, 3, [['Up by 7am', 'morning', 2], ['Run 3 km', 'move', 2], ['Journal one page', 'mind', 2]]],
+      ['Ruth', .84, 2, [['Up by 6am', 'morning', 3], ['Pray 15 min', 'spirit', 2], ['8k steps', 'move', 2]]],
+      ['Tess', .93, 1, [['Up by 7am', 'morning', 2], ['Meditate 10 min', 'mind', 2], ['Drink 3L water', 'eat', 2]]]] },
+    { id: 'rival-legs', name: 'Leg Day Union', days: 28, today: 24, level: 2, stakes: ['reckoning', 'Fifty burpees at the next meetup', 'laurel', 'Skips one leg day, no questions'], cast: [
+      ['=Jordan', .88, 2, [['150 squats', 'cali', 3], ['Hit my protein goal', 'eat', 2], ['100 push-ups', 'cali', 3]]],
+      ['Amara', .96, 3, [['Gym 60 min on a plan', 'move', 3], ['Hit my protein goal', 'eat', 2], ['12k steps', 'move', 3]]],
+      ['Cole', .9, 2, [['Gym 45 min', 'move', 2], ['100 lunges', 'cali', 3], ['Drink 3L water', 'eat', 2]]],
+      ['Wren', .6, 1, [['Gym 45 min', 'move', 2], ['30 pull-ups', 'cali', 3], ['Pack lunch', 'money', 2]]],
+      ['Rafa', .86, 2, [['Run 5 km', 'move', 3], ['75 squats', 'cali', 2], ['Cook 2 meals', 'eat', 2]]],
+      ['June', .93, 3, [['Gym 60 min on a plan', 'move', 3], ['3 min plank', 'cali', 2], ['Prep tomorrow\'s meals', 'eat', 2]]],
+      ['Hugo', .5, 0, [['Gym 45 min', 'move', 2], ['50 lunges', 'cali', 2], ['Drink 3L water', 'eat', 2]]]] },
+    { id: 'rival-phone', name: 'Phone Jail', days: 14, today: 5, level: 2, stakes: ['mark', 'Locks their phone in a drawer for a whole Saturday'], cast: [
+      ['=Theo', .3, 1, [['Read 20 pages', 'read', 2], ['Under 3h screen time', 'screen', 2], ['30 min walk', 'move', 2]]],
+      ['=Sofia', .75, 2, [['Every meal phone-free', 'screen', 2], ['Draw 30 min', 'create', 2], ['No phone after 11pm', 'screen', 2]]],
+      ['Luca', .6, 1, [['Instrument 30 min', 'create', 2], ['Under 3h screen time', 'screen', 2], ['Call a friend or family', 'mind', 2]]],
+      ['Ines', .9, 2, [['30 min, no phone', 'mind', 2], ['Read 40 pages', 'read', 3], ['Under 2h screen time', 'screen', 3]]],
+      ['Ty', .4, 0, [['8k steps', 'move', 2], ['Every meal phone-free', 'screen', 2], ['Under 3h screen time', 'screen', 2]]]] },
+    { id: 'rival-finals', name: 'Finals Season', days: 21, today: 8, level: 2, stakes: ['mark', 'Brings the snacks to every study session', 'sovereign', 'Gets the good table for a week'], cast: [
+      ['=Priya', 1, 3, [['Study 2 hours', 'school', 3], ['50 flashcards', 'school', 2], ['15 min yoga', 'move', 2]]],
+      ['Mei', .92, 2, [['4 pomodoros', 'school', 2], ['Read the chapter', 'school', 2], ['Cook 2 meals', 'eat', 2]]],
+      ['Caleb', .5, 1, [['Study 1 hour', 'school', 2], ['10 practice problems', 'school', 2], ['Gym 45 min', 'move', 2]]],
+      ['Zara', .8, 2, [['Study 2 hours', 'school', 3], ['Every class today', 'school', 2], ['8k steps', 'move', 2]]],
+      ['Andre', .9, 2, [['20 practice problems', 'school', 3], ['Every class today', 'school', 2], ['Journal one page', 'mind', 2]]]] },
+    { id: 'rival-night', name: 'Night Shift', days: 42, today: 11, level: 2, stakes: ['mark', 'Cooks breakfast after the next shift'], cast: [
+      ['Noor', .6, 2, [['30 min walk', 'move', 2], ['Cook 2 meals', 'eat', 2], ['Meditate 10 min', 'mind', 2]]],
+      ['Eli', .35, 1, [['15 min yoga', 'move', 2], ['Read 20 pages', 'read', 2], ['Pack lunch', 'money', 2]]],
+      ['Bea', .72, 2, [['8k steps', 'move', 2], ['Drink 3L water', 'eat', 2], ['Call a friend or family', 'mind', 2]]],
+      ['Felix', .3, 0, [['Gym 45 min', 'move', 2], ['Journal one page', 'mind', 2], ['Cook 2 meals', 'eat', 2]]]] },
+  ];
+  const isGroup = (id) => GROUPS.some(g => g.id === id);
+  function groups(nowMs) {
+    const now = nowMs || Date.now();
+    return GROUPS.map(g => {
+      const { at, midnight, starts, ago } = clock(now, g.today), r = League.seeded(g.id), hourOf = hours(r), entries = [];
+      const members = g.cast.map(([who, , , hs], i) => ({ user_id: who[0] === '=' ? uid(who.slice(1)) : `${g.id}-${i + 1}`, joined_at: iso(at(-2, 9 + i)), profile: { name: who.replace('=', '') },
+        habits: hs.map(([title, cat, level], j) => ({ id: `x${i}${j}`, title, cat, level })) }));
+      const add = (i, j, d, t) => entries.push({ id: `p${d}_${i}_${j}`, kind: 'proof', user_id: members[i].user_id, habit_id: `x${i}${j}`, day: d, created_at: iso(t) });
+      for (let d = 0; d < g.today; d++) g.cast.forEach(([, keep], i) => {
+        const clean = r() < keep, slip = Math.floor(r() * 3);   // a day they don't clear: one habit missed for sure, the others mostly too
+        members[i].habits.forEach((h, j) => { if (clean || (j !== slip && r() < .4)) add(i, j, d, at(d, hourOf(h, i, j))); });
+      });
+      g.cast.forEach(([, , n], i) => members[i].habits.slice(0, n).forEach((h, j) => {
+        const w = League.proofWindow(h.title), t = w ? midnight + (w.open + (w.close - w.open) * .8) * 60000 : ago(6 + r() * 560); if (t <= now) add(i, j, g.today, t);
+      }));
+      return { id: g.id, data: { league: { id: g.id, code: '', name: g.name, days: g.days, habit_count: 3, min_level: g.level, starts_on: starts, tz: zone(),
+        punish_tier: g.stakes[0], punish_text: g.stakes[1], reward_tier: g.stakes[2] || null, reward_text: g.stakes[3] || null, created_by: members[0].user_id, rules: 2 }, members, entries, votes: [], reactions: [] } };
+    });
   }
 
   // What happens while you're looking: a few posts, a few seconds apart, once per visit.
@@ -126,5 +188,5 @@
   function react(d, id, emoji, on) { const i = d.reactions.findIndex(x => x.entry_id === id && x.user_id === 'u1' && x.emoji === emoji); if (on && i < 0) d.reactions.push({ entry_id: id, user_id: 'u1', emoji }); else if (!on && i >= 0) d.reactions.splice(i, 1); }
   function vote(d, id, fake) { if (!d.votes.some(v => v.entry_id === id && v.voter_id === 'u1')) d.votes.push({ entry_id: id, voter_id: 'u1', fake: !!fake }); return !open(d, id); }
 
-  return { ID, DAYS, TODAY, CHALLENGE, PHOTOS, CAST, BEATS, AFTER_VOTE, photo, uid, build, play, react, vote };
+  return { ID, DAYS, TODAY, CHALLENGE, PHOTOS, CAST, GROUPS, isGroup, groups, BEATS, AFTER_VOTE, photo, uid, build, play, react, vote };
 });

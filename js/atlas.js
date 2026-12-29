@@ -1,7 +1,7 @@
 /* Vault: the campaign map's rules. How a campaign becomes land, and where that land sits. Pure, no DOM: tests/atlas.test.js.
  * Drawing is js/terrain.js, moving around is js/map.js.
  *
- * World units: the map is 100 tall and as long as it needs to be. x runs with time, oldest campaign first. */
+ * World units: 100 is what fits top to bottom at zoom 1. The map runs further than that in every direction. */
 (function (root, make) {
   const api = make();
   if (typeof module === 'object' && module.exports) module.exports = api; else root.VaultAtlas = api;
@@ -63,7 +63,7 @@
   const heat = (c) => c ? clamp(Math.pow(c.kept / CREW, 0.8) * c.share, 0, 1) * (c.over ? 0.4 : 1) : 0;   // it cools once the campaign is over
   const buzz = (c) => c && c.all ? clamp(c.done / c.all, 0, 1) : 0;
 
-  // The Inner Circle, the sample campaign, has a fixed place before your first campaign and off your trail. One summit in
+  // The Inner Circle, the sample campaign, has a fixed place near the middle. One summit in
   // the middle on wide low ground, and one around it for each player, as high as that player's own score.
   const HUB = 38, HUB_AT = { x: -(HUB + R1 + GAP), y: 50 };
   function hub(id, c) {
@@ -76,35 +76,66 @@
   }
 
   // ---------- where each one sits ----------
-  // Up and down comes from the id. Along the map it goes by when you joined, just far enough on that two campaigns at
-  // full size could never touch. So growing never moves anything, and a new campaign never moves an old one.
+  // Anywhere on the map, and always in the same place. Every campaign throws darts at the ground around the middle, always
+  // the same darts because they come from its id, and keeps the best of the first few that land clear of everyone else.
+  // It books room for its full size, so growing never moves anything, and a new campaign never moves an old one.
+  const MID = { x: 0, y: 50 }, WIDE = 2.3, FILL = 0.5;   // the middle of the map; the ground they land on: this much wider than tall, and this full
   const when = (g) => String(g.joined_at || g.starts_on || '9999');
   const byTime = (a, b) => when(a).localeCompare(when(b)) || String(a.id).localeCompare(String(b.id));
-  function layout(list) {
-    const out = [];
-    for (const g of list.slice().sort(byTime)) {
-      const y = 31 + 38 * hash(g.id, 1), prev = out[out.length - 1];
-      let x = prev ? prev.x + 26 + 8 * hash(g.id, 2) : 0;
-      for (const p of out.slice(-4)) { const need = 2 * R1 + GAP, dy = Math.abs(y - p.y); if (dy < need) x = Math.max(x, p.x + Math.sqrt(need * need - dy * dy)); }
-      out.push({ id: g.id, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, seed: Math.round(hash(g.id, 3) * 1000) / 10 });
+  const apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) - p.r - q.r;   // from shore to shore
+  const tidy = (x) => Math.round(x * 100) / 100;
+  // n: which throw. After many misses the ground gets wider, so there's always room in the end
+  function dart(id, n, tall) { const a = hash(id, 200 + 2 * n) * Math.PI * 2, d = Math.sqrt(hash(id, 201 + 2 * n)) * tall * (1 + n / 90); return { x: tidy(MID.x + Math.cos(a) * d * WIDE), y: tidy(MID.y + Math.sin(a) * d) }; }
+  function settle(id, r, tall, taken, room, cost, tries) {
+    let best = null, low = Infinity;
+    for (let n = 0, ok = 0; ok < tries; n++) { const p = { ...dart(id, n, tall), r }; if (taken.some(t => apart(p, t) < room)) continue; ok++; const c = cost(p); if (c < low) { low = c; best = p; } }
+    return { id, ...best, seed: Math.round(hash(id, 3) * 1000) / 10 };
+  }
+  // the way from one campaign to the next: a bend that keeps off everyone else's land, or crosses as little of it as it can
+  function trail(a, b, lands, id) {
+    const s = hash(id, 7) > 0.5 ? 1 : -1, dx = b.x - a.x, dy = b.y - a.y, half = Math.hypot(dx, dy) * 0.51; let best = null;
+    const near = lands.filter(l => l.id !== a.id && l.id !== b.id && Math.hypot(l.x - (a.x + b.x) / 2, l.y - (a.y + b.y) / 2) < half + l.r + 2);   // no bend below ever gets further out than that
+    for (const k of [0.2, -0.2, 0.38, -0.38, 0.6, -0.6]) {
+      const m = { x: tidy((a.x + b.x) / 2 - s * k * dy), y: tidy((a.y + b.y) / 2 + s * k * dx) }; let over = 0;
+      for (const l of near) { let deep = 0;
+        for (let t = 0.1; t < 0.95; t += 0.1) deep = Math.max(deep, 1 - Math.hypot((1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * m.x + t * t * b.x - l.x, (1 - t) * (1 - t) * a.y + 2 * t * (1 - t) * m.y + t * t * b.y - l.y) / (l.r + 2)); over += deep; }
+      if (!best || over < best.over - 0.02) best = { ...m, over };
     }
+    return best;
+  }
+  // yours, oldest first. others: The Inner Circle and the other groups, which were there before you
+  function layout(list, others) {
+    const taken = (others || []).slice(), out = [], hub = { ...HUB_AT, r: HUB }; let area = taken.reduce((s, t) => s + (t.r + 2) ** 2, 0), way = null;
+    for (const g of list.slice().sort(byTime)) {
+      area += (R1 + 2) ** 2; const prev = out[out.length - 1];
+      const p = settle(g.id, R1, Math.sqrt(area / FILL / WIDE), taken, GAP, (q) => {
+        if (!prev) return Math.abs(apart(q, hub) - 12);                                    // the first one goes next to The Inner Circle, on any side
+        const turn = way == null ? 0 : Math.cos(Math.atan2(q.y - prev.y, q.x - prev.x) - way);
+        return 3 * trail(prev, q, taken, g.id).over + Math.max(0, Math.hypot(q.x - prev.x, q.y - prev.y) - 110) / 45 + 2 * Math.max(0, turn - 0.5);   // over someone's land, far away, straight on: all worse
+      }, 16);
+      if (prev) way = Math.atan2(p.y - prev.y, p.x - prev.x);
+      taken.push(p); out.push(p);
+    }
+    return out.map((p, i) => ({ id: p.id, x: p.x, y: p.y, seed: p.seed, bend: i ? trail(out[i - 1], p, taken, p.id) : null }));
+  }
+  // other people's groups: each one lands as far from the rest as it can, and leaves the clearing where your first one goes
+  const THEIRS = 25;
+  function spread(list) {
+    const taken = [{ ...HUB_AT, r: HUB }, { ...MID, r: R1 + 6 }], out = [];
+    for (const g of list) { const p = settle(g.id, THEIRS, 74, taken, 12, (q) => -Math.min(...taken.map(t => apart(q, t))), 10); taken.push(p); out.push(p); }
     return out;
   }
+  // people in someone else's group who are in one of yours too. mine: [{ id, members: [{ id }] }]
+  const mutual = (members, mine) => members.map(p => ({ ...p, from: mine.filter(g => g.members.some(m => m.id === p.id)).map(g => g.id) })).filter(p => p.from.length);
+
   // the map draws this many; running and waiting ones first, then the newest. The list always has them all
   function shown(list, cap) {
     cap = cap || CAP; if (list.length <= cap) return list.slice();
     const rank = (g) => g.over ? 1 : 0;
     return list.slice().sort((a, b) => rank(a) - rank(b) || byTime(b, a)).slice(0, cap);
   }
-  // other people's campaigns stand outside the trail: off both ends, then above and below it
-  function outskirts(list, b) {
-    return list.slice(0, 6).map((g, i) => {
-      const j = (n) => hash(g.id, n) - 0.5, end = i < 2, side = i % 2 ? 1 : -1, w = Math.max(60, b.x1 - b.x0), k = Math.floor((i - 2) / 2);
-      return { id: g.id, r: 33 + 5 * hash(g.id, 4), h: 0.8 + 0.15 * hash(g.id, 5), seed: Math.round(hash(g.id, 3) * 1000) / 10,
-        x: end ? (side < 0 ? b.x0 : b.x1) + side * (68 + 4 * j(1)) : b.x0 + w * (0.25 + 0.5 * k) + 14 * j(1), y: end ? 50 + 14 * j(2) : side < 0 ? -40 + 4 * j(2) : H + 40 + 4 * j(2) };
-    });
-  }
-  function bounds(pts) { return pts.length ? { x0: Math.min(...pts.map(p => p.x)), x1: Math.max(...pts.map(p => p.x)) } : { x0: 0, x1: 0 }; }
+  // the box round some land, shore included
+  const bounds = (l) => ({ x0: Math.min(...l.map(p => p.x - p.r)), x1: Math.max(...l.map(p => p.x + p.r)), y0: Math.min(...l.map(p => p.y - p.r)), y1: Math.max(...l.map(p => p.y + p.r)) });
 
   // ---------- the camera ----------
   // Land leans away from the middle of the screen the higher it is, and stands up a little: that is all the 3D there is.
@@ -118,5 +149,5 @@
     return m <= 0 ? null : m === l ? 'left' : m === r ? 'right' : m === t ? 'up' : 'down';
   }
 
-  return { H, R0, R1, P0, P1, LINES, CAP, LEAN, LIFT, hash, standing, score, crew, heat, buzz, hub, HUB, radius, height, contours, density, layout, shown, outskirts, bounds, byTime, unit, project, ground, offside, clamp };
+  return { H, R0, R1, P0, P1, LINES, CAP, LEAN, LIFT, hash, standing, score, crew, heat, buzz, hub, HUB, radius, height, contours, density, layout, spread, trail, mutual, THEIRS, shown, bounds, byTime, unit, project, ground, offside, clamp };
 });
