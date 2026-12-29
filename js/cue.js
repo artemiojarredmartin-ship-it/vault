@@ -62,6 +62,7 @@
     timer = 0;
     if (doc.querySelector('.pg-veil')) { hide(); soon(400); return; }                      // the next page is still arriving
     const s = scroller();
+    if (s === pageEl() && win.Ridge && win.Ridge.rising()) { hide(); soon(150); return; }   // the names on the mountains come last, and they count as words
     if (s !== pageEl() && [s, s.parentElement].some(moving)) { hide(); soon(120); return; }   // a sheet on its first frame is see-through, so its words would count as empty space
     if (!PHONE.matches || paused || win.__booting || typing() || doc.body.classList.contains('touring') || gone.has(nameOf(s))
       || !more(s.scrollHeight, s === pageEl() ? win.innerHeight : s.clientHeight, topOf(s))) { hide(); return; }

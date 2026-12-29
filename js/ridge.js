@@ -22,10 +22,15 @@ let fontsOk = false; if (document.fonts) document.fonts.ready.then(() => { fonts
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function h2(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+// The noise sits on a grid of random numbers, and one range asks for the same few thousand squares of it millions of times.
+// So each square's four corners are worked out once and kept: x, y, then the corners. Its slot is the low bits of x and y.
+// Starting from zeros is fine: square 0,0 is the only one they could be mistaken for, and slot 0 is marked as not done.
+const grid = new Float64Array((1 << 17) * 6); grid[0] = 0.5;
 function vnoise(x, y) {
-  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, j = ((iy & 255) << 9 | ix & 511) * 6;
   const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-  const a = h2(ix, iy), b = h2(ix + 1, iy), c = h2(ix, iy + 1), d = h2(ix + 1, iy + 1);
+  if (grid[j] !== ix || grid[j + 1] !== iy) { grid[j] = ix; grid[j + 1] = iy; grid[j + 2] = h2(ix, iy); grid[j + 3] = h2(ix + 1, iy); grid[j + 4] = h2(ix, iy + 1); grid[j + 5] = h2(ix + 1, iy + 1); }
+  const a = grid[j + 2], b = grid[j + 3], c = grid[j + 4], d = grid[j + 5];
   return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
 }
 function fbm(x, y) { let s = 0, a = 0.5; for (let i = 0; i < 4; i++) { s += a * vnoise(x, y); x *= 2.03; y *= 2.03; a *= 0.5; } return s; }
@@ -110,8 +115,9 @@ function create(kind) {
   return R;
 }
 
-function size(R) {
-  if (!R.el) return;
+function size(R) { if (!R.el) return; measure(R); settle(R); }
+// the stage's real size, and the camera to match
+function measure(R) {
   const r = R.el.getBoundingClientRect(); R.w = Math.max(1, r.width); R.h = Math.max(1, r.height);
   R.renderer.setSize(R.w, R.h, false);
   R.canvas.style.width = '100%'; R.canvas.style.height = '100%';
@@ -122,9 +128,12 @@ function size(R) {
   if (R.keep < 1) R.camera.setViewOffset(R.w, R.h, R.w * (1 - R.keep) / 2, 0, R.w, R.h); else R.camera.clearViewOffset();
   R.camera.updateProjectionMatrix();
   R.mat.uniforms.uScale.value = R.h * R.dpr / 2 / Math.tan(R.camera.fov * Math.PI / 360);
+}
+// a range made for a much wider or narrower stage is made again
+function settle(R) {
   if (R.kind === 'board' && R.lastPeaks && R.floorFor) {
     const want = Math.max(R.span / 2 + 1.5, floorHalf(R, R.span));
-    if (want > R.floorFor * 1.08 || want < R.floorFor * 0.7) { buildBoard(R, R.lastPeaks); R.mat.uniforms.uGrow.value = 1; }
+    if (want > R.floorFor * 1.08 || want < R.floorFor * 0.7) { buildBoard(R, R.lastPeaks); if (!R.rise) R.mat.uniforms.uGrow.value = 1; }
   }
   frameCam(R, 0); draw(R, 0);
 }
@@ -176,7 +185,12 @@ function buildBoard(R, peaks) {
   const N0 = small ? 70000 : 170000, NP = Math.round(N0 * 0.66), NF = Math.min(Math.round(N0 * 0.48 * X / X0), small ? 110000 : 260000), N = NP + NF;
   const pos = new Float32Array(N * 3), base = new Float32Array(N), rnd = new Float32Array(N), spray = new Float32Array(N),
     pk = new Float32Array(N * 2), sh = new Float32Array(N * 2), lt = new Float32Array(N);
-  for (let k = 0; k < N; k++) {
+  // a few milliseconds of dots at a time, so the page is there at once and nothing on it stops moving. They show together
+  // at the end. A newer range, or leaving the page, drops this one. All in one go when nobody is looking
+  const job = R.job = {};
+  const more = (k) => { if (R.job !== job) return; const until = document.hidden ? Infinity : performance.now() + 8;
+  for (; k < N; k++) {
+    if (!(k & 255) && performance.now() > until) { setTimeout(more, 0, k); return; }
     let x, z;
     if (k >= NP || !n) { x = (Math.random() * 2 - 1) * X; z = (Math.random() * 2 - 1) * Z; }
     else { const p = R.peaks[Math.floor(Math.random() * n)]; x = p.x + gauss() * p.w * 0.95; z = p.z + gauss() * p.w * 0.9; }
@@ -201,7 +215,8 @@ function buildBoard(R, peaks) {
     spray[k] = s0 > 0.35 && Math.random() < 0.07 ? Math.random() : 0;
     lt[k] = s0 < 0.05 ? Math.min(1, lit + 0.3) : lit;   // open ground away from the peaks reads a touch brighter
   }
-  setGeo(R, pos, base, rnd, spray, pk, sh, lt);
+  R.job = null; setGeo(R, pos, base, rnd, spray, pk, sh, lt); start(R); };
+  setTimeout(more, 0, 0);
 }
 
 // credits over time: one dotted ridge per player (in their colour) running left to right through the days,
@@ -300,8 +315,9 @@ function setTrend(R, data) {
   }
 }
 
+function clear(R) { if (R.pts) { R.scene.remove(R.pts); R.pts.geometry.dispose(); R.pts = null; } }
 function setGeo(R, pos, base, rnd, spray, pk, sh, lt, col) {
-  if (R.pts) { R.scene.remove(R.pts); R.pts.geometry.dispose(); }
+  clear(R);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aBase', new THREE.BufferAttribute(base, 1));
@@ -320,7 +336,7 @@ function setGeo(R, pos, base, rnd, spray, pk, sh, lt, col) {
 function setBoard(R, data) {
   const peaks = (data.peaks || []).slice(0, MAXP);
   const sig = peaks.map(p => p.id).join('|');
-  if (sig !== R.sig) { R.sig = sig; buildBoard(R, peaks); }
+  if (sig !== R.sig) { R.sig = sig; clear(R); flatten(R); buildBoard(R, peaks); }   // the last campaign's mountains never show under these names
   let top = 0;
   peaks.forEach((p, i) => { R.hGoal[i] = 1.1 + 6.6 * Math.max(0, Math.min(1, p.h)); top = Math.max(top, R.hGoal[i]); });
   R.top = Math.max(3, top + 0.6);
@@ -386,11 +402,18 @@ function draw(R, t) {
 function loop(R) {
   if (!R.running) { R.raf = 0; return; }
   if (!R.vis || document.hidden) { R.raf = 0; return; }
-  R.sharp.tick(performance.now()); paint(R);
+  if (!R.job) R.sharp.tick(performance.now()); paint(R);
   const settled = reduced && Math.abs(R.mx - R.tx) < 0.002 && Math.abs(R.my - R.ty) < 0.002;
   R.raf = settled ? 0 : requestAnimationFrame(() => loop(R));
 }
 function kick(R) { if (R.running && !R.raf) R.raf = requestAnimationFrame(() => loop(R)); }
+// flat, until start() lets it rise. With reduced motion it's never flat
+function flatten(R) { if (reduced) return; R.rise = true; R.growT = null; R.mat.uniforms.uGrow.value = 0; }
+// the range is made: on the first open of the page it rises, after that it just stands there
+function start(R) {
+  if (R.rise) { R.rise = false; R.growT = performance.now(); if (R.kind === 'board') R.hCur.fill(0); }
+  paint(R); kick(R);
+}
 // one frame right now, without waiting for the browser's animation clock
 function paint(R) {
   if (!R.ok || !R.el) return;
@@ -422,18 +445,21 @@ function attach(el, data) {
     R.el = el; el.appendChild(R.canvas); R.vis = true; if (R.raf) { cancelAnimationFrame(R.raf); R.raf = 0; }
     R.ro.observe(el); R.io.observe(el);
     // first open of the page: the range rises; a re-render inside the page keeps it standing
-    if (fresh && !reduced) { R.growT = performance.now(); R.mat.uniforms.uGrow.value = 0; if (kind === 'board') R.hCur.fill(0); }
+    if (fresh) flatten(R);
   }
   R.data = data || {};
+  measure(R);                                 // first, or the range is made for a stage of no size and then all over again
   if (kind === 'board') setBoard(R, data || {}); else setTrend(R, data || {});
   R.running = true;
-  size(R);
-  paint(R);                                   // draw straight away, even before the first animation frame
+  settle(R);
+  if (!R.job) start(R);                       // draw straight away, even before the first animation frame
   requestAnimationFrame(() => el.classList.add('on')); setTimeout(() => el.classList.add('on'), 120);
   kick(R);
 }
-function detach() { Object.values(inst).forEach(R => { R.running = false; if (R.raf) cancelAnimationFrame(R.raf); R.raf = 0; if (R.el) { R.ro.unobserve(R.el); R.io.unobserve(R.el); } R.el = null; }); }
+function detach() { Object.values(inst).forEach(R => { R.running = false; if (R.job) { R.job = null; R.sig = ''; } if (R.raf) cancelAnimationFrame(R.raf); R.raf = 0; if (R.el) { R.ro.unobserve(R.el); R.io.unobserve(R.el); } R.el = null; }); }
 
 document.addEventListener('visibilitychange', () => Object.values(inst).forEach(kick));
-window.Ridge = { attach, detach, _inst: inst };
+// are there mountains still on their way up? Their names aren't in place until they are (js/cue.js waits for that)
+const rising = () => Object.values(inst).some(R => R.running && (R.job || R.rise || (R.growT != null && performance.now() - R.growT < 1500)));
+window.Ridge = { attach, detach, rising, _inst: inst };
 window.dispatchEvent(new Event('ridge-ready'));
