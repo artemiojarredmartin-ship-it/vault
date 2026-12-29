@@ -3693,7 +3693,7 @@ body:has(.sheet) .sd-cue { z-index: 120; }
 .cm-list a { flex: 1; min-width: 0; display: grid; gap: .25rem; padding: 1rem 0; color: inherit; text-decoration: none; } .cm-list b { font-weight: 400; font-size: 1.02rem; letter-spacing: .06em; overflow-wrap: anywhere; } .cm-list span { color: #c4c0b8; letter-spacing: .04em; } .cm-list .cm-l-next { color: var(--tx-2); } .cm-list .cm-bar { max-width: 20rem; margin-top: .4rem; } .cm-list .slip .cm-bar i { background: #ff5a45; } .cm-list .sample b { color: #ffcf7a; } .cm-list .sample .cm-bar i { background: #ffcf7a; }
 @media (max-width: 760px) {
   .cm { --mh: clamp(280px, 47svh, 460px); grid-template: "top" auto "map" auto "key" auto "more" auto "acts" auto "foot" auto / minmax(0, 1fr); row-gap: .8rem; padding: 1rem 0 calc(1.2rem + 77px + env(safe-area-inset-bottom)); }
-  body[data-tab="leagues"] { padding-bottom: 0; }
+  body[data-tab="leagues"] { --tabs: calc(69px + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
   .cm-top { justify-content: space-between; gap: 1rem; padding: 0 var(--edge); } .cm h1 { font-size: clamp(1.05rem, 5vw, 1.3rem); letter-spacing: .08em; } .cm-target { margin-top: .2rem !important; }
   .cm-view button { min-width: 54px; padding: 0 .7rem; letter-spacing: .06em; }
   .cm-is-none .cm-note { grid-template-columns: 1fr; gap: .5rem; } .cm-is-none .cm-note .lgx-start { grid-area: auto; width: 100%; margin-top: .5rem; }
@@ -3704,4 +3704,8 @@ body:has(.sheet) .sd-cue { z-index: 120; }
   .cm-code { grid-template-columns: 1fr auto; gap: .3rem 1rem; } .cm-code-row { grid-column: 1 / -1; grid-row: 2; width: 100%; } .cm-code input { flex: 1; width: 0; min-width: 0; } .cm-code .cm-link { grid-row: 1; grid-column: 2; }
 }
 @media (max-width: 760px) and (max-height: 700px) { .cm { --mh: clamp(250px, 44svh, 320px); } }
+/* no campaigns yet: the map gives up height so the button under it is clear of the tab bar. 16.3rem is the heading, the words and the button.
+   On the shortest phones the button comes before the words */
+@media (max-width: 760px) { .cm-is-none { --mh: max(220px, min(47svh, 100svh - var(--hdr) - var(--tabs, 69px) - 16.3rem)); } }
+@media (max-width: 760px) and (max-height: 620px) { .cm-is-none .cm-note p { order: 1; } }
 @media (prefers-reduced-motion: reduce) { .cm-pin, .cm-mark, .cm-edge svg { transition: none; } .cm-pin.due .cm-mark::after { animation: none; } .cm-load::after { animation: none; background-position: 50% 0; } }
