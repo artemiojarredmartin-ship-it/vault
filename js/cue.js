@@ -57,10 +57,12 @@
   }
   function hide() { if (el) el.classList.remove('on'); box = null; }
   function typing() { const f = doc.activeElement; return !!f && (/^(TEXTAREA|SELECT)$/.test(f.tagName) || (f.tagName === 'INPUT' && !/^(range|checkbox|radio|file)$/.test(f.type))); }
+  const moving = (e) => !!e && !!e.getAnimations && e.getAnimations().some(a => a.playState !== 'finished');
   function look() {
     timer = 0;
     if (doc.querySelector('.pg-veil')) { hide(); soon(400); return; }                      // the next page is still arriving
     const s = scroller();
+    if (s !== pageEl() && [s, s.parentElement].some(moving)) { hide(); soon(120); return; }   // a sheet on its first frame is see-through, so its words would count as empty space
     if (!PHONE.matches || paused || win.__booting || typing() || doc.body.classList.contains('touring') || gone.has(nameOf(s))
       || !more(s.scrollHeight, s === pageEl() ? win.innerHeight : s.clientHeight, topOf(s))) { hide(); return; }
     const a = area(s), at = pick(a, taken(s, a)); if (!at) { hide(); return; }
