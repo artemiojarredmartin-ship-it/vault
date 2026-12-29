@@ -3537,3 +3537,30 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
 body:has(.sheet) .sd-cue { z-index: 120; }
 @media (min-width: 761px) { .sd-cue { display: none; } }
 @media (prefers-reduced-motion: reduce) { .sd-cue i::after { animation: none; transform: translateY(75%); } .sd-cue, .sd-cue.on { transition: none; } }
+
+/* ---------- v3.62 Settings on phones: six closed rows under the lock, one opens at a time ---------- */
+@media (max-width: 760px) {
+  .st { gap: .6rem; padding-bottom: 0; min-height: calc(100svh - var(--hdr, 65px) - 77px); }   /* 77px is the page's own room for the tab bar */
+  /* the lock takes what the six closed rows leave, so the whole page shows without scrolling on most phones */
+  .st .stg-frame { height: clamp(170px, calc(100svh - var(--hdr, 65px) - 69px - 6 * 54px - 9rem), 460px); }
+  .st .stg-row { gap: 0; padding-top: 0; }
+  .st .sa { display: block; border-bottom: 1px solid var(--hair-lo); padding: 0; }
+  .st .sa[data-sec="danger"] { border-top: 0; padding-top: 0; border-bottom-color: rgba(255, 59, 47, .35); }
+  .st .sa h2 { font-size: inherit; }
+  .stg .sa-h { display: grid; grid-template-columns: 2.1rem auto minmax(0, 1fr) 12px; align-items: center; gap: .6rem; width: 100%; min-height: 54px; padding: 0; border: 0; background: none; text-align: left; letter-spacing: .1em; color: #fff; }
+  .stg .sa-h:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+  .sa-h:active .sa-t { opacity: .7; }
+  .sa-n { color: var(--tx-2); font-size: max(.62rem, var(--fs-min)); }
+  .sa-t { font-size: .88rem; }
+  .sa-b { justify-self: end; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; font-size: max(.66rem, var(--fs-min)); letter-spacing: .06em; color: var(--tx-2); }
+  .sa[data-sec="danger"] .sa-t { color: #ff8a80; }
+  .sa-c { width: 8px; height: 8px; border: solid #fff; border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg); transition: transform .28s var(--ease); }
+  .sa.open .sa-c { transform: translateY(2px) rotate(-135deg); }
+  .sa-w { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .32s var(--ease), visibility 0s .32s; }
+  .sa.open .sa-w { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows .32s var(--ease), visibility 0s; }
+  .sa-i { min-height: 0; min-width: 0; overflow: hidden; opacity: 0; transition: opacity .2s; }
+  .sa.open .sa-i { opacity: 1; transition: opacity .3s .06s; }
+  .sa-p { display: grid; gap: .7rem; padding: .1rem 2px 1.2rem 2.7rem; }
+  .st .sa-p button { min-height: 44px; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .sa-w, .sa.open .sa-w, .sa-i, .sa.open .sa-i, .sa-c { transition: none; } }

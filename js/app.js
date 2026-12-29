@@ -882,8 +882,12 @@
           <div class="quick">${[[HOUR, '+1 hour'], [6 * HOUR, '+6 hours'], [DAY, '+1 day'], [7 * DAY, '+1 week'], [31 * DAY, '+31 days']].map(([ms, l]) => `<button class="sm" data-action="time" data-ms="${ms}">${l}</button>`).join('')}
             <button class="sm ghost" data-action="time" data-ms="0" ${off ? '' : 'disabled'}>Reset clock</button></div></div>` : '';
     if (alertState === null) Promise.resolve().then(alertCheck);
-    const sec = (i, key, title, body) => `<section class="stg-sec" data-part="${STG_PARTS[key]}" data-sec="${key}">
-        <p class="stg-k"><span>0${i}</span><span aria-hidden="true">// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`;
+    // phones: six closed rows with what's set on the right; tap one to open it, which closes the last (v3.62)
+    const now1 = { profile: state.settings.name ? esc(state.settings.name) : 'No name yet', sound: soundOn ? 'On' : 'Off', phone: alertState === 'on' ? 'Alerts on' : '', backup: plural(nb, 'goal'), about: '', danger: '' };
+    const sec = (i, key, title, body) => { const open = ui.stgOpen === key; return PHONE.matches ? `<section class="stg-sec sa${open ? ' open' : ''}" data-part="${STG_PARTS[key]}" data-sec="${key}">
+        <h2><button type="button" class="sa-h" id="sa-h-${key}" data-action="stg-fold" data-k="${key}" aria-expanded="${open}" aria-controls="sa-w-${key}"><span class="sa-n" aria-hidden="true">0${i}</span><span class="sa-t">${title}</span><span class="sa-b">${now1[key]}</span><i class="sa-c" aria-hidden="true"></i></button></h2>
+        <div class="sa-w" id="sa-w-${key}" role="region" aria-labelledby="sa-h-${key}"${open ? '' : ' inert'}><div class="sa-i"><div class="sa-p">${body}</div></div></div></section>` : `<section class="stg-sec" data-part="${STG_PARTS[key]}" data-sec="${key}">
+        <p class="stg-k"><span>0${i}</span><span aria-hidden="true">// ${STG_PARTS[key]}</span></p><h2>${title}</h2>${body}</section>`; };
     return `<div class="stg st">
       <div class="stg-stage" data-keep aria-hidden="true"></div>
       <div class="stg-top"><span>${stamp}</span><span>VAULT_SETTINGS_V3</span><span class="stg-hide-s">&lt;LOCK // EXPLODED VIEW&gt;</span><span class="stg-hide-s">${state.settings.name ? esc(state.settings.name) : 'NO NAME YET'}</span></div>
@@ -1961,6 +1965,7 @@
       if (d && canEdit(d)) { if (ui.cf && !ui.cf.edit) ui.cfDraft = ui.cf; ui.cf = cfFrom(d); }
       else if (!ui.cf || ui.cf.edit !== r.edit) { history.replaceState(null, '', '#/leagues/' + r.edit); applyRoute(); return; }   // opened cold: the lobby loads first
     } else if (r.tab === 'create' && (!ui.cf || ui.cf.edit)) { ui.cf = ui.cfDraft || cf0(); ui.cfDraft = null; }
+    if (r.tab !== 'settings') ui.stgOpen = null;   // every visit to Settings starts with the sections closed
     if (r.tab !== 'leagues' && ui.lgFace === 'code') ui.lgFace = 'front';   // done with the code: start fresh next time
     if (r.tab !== 'room' && cloud.current) { Cloud.unsubscribe(); cloud.current = null; cloud.data = null; }
     document.body.dataset.tab = ui.tab;
@@ -2750,7 +2755,7 @@
     const top = h.getBoundingClientRect().top, bar = (document.querySelector('.site-header') || h).getBoundingClientRect().bottom;
     if (always || top > innerHeight * .55) scrollTo({ top: Math.max(0, scrollY + top - bar - 8), behavior: Stage.reduced() ? 'auto' : 'smooth' });
   }
-  PHONE.addEventListener('change', () => { if (ui.tab === 'room') { ui.morphTab = null; ui.noStagger = true; render(); } });   // turned the phone: the page is built differently
+  PHONE.addEventListener('change', () => { if (ui.tab === 'room' || ui.tab === 'settings') { ui.morphTab = null; ui.noStagger = true; render(); } });   // turned the phone: the page is built differently
 
   function leagueScreen(d) {
     const myId = me();
@@ -3938,6 +3943,12 @@
       }
       case 'export': Storage.exportJSONWithMedia(state).then(json => { download(`vault-${new Date(now()).toISOString().slice(0, 10)}.json`, json); stgLog('BACKUP_DOWNLOADED'); if (window.VaultLock) window.VaultLock.pulse('housing'); if (ui.tab === 'settings') { ui.noStagger = true; render(); } }); break;
       case 'alert-test': cloudDo(async () => { const n = await Cloud.pushTest(); toast(n ? 'Test sent. Check your notifications.' : 'No phone is signed up. Turn alerts off and on again.'); }, null, 'Could not send a test.'); break;
+      case 'stg-fold': {
+        const k = btn.dataset.k; ui.stgOpen = ui.stgOpen === k ? null : k; ui.noStagger = true; render();
+        // the page stays where it is, unless what you just opened would be entirely behind the tab bar
+        if (ui.stgOpen) setTimeout(() => { const w = document.getElementById('sa-w-' + k), t = document.querySelector('.tabs'); if (!w || ui.stgOpen !== k) return; const r = w.getBoundingClientRect(), low = t ? t.getBoundingClientRect().top : innerHeight; if (low - r.top < Math.min(56, r.height)) scrollBy({ top: Math.min(r.bottom - low + 12, r.top - 130), behavior: Stage.reduced() ? 'auto' : 'smooth' }); }, Stage.reduced() ? 0 : 340);
+        break;
+      }
       case 'stg-phone': ui.phoneOpen = !ui.phoneOpen; ui.noStagger = true; render(); if (ui.phoneOpen) setTimeout(() => { const p = document.getElementById('phone'); if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 60); break;
       case 'import': document.getElementById('import-file').click(); break;
       case 'sample': tryRun(loadSample, 'Sample data added'); setTab('today'); break;
