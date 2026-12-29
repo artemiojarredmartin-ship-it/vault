@@ -268,7 +268,7 @@
     { const sp1 = app.querySelector('.stk-panel'); if (sp1 && (fresh || stkTop != null)) sp1.scrollTop = stkTop || 0; }
     if (panelWasOpen) app.querySelectorAll('.sheet-backdrop').forEach(b => b.classList.add('still'));
     if (keep) { const n = document.getElementById(keep.id); if (n) { if (typeof keep.v === 'string' && n.type !== 'range' && n.type !== 'file') n.value = keep.v; n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* not a text field */ } } }
-    const lg1 = document.getElementById('lounge'); if (lg1 && loungeTop != null && ui.loungeStick === false) lg1.scrollTop = loungeTop;
+    const lg1 = document.getElementById('lounge'); if (lg1 && loungeTop != null && ui.loungeStick === false) lg1.scrollTo({ top: loungeTop, behavior: 'instant' });
     const sh0 = sheetRoot.querySelector('.sheet'); const sheetTop = sh0 ? sh0.scrollTop : null;
     sheetRoot.innerHTML = ui.sheet ? sheet() : '';
     // a sheet that was already open re-renders in place: no second entrance, same scroll position
@@ -1716,6 +1716,7 @@
     if (ui.tab === 'room') { animateReel(); afterRoom(); attachRidges(); maybeTour(); }
     else if (tour) endTour();
     else if (window.Ridge) window.Ridge.detach();
+    exampleTick();
     if (ui.tab === 'leagues') { fitFlow(); setTimeout(fitFlow, 60); if (document.fonts) document.fonts.ready.then(fitFlow); }
     else window.VaultFlow.detach();
     fitWheel();
@@ -2749,11 +2750,15 @@
       out.push(matchBand(v, nameOf), statsBand(v, nameOf));
     }
     if (PHONE.matches) {
-      const open = ui.loungeOpen = foldOpen(v, 'lounge'), n = v.feed.length, last = v.feed[n - 1];
+      const open = ui.loungeOpen = foldOpen(v, 'lounge'), feed = loungeFeed(v), n = feed.length, last = feed[n - 1];
       if (open) ui.loungeKept = v.id;                      // once opened it stays built, so closing it can slide shut
       out.push(`<div class="rd-lounge fds${open ? ' open' : ''}">${fold(v, 'lounge', 'The lounge', n ? plural(n, 'post') : 'Quiet', open || ui.loungeKept === v.id ? loungeView(v, nameOf) : '',
         last && !open ? `${nameOf(last.member)}: ${last.kind === 'proof' ? `proved ${esc(last.habit)}` : esc((last.text || 'sent a photo').slice(0, 60))}` : '')}</div>`);
-    } else out.push(`<div class="rd-lounge${ui.loungeOpen ? ' open' : ''}">${ui.loungeOpen ? loungeView(v, nameOf) : loungeBar(v, nameOf)}</div>`);
+    } else {
+      if (v.id === EXAMPLE_ID && ui.exLounge == null) { ui.exLounge = true; ui.loungeOpen = true; }   // the sample shows its lounge; Close still closes it
+      out.push(`<div class="rd-lounge${ui.loungeOpen ? ' open' : ''}">${ui.loungeOpen ? loungeView(v, nameOf) : loungeBar(v, nameOf)}</div>`);
+    }
+    if (v.id === EXAMPLE_ID) out.push(`<section class="ex-end"><h2 class="rd-h">Yours could look like this in two weeks</h2><p>These eight are made up. The rules, the scoring and the voting are real.</p><a class="rd-prove solid" href="#/leagues/new">Start a campaign</a></section>`);
     return `<div class="rdp">${out.join('')}</div>`;
   }
 
@@ -3009,7 +3014,7 @@
 
   // the lounge starts folded: a bar with the latest message; open it to read and post
   function loungeBar(v, nameOf) {
-    const last = v.feed[v.feed.length - 1], n = v.feed.length;
+    const feed = loungeFeed(v), n = feed.length, last = feed[n - 1];
     const what = !last ? 'No messages yet. Proofs and chat show up here.'
       : `<b>${nameOf(last.member)}</b> ${last.kind === 'proof' ? `proved ${esc(last.habit)}` : esc((last.text || 'sent a photo').slice(0, 80))}`;
     return `<section class="rd-lbar" aria-label="The lounge">
@@ -3069,6 +3074,7 @@
         <header class="rd-meta">
           <div class="rd-toprow"><a class="rd-back" href="#/leagues">${ICON.back}<span>My campaigns</span></a><button class="rd-help" data-action="tour" data-kind="${v.id === EXAMPLE_ID ? 'demo' : v.started ? 'live' : 'lobby'}">How it works</button></div>
           <h1 class="rd-title">${esc(v.name)}</h1>
+          ${v.id === EXAMPLE_ID ? '<p class="ex-tag">Sample campaign. Made-up players.</p>' : ''}
           ${statusStrip(v, myRank, nameOf)}
           ${groupFlame(v, true)}
           ${dropCard(v, nameOf, true)}
@@ -3255,67 +3261,46 @@
 
 
   // ---------- example league (always in My leagues, read-only) ----------
-  // Eight players halfway through a four-week campaign, so every screen shows what a normal league looks like.
-  const EXAMPLE_ID = 'example';
+  // The players, their two weeks and the chat live in js/demo.js. It is rebuilt each day and kept in memory only.
+  const EXAMPLE_ID = Demo.ID;
   let exampleCache = null;
   function exampleLeague() {
-    if (exampleCache && exampleCache.day === new Date().toDateString()) return exampleCache.d;
-    const DAYS = 28, TODAY = 13;
-    const start = new Date(Date.now() - TODAY * 864e5).toISOString().slice(0, 10);
-    const ppl = [
-      ['You', 0.84, [['Gym 45 min', 'move', 2], ['Read 20 pages', 'read', 2], ['In bed by 11', 'sleep', 2]]],
-      ['Marcus', 0.95, [['Gym 60 min on a plan', 'move', 3], ['Meditate 10 min', 'mind', 2], ['Up by 6am', 'morning', 3]]],
-      ['Priya', 0.91, [['Study 2 hours', 'school', 3], ['Run 3 km', 'move', 2], ['Social media under 30 min', 'screen', 2]]],
-      ['Dev', 0.72, [['12k steps', 'move', 3], ['Cook 2 meals', 'eat', 2], ['Journal one page', 'mind', 2]]],
-      ['Jordan', 0.88, [['100 push-ups', 'cali', 3], ['Read 40 pages', 'read', 3], ['Drink 3L water', 'eat', 2]]],
-      ['Sofia', 0.8, [['30 min yoga', 'move', 3], ['Language 15 min', 'school', 2], ['Screens off 30 min before bed', 'sleep', 2]]],
-      ['Theo', 0.55, [['Run 5 km', 'move', 3], ['Under 3h screen time', 'screen', 2], ['Up by 7am', 'morning', 2]]],
-      ['Kai', 0.66, [['5 min cold shower', 'move', 3], ['Instrument 30 min', 'create', 2], ['Meditate 10 min', 'mind', 2]]],
-    ];
-    const members = ppl.map(([n, , hs], i) => ({ user_id: 'u' + (i + 1), joined_at: '2026-11-0' + (i + 1), profile: { name: n },
-      habits: hs.map(([t, c, l], j) => ({ id: `x${i}${j}`, title: t, cat: c, level: l })) }));
-    const r = League.seeded('example-league'), entries = [], at = (d, h) => new Date(Date.parse(start + 'T00:00:00') + d * 864e5 + h * 36e5).toISOString();
-    for (let d = 0; d <= TODAY; d++) members.forEach((m, i) => {
-      const skill = ppl[i][1], dayGood = r() < skill;          // most days a player clears everything or slips on one
-      m.habits.forEach((h, j) => {
-        if (d === TODAY) { if (i === 0 && j > 0) return; if (i !== 0 && r() < 0.35) return; }   // today is still in progress
-        if (!dayGood && r() < 0.5 && !(d >= TODAY - 3 && d < TODAY)) return;   // v3.51: the sample group is on a 3-day streak
-        entries.push({ id: `p${d}_${i}_${j}`, kind: 'proof', user_id: m.user_id, habit_id: h.id, day: d, created_at: at(d, 7 + (i + j * 3) % 13 + r()) });
-      });
-    });
-    // two proofs with photos, one proof the group ruled rigged
-    const photoOf = (uid, hid, d, path) => { const e = entries.find(x => x.user_id === uid && x.habit_id === hid && x.day === d); if (e) e.photo_path = path; return e; };
-    photoOf('u2', 'x10', TODAY - 1, 'demo/proof-lift.jpg'); photoOf('u5', 'x41', TODAY - 1, 'demo/proof-read.jpg');
-    const fake = entries.find(x => x.user_id === 'u7' && x.day === TODAY - 4) || entries.find(x => x.user_id === 'u7');
-    const votes = fake ? ['u1', 'u2', 'u3', 'u5', 'u6'].map(v => ({ entry_id: fake.id, voter_id: v, fake: true })) : [];
-    if (fake) fake.challenge = 'Hold up three fingers';
-    const chat = [
-      [TODAY - 3, 21.2, 'u4', 'Day 10 and my legs are filing a complaint'],
-      [TODAY - 3, 21.5, 'u5', 'Push-ups don’t do themselves Dev'],
-      [TODAY - 4, 22.1, 'u2', 'Theo that run photo was from last week, the trees still had leaves'],
-      [TODAY - 2, 22.3, 'u7', 'Fair. I’ll take the L'],
-      [TODAY - 1, 8.4, 'u3', 'Study block done before 9. Who’s next'],
-      [TODAY - 1, 20.9, 'u6', 'Sunday dinner is looking expensive for someone'],
-      [TODAY, 7.6, 'u2', 'Gym done. Jordan you’re up'],
-      [TODAY, 8.2, 'u1', 'Gym done here too. Two to go'],
-    ].map(([d, h, u, b], k) => ({ id: `c${k}`, kind: 'chat', user_id: u, body: b, day: d, created_at: at(d, h) }));
-    chat[3].reply_to = chat[2].id;
-    entries.push(...chat);
-    const reactions = [];
-    const react = (eid, who, emoji) => reactions.push({ entry_id: eid, user_id: who, emoji });
-    ['u3', 'u5', 'u6'].forEach(u => react('c1', u, '😂')); ['u1', 'u4', 'u8'].forEach(u => react('c2', u, '👀'));
-    ['u3', 'u5'].forEach(u => react('c5', u, '🔥')); ['u2', 'u4', 'u6', 'u8'].forEach(u => react('c6', u, '💪'));
-    const lift = entries.find(x => x.photo_path === 'demo/proof-lift.jpg'); if (lift) ['u1', 'u3', 'u6'].forEach(u => react(lift.id, u, '🔥'));
-    cloud.photos['demo/proof-lift.jpg'] = 'assets/demo/proof-lift.jpg'; cloud.photos['demo/proof-read.jpg'] = 'assets/demo/proof-read.jpg';
-    // v3.52: today's drop landed 25 minutes ago; two players made it in time, one was late
-    exampleDropAt = Math.floor((Date.now() - 25 * 60000) / 60000) * 60000;
-    [['u2', 'demo/proof-lift.jpg', 40e3], ['u5', 'demo/proof-read.jpg', 95e3], ['u4', 'demo/proof-lift.jpg', 9 * 60e3]].forEach(([u, ph, dt], k) =>
-      entries.push({ id: `drop${k}`, kind: 'drop', user_id: u, day: TODAY, photo_path: ph, challenge: League.dropChallenge(EXAMPLE_ID, TODAY), created_at: new Date(exampleDropAt + dt).toISOString() }));
-    const d = { league: { id: EXAMPLE_ID, code: 'INNER', name: 'The Inner Circle', days: DAYS, habit_count: 3, min_level: 2, starts_on: start,
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, punish_tier: 'reckoning', punish_text: 'Cooks Sunday dinner for everyone',
-      reward_tier: 'sovereign', reward_text: 'Picks the next restaurant', created_by: 'u2', rules: 2 }, members, entries, votes, reactions };
-    exampleCache = { day: new Date().toDateString(), d };
-    return d;
+    const day = new Date().toDateString();
+    if (exampleCache && exampleCache.day === day) return exampleCache.d;
+    const b = Demo.build();
+    Demo.PHOTOS.forEach(n => { cloud.photos[Demo.photo(n)] = 'assets/' + Demo.photo(n); });
+    exampleDropAt = b.dropAt; clearTimeout(exLive.t);
+    exLive = { queue: Demo.BEATS.slice(), t: 0 };
+    exampleCache = { day, d: b.data, sus: b.sus };
+    return b.data;
+  }
+  // While you're on the sample's page its players keep posting: one thing every few seconds, then it settles down.
+  // It waits while you're in a sheet, on the tour or in another tab.
+  let exLive = { queue: [], t: 0 };
+  const onExample = () => ui.tab === 'room' && ui.roomId === EXAMPLE_ID && !ui.roomSub;
+  function exampleTick() {
+    if (!onExample() || !exampleCache) { clearTimeout(exLive.t); exLive.t = 0; ui.exTyping = null; return; }
+    if (exLive.t || !exLive.queue.length) return;
+    const beat = exLive.queue[0], typing = beat.say && !ui.exTyping;
+    const paint = () => { ui.noStagger = true; render(); };
+    exLive.t = setTimeout(() => {
+      exLive.t = 0; if (!onExample()) { ui.exTyping = null; return; }
+      if (ui.sheet || tour || document.hidden) { exLive.t = setTimeout(() => { exLive.t = 0; exampleTick(); }, 1500); return; }
+      if (typing) { ui.exTyping = Demo.uid(beat.say); paint(); return; }                  // "Jordan is typing" first, then the message
+      ui.exTyping = null; exLive.queue.shift();
+      Demo.play(exampleCache.d, beat, Date.now(), exampleCache.sus); paint();
+    }, typing ? beat.wait : beat.say ? 1700 : beat.wait);
+  }
+  function exampleTap(a, btn) {
+    const d = exampleCache && exampleCache.d; if (!d) return;
+    const id = btn.dataset.id;
+    if (a === 'cl-react') Demo.react(d, id, btn.dataset.r, btn.dataset.on === '1');
+    else {
+      const out = Demo.vote(d, id, btn.dataset.fake === '1');
+      toast(out ? 'Ruled rigged. It no longer counts for Theo.' : 'Flagged as rigged. The campaign decides.');
+      if (out && id === exampleCache.sus) { clearTimeout(exLive.t); ui.exTyping = null; exLive = { queue: Demo.AFTER_VOTE.concat(exLive.queue.filter(b => !b.open)), t: 0 }; }
+    }
+    ui.noStagger = true; render();
   }
   const sampleRow = () => wheelItem(EXAMPLE_ID, exampleLeague().league.name, 'Sample campaign', 'Tap to look around', '', true);
 
@@ -3440,11 +3425,13 @@
   }
 
   // ---------- the lounge (group feed) ----------
+  // the sample has no photo for most of its proofs, so its lounge shows the ones with a photo or a reaction
+  const loungeFeed = (v) => v.id !== EXAMPLE_ID ? v.feed : v.feed.filter(e => e.kind !== 'proof' || e.photo || e.rig || Object.keys(e.reacts).length);
   function loungeView(v, nameOf) {
     const myId = me(), mm = (id) => v.members.find(m => m.id === id) || { name: '?', color: '#777' };
     const reacts = (e) => ['🔥', '😂', '👀', '💪'].map(r => `<button class="react ${e.mine && e.mine[r] ? 'on' : ''}" data-action="cl-react" data-id="${e.id}" data-r="${r}" data-on="${e.mine && e.mine[r] ? 0 : 1}" aria-label="React ${r}">${r}${e.reacts[r] ? ` <span class="num">${e.reacts[r]}</span>` : ''}</button>`).join('');
     let lastDay = null;
-    const items = v.feed.slice(-80).map(e => {
+    const items = loungeFeed(v).slice(-80).map(e => {
       const dayN = e.kind === 'proof' ? e.day : Math.max(0, Math.floor((e.t - Date.parse((cloud.data.league.starts_on || '1970-01-01') + 'T00:00:00')) / 864e5));
       const sep = dayN !== lastDay ? `<div class="day-sep"><span>Day ${dayN + 1}</span></div>` : ''; lastDay = dayN;
       const url = e.photo && cloud.photos[e.photo];
@@ -3469,7 +3456,7 @@
     }).join('');
     const r = ui.reply;
     return `<section class="room-sec" aria-labelledby="fd-h"><div class="sec-head"><h2 id="fd-h" class="display">The lounge</h2><span class="sec-r"><span class="live"><i></i>live</span>${v.rules === 2 || v.v === 3 ? '<button class="rd-leave" data-action="lounge-close">Close</button>' : ''}</span></div>
-      <div class="panel lounge"><div class="lounge-scroll" id="lounge" tabindex="0" aria-label="Group feed">${items || '<p class="lounge-empty muted">Quiet campaign. Prove a habit or say something.</p>'}</div>
+      <div class="panel lounge"><div class="lounge-scroll" id="lounge" tabindex="0" aria-label="Group feed">${items || '<p class="lounge-empty muted">Quiet campaign. Prove a habit or say something.</p>'}${v.id === EXAMPLE_ID && ui.exTyping ? `<p class="msg-typing">${gava(mm(ui.exTyping))}<span>${nameOf(ui.exTyping)} is typing</span><i></i><i></i><i></i></p>` : ''}</div>
         <form data-form="lounge" class="lounge-compose">
           ${r ? `<div class="compose-reply">${ICON.reply}<span>Replying to <strong>${esc(r.name)}</strong>: ${esc(r.text).slice(0, 70)}</span><button type="button" data-action="lounge-unreply" aria-label="Cancel reply">${ICON.x}</button></div>` : ''}
           ${ui.chatPhoto ? `<div class="compose-photo"><img src="${ui.chatPhoto}" alt="Photo to send"><button type="button" data-action="lounge-unphoto" aria-label="Remove photo">${ICON.x}</button></div>` : ''}
@@ -3590,7 +3577,8 @@
       clearTimeout(ui.reelLock); ui.reelLock = setTimeout(() => { const r = app.querySelector('[data-reel].spin'); if (r) r.classList.add('locked'); }, left);
     } else if (reel) reel.classList.replace('spin', 'static');
     const lounge = document.getElementById('lounge');
-    if (lounge && ui.loungeStick !== false) lounge.scrollTop = lounge.scrollHeight;
+    // jump, don't glide: a glide fires scroll events on its way down, which used to read as 'they scrolled up' and stop it
+    if (lounge && ui.loungeStick !== false) lounge.scrollTo({ top: lounge.scrollHeight, behavior: 'instant' });
     if (lounge) lounge.onscroll = () => { ui.loungeStick = lounge.scrollHeight - lounge.scrollTop - lounge.clientHeight < 40; };
   }
 
@@ -3602,9 +3590,10 @@
     if (!btn) return;
     const a = btn.dataset.action;
     if (a === 'close-sheet-backdrop' && e.target !== btn) return; // click inside the sheet
-    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(react|vote|share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
+    if (ui.tab === 'room' && ui.roomId === EXAMPLE_ID && /^(cl-(share|copy|leave|start)|lounge-(reply|photo))$/.test(a)) {
       toast('The Inner Circle is a demo. Start your own campaign to play for real.'); return;
     }
+    if (onExample() && (a === 'cl-react' || a === 'cl-vote')) { exampleTap(a, btn); return; }   // these work here, in memory only
 
     switch (a) {
       case 'nav': ui.sheet = null; setTab(btn.dataset.tab); break;

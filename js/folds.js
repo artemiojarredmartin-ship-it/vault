@@ -13,13 +13,15 @@
   };
   // where you land: the lobby on its checklist, a live campaign on today's matchup
   const DEFAULT_OPEN = { lobby: ['start'], live: ['you'] };
+  // the sample campaign (js/demo.js) also shows its lounge, because that's where a campaign lives
+  const SAMPLE = 'example', SAMPLE_OPEN = ['you', 'lounge'];
   const KEEP = 30;   // campaigns remembered, newest last
 
   const slot = (id, phase) => `${id}:${phase}`;
   function isOpen(store, id, phase, key) {
     const s = store && store[slot(id, phase)];
     if (s && typeof s[key] === 'boolean') return s[key];
-    return (DEFAULT_OPEN[phase] || []).includes(key);
+    return (id === SAMPLE && phase === 'live' ? SAMPLE_OPEN : DEFAULT_OPEN[phase] || []).includes(key);
   }
   // returns a new store; the old one is left alone
   function set(store, id, phase, key, open) {

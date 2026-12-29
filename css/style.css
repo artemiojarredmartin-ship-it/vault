@@ -3496,3 +3496,16 @@ body.touring .fd-w, body.touring .fd-i { transition: none; }
   .stk .range-ends { display: none; }
 }
 @media (max-width: 760px) and (min-height: 880px) { .stk { --stage: 58svh; } }
+
+/* ---------- v3.62 The Inner Circle: the sample campaign, alive ---------- */
+.ex-tag { margin: -.35rem 0 .7rem; font-size: max(.68rem, var(--fs-min)); letter-spacing: .06em; color: rgba(243, 234, 210, .62); }
+.msg-typing { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .55rem .4rem; font-size: max(.68rem, var(--fs-min)); color: rgba(243, 234, 210, .62); }
+.msg-typing span { margin-right: .15rem; }
+.msg-typing i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: ty 1.1s infinite ease-in-out; }
+.msg-typing i:nth-of-type(2) { animation-delay: .14s; } .msg-typing i:nth-of-type(3) { animation-delay: .28s; }
+@keyframes ty { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-3px); opacity: 1; } }
+.ex-end { display: grid; justify-items: start; gap: .7rem; padding: 2.2rem 1rem 2.6rem; }
+.ex-end h2 { line-height: 1.4; }
+.ex-end p { margin: 0; max-width: 52ch; font-size: .85rem; line-height: 1.55; color: rgba(243, 234, 210, .68); }
+@media (min-width: 761px) { .ex-end { justify-items: center; text-align: center; padding: 3.5rem 1rem 1rem; } }
+@media (prefers-reduced-motion: reduce) { .msg-typing i { animation: none; opacity: .7; } }

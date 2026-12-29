@@ -36,3 +36,10 @@ test('only the newest campaigns are remembered', () => {
   assert.strictEqual(Object.keys(s).length, F.KEEP);
   assert.strictEqual(F.isOpen(s, 'c0', 'live', 'credits'), false); assert.strictEqual(F.isOpen(s, 'c' + (F.KEEP + 4), 'live', 'credits'), true);
 });
+
+test('the sample campaign opens on its matchup and its lounge; real ones do not', () => {
+  assert.equal(F.isOpen({}, 'example', 'live', 'lounge'), true);
+  assert.equal(F.isOpen({}, 'example', 'live', 'credits'), false);
+  assert.equal(F.isOpen({}, 'abc', 'live', 'lounge'), false);
+  assert.equal(F.isOpen(F.set({}, 'example', 'live', 'lounge', false), 'example', 'live', 'lounge'), false);
+});
