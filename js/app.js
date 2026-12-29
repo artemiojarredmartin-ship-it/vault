@@ -222,8 +222,31 @@
   window.addEventListener('hashchange', () => applyRoute());
   window.addEventListener('stack-ready', () => { if (ui.tab === 'create' && window.Stack) { window.Stack.attach(app.querySelector('.stk-stage')); if (ui.cf) { window.Stack.step(ui.cf.step); window.Stack.severity(cfSeverity(ui.cf)); stackTexts(); } } });
 
+  // ---------- a new screen starts at the top ----------
+  // Which screen this is. render() compares it with the last one: a page change or a step inside a flow (create,
+  // setup) is a new screen; a countdown, typing, a sheet, a fold or a new lounge message is not.
+  function screenKey() {
+    if (needsSetup()) return 'setup:' + ob.step;
+    if (ui.tab === 'create') return `create:${ui.cf ? `${ui.cf.edit || ''}:${ui.cf.step}` : ':0'}`;
+    return [ui.tab, ui.roomId, ui.roomSub, ui.tab === 'join' ? cloud.joinCode : '', ui.lgMode].map(x => x || '').join(':');
+  }
+  try { history.scrollRestoration = 'manual'; } catch (e) { /* old browser: the scroll below still runs */ }
+  let topT = 0, touchedAt = 0;
+  ['pointerdown', 'wheel', 'keydown'].forEach(t => addEventListener(t, () => { touchedAt = performance.now(); }, { passive: true, capture: true }));
+  function toTop() {
+    // an open phone keyboard shifts the page again as it closes, so close it first and look once more when it is gone
+    const a = document.activeElement; if (a && a.matches('input, textarea, select') && matchMedia('(pointer: coarse)').matches) a.blur();
+    const go = () => scrollTo({ top: 0, left: 0, behavior: 'instant' }), at = performance.now();
+    go(); clearTimeout(topT); topT = setTimeout(() => { if (scrollY && touchedAt < at) go(); }, 360);
+  }
+
   // ---------- render ----------
   function render() {
+    const screen = screenKey(), fresh = screen !== ui.screen; ui.screen = screen;
+    draw(fresh);
+    if (fresh) toTop();
+  }
+  function draw(fresh) {
     Core.tick(state, now());
     const views = { today, prove, bets, settings, avatar: avatarView, league: home, leagues: leaguesView, create: createView, room: roomView, join: joinView };
     const onboarding = needsSetup();
@@ -236,13 +259,13 @@
       ? '[' + Object.keys(ae.dataset).map(k => `data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(ae.dataset[k])}"`).join('][') + ']' : null;
     const lg0 = document.getElementById('lounge'); const loungeTop = lg0 ? lg0.scrollTop : null;
     const panelWasOpen = !!app.querySelector('.sheet-backdrop');
-    const sp0 = app.querySelector('.stk-panel'), stkTop = sp0 ? sp0.scrollTop : null;   // the create form keeps its scroll on re-render
+    const sp0 = app.querySelector('.stk-panel'), stkTop = sp0 && !fresh ? sp0.scrollTop : null;   // the create form keeps its scroll on re-render
     const html = views[ui.tab]();
     // same page: patch the DOM in place so nothing you didn't touch reloads or replays its entrance.
     // A different page: swap it whole.
     if (ui.morphTab === ui.tab && app.firstElementChild) morph(app, html); else app.innerHTML = html;
     ui.morphTab = ui.tab;
-    if (stkTop != null) { const sp1 = app.querySelector('.stk-panel'); if (sp1) sp1.scrollTop = stkTop; }
+    { const sp1 = app.querySelector('.stk-panel'); if (sp1 && (fresh || stkTop != null)) sp1.scrollTop = stkTop || 0; }
     if (panelWasOpen) app.querySelectorAll('.sheet-backdrop').forEach(b => b.classList.add('still'));
     if (keep) { const n = document.getElementById(keep.id); if (n) { if (typeof keep.v === 'string' && n.type !== 'range' && n.type !== 'file') n.value = keep.v; n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* not a text field */ } } }
     const lg1 = document.getElementById('lounge'); if (lg1 && loungeTop != null && ui.loungeStick === false) lg1.scrollTop = loungeTop;
@@ -1931,7 +1954,7 @@
     }
     const first = !ui.routed; ui.routed = true;
     const brand = !!ui.brandNext; ui.brandNext = false;
-    if (first) { render(); window.scrollTo({ top: 0 }); } else Stage.transition(() => { render(); window.scrollTo({ top: 0 }); }, { brand });
+    if (first) render(); else Stage.transition(() => { render(); toTop(); }, { brand });   // toTop: tapping the tab you are on also goes up
   }
 
   // ---------- home ----------
